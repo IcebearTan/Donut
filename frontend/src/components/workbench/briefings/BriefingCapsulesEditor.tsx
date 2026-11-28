@@ -8,6 +8,7 @@ const PRESET_SLOTS: Array<{ source: BriefingCapsuleSource; label: string; hint: 
   { source: 'ledger', label: '近期消费', hint: '' },
   { source: 'pomodoro', label: '番茄专注', hint: '' },
   { source: 'prev_briefings', label: '汇总期数', hint: '' },
+  { source: 'sources', label: '信源上新', hint: '' },
   { source: 'ai', label: '自定义指标', hint: '例如：简短天气+温度，或 2~6 字本期关键词' },
 ]
 
@@ -16,6 +17,7 @@ const SOURCE_BADGE: Record<BriefingCapsuleSource, string> = {
   ledger: '站内 · 记账',
   pomodoro: '站内 · 番茄',
   prev_briefings: '站内 · 往期',
+  sources: '站内 · 信源',
   ai: 'AI 提炼',
 }
 

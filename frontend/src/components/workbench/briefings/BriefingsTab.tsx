@@ -169,6 +169,10 @@ export function BriefingsTab({ userId, initialIssueId, onToast, onChatWithBriefi
     onToast(`正在生成「${stream.name}」，请稍候…`)
     try {
       const res = await api.generateBriefingNow(stream.id)
+      if (res.skipped || !res.issue) {
+        onToast(res.reason || '挂载信源暂无未读新条目，已跳过本期出刊')
+        return
+      }
       await loadState()
       setSelectedId(res.issue.id)
       setSelectedDetail(res.issue)

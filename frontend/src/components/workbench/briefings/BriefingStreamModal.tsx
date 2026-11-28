@@ -9,6 +9,7 @@ import type {
   BriefingTone,
 } from '../../../api/client'
 import { BriefingCapsulesEditor } from './BriefingCapsulesEditor'
+import { BriefingSourcesPicker } from './BriefingSourcesPicker'
 import { CADENCE_LABELS, LENGTH_OPTIONS, TONE_OPTIONS, WEEKDAY_NAMES } from './briefingsMeta'
 
 export type BriefingStreamDraft = Omit<
@@ -59,6 +60,8 @@ function buildInitialDraft(
         { id: 'pomodoro', label: '番茄专注', source: 'pomodoro', hint: '' },
       ],
     },
+    source_ids: initial?.source_ids || [],
+    skip_if_empty: Boolean(initial?.skip_if_empty),
     weather_city: initial?.weather_city || '',
     news_topics: initial?.news_topics || [],
     custom_prompt: initial?.custom_prompt || '',
@@ -365,6 +368,15 @@ export function BriefingStreamModal({
                 style={{ background: 'var(--bg-sidebar)', border: '1px solid var(--border-subtle)' }}
               />
             </label>
+          )}
+
+          {enabledSecSet.has('sources') && (
+            <BriefingSourcesPicker
+              selectedIds={draft.source_ids || []}
+              skipIfEmpty={Boolean(draft.skip_if_empty)}
+              onChangeSelected={(source_ids) => setDraft((p) => ({ ...p, source_ids }))}
+              onChangeSkipIfEmpty={(skip_if_empty) => setDraft((p) => ({ ...p, skip_if_empty }))}
+            />
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -523,7 +523,7 @@ export interface BriefingSettings {
   default_deliver_banner: boolean
 }
 
-export type BriefingCapsuleSource = 'focus' | 'ledger' | 'pomodoro' | 'prev_briefings' | 'ai'
+export type BriefingCapsuleSource = 'focus' | 'ledger' | 'pomodoro' | 'prev_briefings' | 'sources' | 'ai'
 
 export interface BriefingCapsuleSlot {
   id: string
@@ -535,6 +535,49 @@ export interface BriefingCapsuleSlot {
 export interface BriefingMetricsConfig {
   max_count: number
   slots: BriefingCapsuleSlot[]
+}
+
+export type SourceAdapterType = 'arxiv' | 'rss'
+
+export interface SourceItem {
+  id: string
+  name: string
+  adapter: SourceAdapterType
+  enabled: boolean
+  config: {
+    categories?: string[]
+    keywords?: string[]
+    raw_query?: string
+    max_results?: number
+    sort_by?: string
+    url?: string
+  }
+  max_items_per_fetch: number
+  seen_count?: number
+  created_at?: number
+  updated_at?: number
+}
+
+export interface NormalizedFeedItem {
+  source_id: string
+  source_name: string
+  adapter: SourceAdapterType | string
+  fingerprint: string
+  title: string
+  authors: string[]
+  published_at: string
+  url: string
+  pdf_url: string
+  summary: string
+}
+
+export interface SourceUpsertInput {
+  id?: string
+  name: string
+  adapter: SourceAdapterType
+  enabled?: boolean
+  config: Record<string, unknown>
+  max_items_per_fetch?: number
 }
 
 export interface BriefingStream {
@@ -550,6 +593,8 @@ export interface BriefingStream {
   cron_job_id?: string
   sections: BriefingSectionToggle[]
   metrics_config?: BriefingMetricsConfig
+  source_ids?: string[]
+  skip_if_empty?: boolean
   weather_city: string
   news_topics: string[]
   custom_prompt: string
@@ -604,6 +649,7 @@ export interface BriefingsState {
   section_catalog: BriefingSectionCatalogItem[]
   templates: BriefingTemplate[]
   max_stream_capsules?: number
+  max_stream_sources?: number
 }
 
 export type StreamEvent =
@@ -1315,10 +1361,16 @@ export const api = {
       { method: 'DELETE' },
     ),
   generateBriefingNow: (streamId: string) =>
-    request<{ ok: boolean; issue: BriefingIssueDetail; delivery: Record<string, unknown> }>(
-      `/portal-api/workbench/briefings/streams/${encodeURIComponent(streamId)}/generate`,
-      { method: 'POST' },
-    ),
+    request<{
+      ok: boolean
+      skipped?: boolean
+      reason?: string
+      issue?: BriefingIssueDetail
+      delivery?: Record<string, unknown>
+      sources_marked_seen?: number
+    }>(`/portal-api/workbench/briefings/streams/${encodeURIComponent(streamId)}/generate`, {
+      method: 'POST',
+    }),
   listBriefingIssues: (params?: { stream_id?: string; cadence?: string; starred?: boolean; q?: string }) => {
     const qs = new URLSearchParams()
     if (params?.stream_id) qs.set('stream_id', params.stream_id)
@@ -1339,6 +1391,33 @@ export const api = {
     request<{ ok: boolean }>(`/portal-api/workbench/briefings/issues/${encodeURIComponent(issueId)}`, {
       method: 'DELETE',
     }),
+
+  // 底层信源采集与去重服务 (Source Fetcher Service)
+  listSources: () => request<{ sources: SourceItem[] }>('/portal-api/sources'),
+  upsertSource: (payload: SourceUpsertInput) =>
+    request<{ source: SourceItem }>('/portal-api/sources', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteSource: (sourceId: string) =>
+    request<{ ok: boolean; deleted: string }>(`/portal-api/sources/${encodeURIComponent(sourceId)}`, {
+      method: 'DELETE',
+    }),
+  testSourceDraft: (payload: {
+    name?: string
+    adapter: SourceAdapterType
+    config: Record<string, unknown>
+    limit?: number
+  }) =>
+    request<{ ok: boolean; count: number; items: NormalizedFeedItem[] }>('/portal-api/sources/test-draft', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  testSavedSource: (sourceId: string, limit = 3) =>
+    request<{ ok: boolean; source_id: string; count: number; items: NormalizedFeedItem[] }>(
+      `/portal-api/sources/${encodeURIComponent(sourceId)}/test?limit=${limit}`,
+      { method: 'POST' },
+    ),
 }
 
 export async function subscribePortalEvents(
