@@ -108,15 +108,20 @@ async def parse_receipt_image(raw: bytes) -> dict[str, Any]:
     return parse_receipt_lines([box.get("text", "") for box in boxes])
 
 
-_LABEL_RE = re.compile(r"^(?:收款方|商户全称|商户|收款人|商家|付款给|收款账户|对方)\s*[:：]?\s*(.*)$")
-_METHOD_RE = re.compile(r"^(?:付款方式|支付方式)\s*[:：]?\s*(.*)$")
+_LABEL_RE = re.compile(
+    r"^(?:收款方|商户全称|商户|收款人|商家|付款给|收款账户|付款方|转账人|来自|发红包人|对方账户|对方)\s*[:：]?\s*(.*)$"
+)
+_METHOD_RE = re.compile(r"^(?:付款方式|支付方式|收款方式|入账方式)\s*[:：]?\s*(.*)$")
+_NOTE_LABEL_RE = re.compile(r"^(?:商品说明|商品|转账说明|备注)\s*[:：]?\s*(.*)$")
 _PAYTO_RE = re.compile(r"向(.{1,30}?)(?:支付|付款|转账)")
-_AMOUNT_RE = re.compile(r"[-−–—]?\s*[¥￥]\s*(\d+(?:\.\d{1,2})?)")
-_BARE_AMOUNT_RE = re.compile(r"(?<![\d.])[-−–—]\s?(\d+\.\d{2})(?![\d.])")
-_DATE_RE = re.compile(r"(20\d{2})[-/年.](\d{1,2})[-/月.](\d{1,2})|(?<![\d-])(\d{1,2})[-/月](\d{1,2})日?(?![\d.])")
-_SKIP_AMOUNT_RE = re.compile(r"合计|总计|总额|本月|本周|本年|退款|收入|余额|优惠|立减|折扣|免单|\*{2,}")
+_FROM_RE = re.compile(r"来自(.{1,30}?)(?:的转账|的红包|的收款|付款)")
+_AMOUNT_RE = re.compile(r"(?P<sign>[+＋−–—-])?\s*[¥￥]\s*(?P<num>\d+(?:\.\d{1,2})?)")
+_BARE_AMOUNT_RE = re.compile(r"(?<![\d.])(?P<sign>[+＋−–—-])\s?(?P<num>\d+\.\d{2})(?![\d.])")
+_DATE_RE = re.compile(r"(20\d{2})[-/年.](\d{1,2})[-/月.](\d{1,2})|(?<![\d-])(\d{1,2})[-/月](\d{1,2})[日号]?(?![\d.])")
+_SKIP_AMOUNT_RE = re.compile(r"合计|总计|总额|总支出|总收入|本月|本周|本年|退款|余额|优惠|立减|折扣|免单|\*{2,}")
+_INCOME_CUE_RE = re.compile(r"收款成功|已收款|已存入零钱|收钱|转账收款|收到红包|工资|报销|入账|到账|来自.{1,20}(?:转账|红包)")
 _NOISE_RE = re.compile(
-    r"支付|付款|收款|订单|账单|金额|交易|退款|成功|方式|时间|备注|商品|详情|更多|完成|返回|客服|单号|状态|说明|优惠|立减|折扣|积分|[¥￥]|^[\d\s:：./年月日-]+$"
+    r"支付|付款|收款|订单|账单|金额|交易|退款|成功|方式|时间|备注|商品|详情|更多|完成|返回|客服|单号|状态|说明|优惠|立减|折扣|积分|入账|零钱|[¥￥]|^[\d\s:：./年月日号+-]+$"
 )
 
 
@@ -140,27 +145,42 @@ def _labeled(lines: list[str], index: int, pattern: re.Pattern) -> str:
 
 
 def _payment_method(text: str) -> str:
-    for words, method in ((r"零钱|微信", "微信"), (r"花呗|余额宝|支付宝", "支付宝"), (r"银行卡|储蓄卡|信用卡", "银行卡")):
+    for words, method in ((r"零钱|微信", "微信"), (r"花呗|余额宝|支付宝", "支付宝"), (r"银行卡|储蓄卡|信用卡|银联", "银行卡")):
         if re.search(words, text):
             return method
     return ""
+
+
+def _resolve_ocr_type(sign: str, context: str) -> str:
+    if sign in ("+", "＋"):
+        return "income"
+    if sign in ("-", "−", "–", "—"):
+        return "expense"
+    return "income" if _INCOME_CUE_RE.search(context) else "expense"
 
 
 def parse_receipt_lines(raw_lines: list[str]) -> dict[str, Any]:
     """Deterministic WeChat / Alipay receipt heuristics over sanitized OCR lines (0 tokens)."""
     lines = [re.sub(r"\s+", " ", part).strip() for line in raw_lines for part in strip_pii(line).split("\n")]
     lines = [line for line in lines if line]
-    hits: list[tuple[int, float, str]] = []
+    hits: list[tuple[int, float, str, str]] = []
     for index, line in enumerate(lines):
         if _SKIP_AMOUNT_RE.search(line):
             continue
-        hits += [(index, float(m.group(1)), line) for m in _AMOUNT_RE.finditer(line)]
-        if any(word in part for part in lines[max(index - 1, 0):index + 2] for word in ("支付", "付款", "交易", "金额", "扣款")):
-            hits += [(index, float(m.group(1)), line) for m in _BARE_AMOUNT_RE.finditer(line)]
+        hits += [(index, float(m.group("num")), m.group("sign") or "", line) for m in _AMOUNT_RE.finditer(line)]
+        near = lines[max(index - 1, 0):index + 2]
+        if any(word in part for part in near for word in ("支付", "付款", "交易", "金额", "扣款", "收款", "转账", "红包", "入账", "到账")):
+            hits += [(index, float(m.group("num")), m.group("sign") or "", line) for m in _BARE_AMOUNT_RE.finditer(line)]
     items, seen = [], set()
-    for index, amount, line in hits:
+    for index, amount, sign, line in hits:
+        nearby_joined = " ".join(lines[max(0, index - 4):index + 5])
+        entry_type = _resolve_ocr_type(sign, nearby_joined)
         payto = _PAYTO_RE.search(line)
-        merchant = payto.group(1) if payto else _labeled(lines, index, _LABEL_RE)
+        from_who = _FROM_RE.search(line) or _FROM_RE.search(nearby_joined)
+        merchant = (
+            payto.group(1) if payto
+            else (from_who.group(1) if from_who and entry_type == "income" else _labeled(lines, index, _LABEL_RE))
+        )
         if not merchant:
             # List cards read top-down as [merchant, time, amount]: look backwards first, then forwards.
             nearby = lines[max(0, index - 5):index][::-1] + lines[index + 1:index + 6]
@@ -178,9 +198,10 @@ def parse_receipt_lines(raw_lines: list[str]) -> dict[str, Any]:
         method = _payment_method(_labeled(lines, index, _METHOD_RE))
         if not method:
             joined = " ".join(lines[max(0, index - 8):index + 9])
-            method = "微信" if "微信" in joined else ("支付宝" if "支付宝" in joined else "")
-        key = (day, amount, merchant)
+            method = _payment_method(joined)
+        ocr_note = _labeled(lines, index, _NOTE_LABEL_RE) or "截图识别"
+        key = (day, entry_type, amount, merchant)
         if key not in seen and amount > 0:
             seen.add(key)
-            items.append(build_item(day, amount, merchant, method, "ocr", "截图识别"))
+            items.append(build_item(day, amount, merchant, method, "ocr", ocr_note, entry_type=entry_type))
     return {"items": items, "raw_preview_sanitized": " | ".join(lines)[:600]}

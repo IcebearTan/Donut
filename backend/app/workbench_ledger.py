@@ -22,7 +22,7 @@ from fastapi import HTTPException
 
 from .config import VAULT_DIR
 from .db import now_ms
-from .workbench_ledger_import import CATEGORIES, PAYMENT_METHODS, strip_pii
+from .workbench_ledger_rules import ENTRY_TYPES, PAYMENT_METHODS, normalize_category, strip_pii
 
 SOURCES = ("quick", "ocr", "wechat_import", "alipay_import", "manual")
 LEAK_MIN_COUNT, LEAK_MAX_AVG = 3, 60.0  # "拿铁因子": frequent (>= 3x) small (avg <= ¥60) spends
@@ -32,7 +32,8 @@ DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ledger_entries (
-    id TEXT PRIMARY KEY, occurred_date TEXT NOT NULL, month TEXT NOT NULL, amount REAL NOT NULL,
+    id TEXT PRIMARY KEY, occurred_date TEXT NOT NULL, month TEXT NOT NULL,
+    entry_type TEXT NOT NULL DEFAULT 'expense', amount REAL NOT NULL,
     category TEXT NOT NULL, merchant TEXT NOT NULL DEFAULT '', payment_method TEXT NOT NULL DEFAULT '',
     note TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'manual', fingerprint TEXT NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
@@ -40,14 +41,21 @@ CREATE INDEX IF NOT EXISTS idx_ledger_month ON ledger_entries(month, occurred_da
 CREATE INDEX IF NOT EXISTS idx_ledger_fp ON ledger_entries(fingerprint);
 CREATE TABLE IF NOT EXISTS ledger_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
-ENTRY_FIELDS = ("id", "occurred_date", "month", "amount", "category", "merchant", "payment_method",
-                "note", "source", "fingerprint", "created_at", "updated_at")
-EXPORT_COLUMNS = ("日期", "月份", "金额", "分类", "商户", "支付方式", "备注", "来源", "记录时间")
+ENTRY_FIELDS = (
+    "id", "occurred_date", "month", "entry_type", "amount", "category", "merchant",
+    "payment_method", "note", "source", "fingerprint", "created_at", "updated_at",
+)
+EXPORT_COLUMNS = ("日期", "月份", "收支", "金额", "分类", "商户", "支付方式", "备注", "来源", "记录时间")
 
 def _db_path(user_id: str) -> Path:
     root = VAULT_DIR / user_id / "workbench"
     root.mkdir(parents=True, exist_ok=True)
     return root / "ledger.db"
+
+def _ensure_migrations(conn: sqlite3.Connection) -> None:
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(ledger_entries)")}
+    if "entry_type" not in cols:
+        conn.execute("ALTER TABLE ledger_entries ADD COLUMN entry_type TEXT NOT NULL DEFAULT 'expense'")
 
 def _connect(user_id: str) -> sqlite3.Connection:
     path = _db_path(user_id)
@@ -58,6 +66,7 @@ def _connect(user_id: str) -> sqlite3.Connection:
     except OSError:
         pass
     conn.executescript(SCHEMA)
+    _ensure_migrations(conn)
     return conn
 
 def _validate_month(month: Optional[str]) -> None:
@@ -81,13 +90,17 @@ def _normalize(raw: Any, base: Optional[dict[str, Any]] = None) -> dict[str, Any
         amount = -1.0
     if not math.isfinite(amount) or amount <= 0:
         raise HTTPException(400, "金额必须大于 0")
+    entry_type = str(raw.get("entry_type", cur.get("entry_type") or "expense") or "expense").strip().lower()
+    if entry_type not in ENTRY_TYPES:
+        entry_type = "expense"
     source = str(raw.get("source", cur.get("source") or "manual") or "manual")
-    category = str(raw.get("category", cur.get("category") or "其他") or "其他")
+    default_cat = "其他收入" if entry_type == "income" else "其他"
+    category = str(raw.get("category", cur.get("category") or default_cat) or default_cat)
     method = str(raw.get("payment_method", cur.get("payment_method") or "") or "")
     fingerprint = str(raw.get("fingerprint", cur.get("fingerprint") or "") or "")
     return {
-        "occurred_date": day, "month": day[:7], "amount": amount,
-        "category": category if category in CATEGORIES else "其他",
+        "occurred_date": day, "month": day[:7], "entry_type": entry_type, "amount": amount,
+        "category": normalize_category(category, entry_type),
         "payment_method": method if method in PAYMENT_METHODS else "",
         "merchant": strip_pii(raw.get("merchant", cur.get("merchant") or ""))[:40].replace("\n", " ").strip(),
         "note": strip_pii(raw.get("note", cur.get("note") or ""))[:200].replace("\n", " ").strip(),
@@ -194,6 +207,18 @@ def _hidden_leaks(rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
         key=lambda leak: -leak["total"],
     )
 
+def _category_breakdown(rows: list[sqlite3.Row], total: float) -> list[dict[str, Any]]:
+    buckets: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        slot = buckets.setdefault(row["category"], {"name": row["category"], "total": 0.0, "count": 0})
+        slot["total"] += row["amount"]
+        slot["count"] += 1
+    return sorted(
+        ({**b, "total": round(b["total"], 2), "pct": round(b["total"] / total * 100, 1) if total else 0.0}
+         for b in buckets.values()),
+        key=lambda c: -c["total"],
+    )
+
 def get_ledger_overview(user_id: str, month: Optional[str] = None) -> dict[str, Any]:
     _validate_month(month)
     this_month = date.today().strftime("%Y-%m")
@@ -206,34 +231,38 @@ def get_ledger_overview(user_id: str, month: Optional[str] = None) -> dict[str, 
             (month,),
         ).fetchall()
         settings = _read_settings(conn)
-    total = round(sum(r["amount"] for r in rows), 2)
+    expense_rows = [r for r in rows if (r["entry_type"] or "expense") != "income"]
+    income_rows = [r for r in rows if (r["entry_type"] or "expense") == "income"]
+    total = round(sum(r["amount"] for r in expense_rows), 2)
+    income_total = round(sum(r["amount"] for r in income_rows), 2)
+    net_balance = round(income_total - total, 2)
     days_in = calendar.monthrange(int(month[:4]), int(month[5:7]))[1]
     elapsed = date.today().day if month == this_month else (days_in if month < this_month else 0)
     days_left = max(days_in - elapsed + (1 if month == this_month else 0), 1)
     budget = settings["monthly_budget"]
     remaining = round(budget - total, 2) if budget > 0 else 0.0  # no budget set -> nothing to compare against
-    buckets: dict[str, dict[str, Any]] = {}
-    for row in rows:
-        slot = buckets.setdefault(row["category"], {"name": row["category"], "total": 0.0, "count": 0})
-        slot["total"] += row["amount"]
-        slot["count"] += 1
-    categories = sorted(
-        ({**b, "total": round(b["total"], 2), "pct": round(b["total"] / total * 100, 1) if total else 0.0} for b in buckets.values()),
-        key=lambda c: -c["total"],
-    )
     return {
         "month": month, "available_months": months, "settings": settings,
         "summary": {
-            "month_total": total, "count": len(rows), "daily_avg": round(total / elapsed, 2) if elapsed else 0.0,
+            "month_total": total, "month_income": income_total, "net_balance": net_balance,
+            "count": len(rows), "expense_count": len(expense_rows), "income_count": len(income_rows),
+            "daily_avg": round(total / elapsed, 2) if elapsed else 0.0,
             "budget": budget, "budget_remaining": remaining,
             "budget_pct": round(total / budget * 100, 1) if budget > 0 else 0.0,
             "daily_allowance": round(remaining / days_left, 2) if budget > 0 and remaining > 0 else 0.0,
         },
-        "categories": categories, "hidden_leaks": _hidden_leaks(rows),
+        "categories": _category_breakdown(expense_rows, total),
+        "income_categories": _category_breakdown(income_rows, income_total),
+        "hidden_leaks": _hidden_leaks(expense_rows),
         "top_expenses": sorted(
             ({"id": r["id"], "amount": r["amount"], "category": r["category"], "merchant": r["merchant"],
-              "occurred_date": r["occurred_date"]} for r in rows),
+              "occurred_date": r["occurred_date"]} for r in expense_rows),
             key=lambda expense: -expense["amount"],
+        )[:5],
+        "top_incomes": sorted(
+            ({"id": r["id"], "amount": r["amount"], "category": r["category"], "merchant": r["merchant"],
+              "occurred_date": r["occurred_date"]} for r in income_rows),
+            key=lambda inc: -inc["amount"],
         )[:5],
         "entries": [{k: r[k] for k in ENTRY_FIELDS} for r in rows],
     }
@@ -247,7 +276,8 @@ def export_ledger_csv(user_id: str, month: Optional[str] = None) -> bytes:
     writer = csv.writer(buffer, lineterminator="\n")
     writer.writerow(EXPORT_COLUMNS)
     for row in rows:
-        cells = [row["occurred_date"], row["month"], f"{row['amount']:.2f}", row["category"], row["merchant"],
+        dir_label = "收入" if (row["entry_type"] or "expense") == "income" else "支出"
+        cells = [row["occurred_date"], row["month"], dir_label, f"{row['amount']:.2f}", row["category"], row["merchant"],
                  row["payment_method"], row["note"], row["source"], row["created_at"]]
         writer.writerow(["'" + c if isinstance(c, str) and c[:1] in "=+-@\t\r" else c for c in cells])
     return b"\xef\xbb\xbf" + buffer.getvalue().encode("utf-8")

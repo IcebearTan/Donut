@@ -63,6 +63,7 @@ def _existing(user_id: str, items: list[dict[str, Any]]) -> set[str]:
 
 class LedgerEntryPayload(BaseModel):
     occurred_date: str = Field(default="", max_length=10)
+    entry_type: str = Field(default="expense", max_length=16)
     amount: float = Field(..., gt=0)
     category: str = Field(default="其他", max_length=16)
     merchant: str = Field(default="", max_length=120)
@@ -78,6 +79,7 @@ class LedgerEntriesPayload(BaseModel):
 
 class LedgerEntryPatchPayload(BaseModel):
     occurred_date: Optional[str] = Field(default=None, max_length=10)
+    entry_type: Optional[str] = Field(default=None, max_length=16)
     amount: Optional[float] = Field(default=None, gt=0)
     category: Optional[str] = Field(default=None, max_length=16)
     merchant: Optional[str] = Field(default=None, max_length=120)

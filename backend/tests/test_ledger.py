@@ -147,8 +147,12 @@ class LedgerTests(unittest.TestCase):
 
     def test_bill_import_dedup_and_filtering(self):
         wechat = imp.parse_bill_file("微信支付账单.csv", WECHAT_CSV.encode("utf-8-sig"))
-        self.assertEqual((wechat["provider"], wechat["skipped"]), ("wechat", {**SKIPS, "refund": 1, "transfer": 1, "income": 1}))
-        self.assertEqual([(x["amount"], x["category"], x["payment_method"]) for x in wechat["items"]], [(16.9, "饮品零食", "微信"), (96.4, "日用", "微信")])
+        self.assertEqual((wechat["provider"], wechat["skipped"]), ("wechat", {**SKIPS, "refund": 1, "transfer": 1}))
+        self.assertEqual(
+            [(x["entry_type"], x["amount"], x["category"], x["payment_method"]) for x in wechat["items"]],
+            [("expense", 16.9, "饮品零食", "微信"), ("income", 8.88, "红包转账", "微信"), ("expense", 96.4, "日用", "微信")],
+        )
+        self.assertEqual((wechat["expense_total"], wechat["income_total"]), (113.3, 8.88))
         alipay = imp.parse_bill_file("alipay_record.csv", ALIPAY_CSV.encode("gb18030"))
         self.assertEqual((alipay["provider"], alipay["skipped"]), ("alipay", {**SKIPS, "refund": 1, "neutral": 1}))
         self.assertEqual([(x["amount"], x["category"], x["source"]) for x in alipay["items"]],
@@ -159,28 +163,114 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual([(x["amount"], x["category"], x["merchant"]) for x in tabbed], [(38.0, "交通", "滴滴出行")])
         items = wechat["items"] + alipay["items"] + xlsx["items"]
         self.assertNotIn("1001", json.dumps(items))  # raw order IDs are never kept, only their hash
-        self.assertEqual(len(ledger.create_entries("bear", items)["inserted"]), 4)  # xlsx rows deduped against the CSV import
-        self.assertEqual(ledger.create_entries("bear", items)["skipped"], 6)  # re-import never duplicates
-        self.assertEqual(ledger.get_ledger_overview("bear", "2026-11")["summary"]["month_total"], 451.2)
+        self.assertEqual(len(ledger.create_entries("bear", items)["inserted"]), 5)  # 4 expenses + 1 income; xlsx deduped
+        self.assertEqual(ledger.create_entries("bear", items)["skipped"], 8)  # re-import never duplicates
+        ov = ledger.get_ledger_overview("bear", "2026-11")
+        self.assertEqual((ov["summary"]["month_total"], ov["summary"]["month_income"]), (451.2, 8.88))
+        self.assertEqual(ov["summary"]["net_balance"], -442.32)
         self.assertEqual(ledger.existing_fingerprints("bear", [x["fingerprint"] for x in items]), {x["fingerprint"] for x in items})
 
     def test_export_csv_and_wipe(self):
         ledger.create_entries("bear", [self._entry(16.9, day=f"2026-11-0{d}") for d in (1, 2, 3)])
         ledger.create_entries("bear", [self._entry(38, day="2026-10-30", merchant='=HYPERLINK("x")')])
+        ledger.create_entries("bear", [self._entry(500, day="2026-11-05", entry_type="income", category="工资", merchant="补贴")])
         ledger.update_settings("bear", monthly_budget=1000)
         overview = ledger.get_ledger_overview("bear", "2026-11")
-        self.assertEqual((overview["summary"]["month_total"], overview["summary"]["budget_remaining"]), (50.7, 949.3))
+        self.assertEqual(
+            (overview["summary"]["month_total"], overview["summary"]["month_income"], overview["summary"]["budget_remaining"]),
+            (50.7, 500.0, 949.3),
+        )
         self.assertEqual((overview["hidden_leaks"][0]["label"], overview["hidden_leaks"][0]["count"]), ("饮品零食", 3))
         raw = ledger.export_ledger_csv("bear", "2026-11")
         rows = list(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
         self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
-        self.assertEqual((rows[0][:3], len(rows)), (["日期", "月份", "金额"], 4))
+        self.assertEqual((rows[0][:4], len(rows)), (["日期", "月份", "收支", "金额"], 5))
         exported = list(csv.reader(io.StringIO(ledger.export_ledger_csv("bear").decode("utf-8-sig"))))[1:]
-        self.assertEqual([r[2] for r in exported], ["38.00", "16.90", "16.90", "16.90"])
-        self.assertTrue(exported[0][4].startswith("'="))  # spreadsheet formula injection is neutralised
-        self.assertEqual(ledger.wipe_all_ledger_data("bear"), {"ok": True, "removed": 4})
+        self.assertEqual([(r[2], r[3]) for r in exported], [("支出", "38.00"), ("支出", "16.90"), ("支出", "16.90"), ("支出", "16.90"), ("收入", "500.00")])
+        self.assertTrue(exported[0][5].startswith("'="))  # spreadsheet formula injection is neutralised
+        self.assertEqual(ledger.wipe_all_ledger_data("bear"), {"ok": True, "removed": 5})
         empty = ledger.get_ledger_overview("bear", "2026-11")
         self.assertEqual((empty["summary"]["count"], empty["settings"]), (0, {"monthly_budget": 0.0, "strict_offline": True}))
+
+    def test_income_and_enriched_quick_matching(self):
+        # Real-world user items that previously fell into 其他 + trailing note extraction
+        real_batch = imp.parse_quick_text(
+            "东方树叶 5块5；酒精湿巾 16；薄荷糖 13.8；谷歌订阅 195 招行；午饭 78 和女朋友一起吃的"
+        )
+        self.assertEqual(
+            [(x["entry_type"], x["category"], x["amount"], x["merchant"], x["payment_method"], x["note"]) for x in real_batch],
+            [
+                ("expense", "饮品零食", 5.5, "东方树叶", "", ""),
+                ("expense", "日用", 16.0, "酒精湿巾", "", ""),
+                ("expense", "饮品零食", 13.8, "薄荷糖", "", ""),
+                ("expense", "订阅", 195.0, "谷歌订阅", "银行卡", ""),
+                ("expense", "餐饮", 78.0, "午饭", "", "和女朋友一起吃的"),
+            ],
+        )
+        # Income & disambiguation (发红包 vs 收到红包, 闲鱼买 vs 闲鱼卖, +sign, 万, thousands comma, tags)
+        inc_batch = imp.parse_quick_text(
+            "工资 1.2万 银行卡 11月薪资；报销 195 微信（谷歌订阅）；收到红包 88 微信；"
+            "闲鱼卖出键盘 +150；发红包 200；闲鱼买鼠标 1,200.50 花呗 #数码"
+        )
+        self.assertEqual(
+            [(x["entry_type"], x["category"], x["amount"], x["payment_method"], x["note"]) for x in inc_batch],
+            [
+                ("income", "工资", 12000.0, "银行卡", "11月薪资"),
+                ("income", "报销", 195.0, "微信", "谷歌订阅"),
+                ("income", "红包转账", 88.0, "微信", ""),
+                ("income", "二手闲置", 150.0, "", ""),
+                ("expense", "人情", 200.0, "", ""),
+                ("expense", "购物", 1200.5, "支付宝", "数码"),
+            ],
+        )
+        # Sticky date-only header line & explicit category override
+        sticky = imp.parse_quick_text("2026-11-27\n早饭 16\n#娱乐 看展 60 备注：和朋友")
+        self.assertEqual(
+            [(x["occurred_date"], x["category"], x["amount"], x["note"]) for x in sticky],
+            [("2026-11-27", "餐饮", 16.0, ""), ("2026-11-27", "娱乐", 60.0, "和朋友")],
+        )
+        # OCR income receipt recognition
+        inc_ocr = ocr.parse_receipt_lines([
+            "本月收入 ¥9999.00", "收款成功", "+88.00", "来自王小明的转账", "2026-11-28 14:20", "转账说明：午饭AA", "已存入零钱"
+        ])
+        self.assertEqual(
+            [(x["entry_type"], x["amount"], x["category"], x["merchant"], x["payment_method"], x["note"]) for x in inc_ocr["items"]],
+            [("income", 88.0, "红包转账", "王小明", "微信", "午饭AA")],
+        )
+        # Bill import: 余额宝收益 should be imported as income 理财收益, not skipped as internal transfer
+        yield_csv = (
+            "微信支付账单明细,,,,,,,\n" + WX_HEADER + "\n"
+            "2026-11-28 08:00:00,零钱通收益发放,零钱通,零钱通收益,收入,¥3.21,/,已存入零钱,4200009999999999999999,,\n"
+        )
+        parsed_yield = imp.parse_bill_file("wechat.csv", yield_csv.encode("utf-8-sig"))
+        self.assertEqual(
+            [(x["entry_type"], x["category"], x["amount"]) for x in parsed_yield["items"]],
+            [("income", "理财收益", 3.21)],
+        )
+
+    def test_legacy_db_auto_migration_and_cli_income(self):
+        import sqlite3
+        db_file = ledger._db_path("her")
+        with sqlite3.connect(str(db_file)) as conn:
+            conn.executescript(
+                "CREATE TABLE ledger_entries (id TEXT PRIMARY KEY, occurred_date TEXT NOT NULL, month TEXT NOT NULL, "
+                "amount REAL NOT NULL, category TEXT NOT NULL, merchant TEXT NOT NULL DEFAULT '', "
+                "payment_method TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'manual', "
+                "fingerprint TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);"
+                "CREATE TABLE ledger_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
+                "INSERT INTO ledger_entries VALUES ('le_old1','2026-11-20','2026-11',25.0,'餐饮','午饭','','','quick','',1,1);"
+            )
+        ov = ledger.get_ledger_overview("her", "2026-11")
+        self.assertEqual((ov["summary"]["month_total"], ov["entries"][0]["entry_type"]), (25.0, "expense"))
+        entry_tool = TOOLS / "ledger_entry.py"
+        sum_tool = TOOLS / "ledger_summary.py"
+        run = lambda script, *args: subprocess.run(  # noqa: E731
+            [sys.executable, str(script), *args], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+        added = json.loads(run(entry_tool, "--vault-dir", str(self.root / "her"), "add",
+                               "--type", "income", "--amount", "1000", "--category", "奖金", "--merchant", "绩效", "--date", "2026-11-28").stdout)
+        self.assertTrue(added["ok"] and added["entry"]["entry_type"] == "income")
+        summary = json.loads(run(sum_tool, "--month", "2026-11", "--vault-dir", str(self.root / "her")).stdout)
+        self.assertEqual((summary["total"], summary["income_total"], summary["net_balance"]), (25.0, 1000.0, 975.0))
 
     def test_ocr_guards_and_receipt_parsing(self):
         with mock.patch.object(ocr, "_engine_available", return_value=False):

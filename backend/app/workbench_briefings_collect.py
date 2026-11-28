@@ -80,9 +80,11 @@ def _collect_ledger(user_id: str, start_day: str, end_day: str, cadence: str) ->
         return "- 账本暂无记录", []
     try:
         with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=3)) as conn:
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(ledger_entries)")}
+            type_col = "entry_type" if "entry_type" in cols else "'expense'"
             rows = conn.execute(
-                """
-                SELECT occurred_date, amount, category, merchant
+                f"""
+                SELECT occurred_date, amount, category, merchant, {type_col}
                 FROM ledger_entries
                 WHERE occurred_date >= ? AND occurred_date <= ?
                 ORDER BY occurred_date DESC
@@ -90,13 +92,12 @@ def _collect_ledger(user_id: str, start_day: str, end_day: str, cadence: str) ->
                 (start_day, end_day),
             ).fetchall()
             month_prefix = end_day[:7]
-            month_total = float(
-                conn.execute(
-                    "SELECT COALESCE(SUM(amount), 0) FROM ledger_entries WHERE month = ?",
-                    (month_prefix,),
-                ).fetchone()[0]
-                or 0.0
-            )
+            month_rows = conn.execute(
+                f"SELECT amount, {type_col} FROM ledger_entries WHERE month = ?",
+                (month_prefix,),
+            ).fetchall()
+            month_total = round(sum(float(r[0]) for r in month_rows if (r[1] or "expense") != "income"), 2)
+            month_income = round(sum(float(r[0]) for r in month_rows if (r[1] or "expense") == "income"), 2)
             budget_row = conn.execute(
                 "SELECT value FROM ledger_settings WHERE key = 'monthly_budget'"
             ).fetchone()
@@ -104,18 +105,25 @@ def _collect_ledger(user_id: str, start_day: str, end_day: str, cadence: str) ->
     except Exception:
         return "", []
 
-    window_total = round(sum(float(r[1]) for r in rows), 2)
+    exp_rows = [r for r in rows if (r[4] or "expense") != "income"]
+    inc_rows = [r for r in rows if (r[4] or "expense") == "income"]
+    window_total = round(sum(float(r[1]) for r in exp_rows), 2)
+    window_income = round(sum(float(r[1]) for r in inc_rows), 2)
     cat_totals: dict[str, float] = {}
-    for r in rows:
+    for r in exp_rows:
         cat_totals[str(r[2])] = cat_totals.get(str(r[2]), 0.0) + float(r[1])
     top_cats = sorted(cat_totals.items(), key=lambda x: -x[1])[:4]
     cat_str = "、".join(f"{k} ¥{v:.0f}" for k, v in top_cats) if top_cats else "无"
     budget_note = f"，本月预算 ¥{budget:.0f}（剩余 ¥{budget - month_total:.0f}）" if budget > 0 else ""
     label = "昨日/今日消费" if cadence == "daily" else "本周期消费"
     lines = [
-        f"- {label}：¥{window_total:.2f}（共 {len(rows)} 笔）；主要分类：{cat_str}",
-        f"- 本月累计消费：¥{month_total:.2f}{budget_note}",
+        f"- {label}：¥{window_total:.2f}（共 {len(exp_rows)} 笔）；主要分类：{cat_str}",
+        f"- 本月累计支出：¥{month_total:.2f}{budget_note}",
     ]
+    if window_income > 0 or month_income > 0:
+        lines.append(
+            f"- 收支情况：本周期收入 +¥{window_income:.2f}（{len(inc_rows)} 笔），本月累计收入 +¥{month_income:.2f}，本月净结余 ¥{month_income - month_total:.2f}"
+        )
     metric_label = "近期消费" if cadence == "daily" else "周期消费"
     return "\n".join(lines), [{"label": metric_label, "value": f"¥{window_total:.0f}"}]
 
