@@ -1361,7 +1361,16 @@ export function App() {
         theme={themePreference}
         desktopOpen={desktopSidebarOpen}
         openMobile={mobileSidebarOpen}
+        mobileSwipeDisabled={Boolean(
+          activeExternalApp ||
+            mobileCompanionOpen ||
+            quickLedgerOpen ||
+            briefingDrawerIssueId ||
+            projectModal.open ||
+            pwaModalOpen,
+        )}
         onToggleDesktop={() => setDesktopSidebarOpen((v) => !v)}
+        onOpenMobile={() => setMobileSidebarOpen(true)}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         onSelectApp={handleSelectApp}
         onSelectMainSession={handleSelectMainSession}

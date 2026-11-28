@@ -30,6 +30,7 @@ import {
 import type { ChatSession, PortalAppItem, ProjectItem, UserProfile } from '../api/client'
 import type { SettingsSection } from './ProfileSettingsView'
 import type { ThemePreference } from '../utils/theme'
+import { MobileDrawerShell } from './MobileDrawerShell'
 
 interface Props {
   user: UserProfile
@@ -43,7 +44,9 @@ interface Props {
   theme: ThemePreference
   desktopOpen: boolean
   openMobile: boolean
+  mobileSwipeDisabled?: boolean
   onToggleDesktop: () => void
+  onOpenMobile: () => void
   onCloseMobile: () => void
   onSelectApp: (app: PortalAppItem) => void
   onSelectMainSession: () => void
@@ -101,7 +104,9 @@ export function SessionSidebar({
   theme,
   desktopOpen,
   openMobile,
+  mobileSwipeDisabled = false,
   onToggleDesktop,
+  onOpenMobile,
   onCloseMobile,
   onSelectApp,
   onSelectMainSession,
@@ -868,28 +873,17 @@ export function SessionSidebar({
         {sidebarBody(false)}
       </div>
 
-      {/* Smooth GPU-accelerated mobile slide-over drawer (invisible when closed to avoid WebView compositing glitches) */}
-      <div
-        className={`fixed inset-0 z-50 lg:hidden flex transition-opacity duration-200 ${
-          openMobile
-            ? 'opacity-100 pointer-events-auto visible'
-            : 'opacity-0 pointer-events-none invisible'
-        }`}
-        aria-hidden={!openMobile}
+      {/* Smooth GPU-accelerated mobile slide-over drawer with Doubao-style swipe-right gesture */}
+      <MobileDrawerShell
+        open={openMobile}
+        disabled={
+          mobileSwipeDisabled || Boolean(sessionMenu) || Boolean(confirmDelete) || Boolean(editingId)
+        }
+        onOpen={onOpenMobile}
+        onClose={onCloseMobile}
       >
-        <div
-          className="relative z-10 h-full safe-pt transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
-          style={{
-            background: 'var(--bg-sidebar)',
-            transform: openMobile ? 'translateX(0)' : 'translateX(-100%)',
-          }}
-        >
-          {sidebarBody(true)}
-        </div>
-        {openMobile && (
-          <div className="flex-1 bg-black/40 animate-backdrop-in" onClick={onCloseMobile} />
-        )}
-      </div>
+        {sidebarBody(true)}
+      </MobileDrawerShell>
 
       {/* Floating viewport-fixed Session Action Popover (never clipped by sidebar scroll!) */}
       {sessionMenu && (
