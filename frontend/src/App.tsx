@@ -23,6 +23,7 @@ import { CompanionPanel, type LiveStreamState } from './components/CompanionPane
 import { NotificationStack } from './components/NotificationStack'
 import { usePortalRealtime } from './hooks/usePortalRealtime'
 import { PORTAL_BUILTIN_APP_IDS, usePortalRoute } from './utils/portalRoute'
+import { usePortalTheme } from './utils/theme'
 
 const ProjectModal = lazy(() =>
   import('./components/ProjectModal').then((m) => ({ default: m.ProjectModal })),
@@ -64,16 +65,6 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
 }
 
-function getInitialTheme(): 'light' | 'dark' {
-  try {
-    const saved = localStorage.getItem('portal_theme')
-    if (saved === 'light' || saved === 'dark') return saved
-  } catch {
-    // ignore
-  }
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
-
 function isRunningStandalone(): boolean {
   if (typeof window === 'undefined') return false
   return (
@@ -89,7 +80,7 @@ const ASSISTANT_ARRIVE_DELAY_MS = 520
 const THINKING_BREATH_MS = 420
 
 export function App() {
-  const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme)
+  const { themePreference, resolvedTheme, setThemePreference } = usePortalTheme()
   const [checkingAuth, setCheckingAuth] = useState(true)
   const [user, setUser] = useState<UserProfile | null>(null)
   const [apps, setApps] = useState<PortalAppItem[]>([])
@@ -172,25 +163,6 @@ export function App() {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600)
   }, [])
-
-  useEffect(() => {
-    const scheme = theme === 'dark' ? 'dark' : 'light dark'
-    document.documentElement.setAttribute('data-theme', theme)
-    document.documentElement.style.colorScheme = scheme
-    try {
-      localStorage.setItem('portal_theme', theme)
-    } catch {
-      // ignore
-    }
-    const schemeMeta = document.querySelector('meta[name="color-scheme"]')
-    if (schemeMeta) schemeMeta.setAttribute('content', 'light dark')
-    const meta = document.querySelector('meta[name="theme-color"]')
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#212121' : '#ffffff')
-    const appleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
-    if (appleStatus) {
-      appleStatus.setAttribute('content', theme === 'dark' ? 'black-translucent' : 'default')
-    }
-  }, [theme])
 
   useEffect(() => {
     function onBeforeInstall(e: Event) {
@@ -1299,8 +1271,20 @@ export function App() {
 
   if (checkingAuth) {
     return (
-      <div className="h-full flex items-center justify-center text-sm" style={{ color: 'var(--text-muted)' }}>
-        正在进入…
+      <div
+        className="h-full flex flex-col items-center justify-center gap-3.5 px-4"
+        style={{ background: 'var(--bg-page)', color: 'var(--text-muted)' }}
+      >
+        <div
+          className="w-12 h-12 rounded-2xl overflow-hidden flex items-center justify-center animate-soft-breathe"
+          style={{
+            border: '1px solid var(--border-subtle)',
+            boxShadow: 'var(--shadow-sm)',
+          }}
+        >
+          <img src="/icons/icon-192.png" alt="Donut" className="w-full h-full object-cover" />
+        </div>
+        <span className="text-xs tracking-wide">正在进入空间…</span>
       </div>
     )
   }
@@ -1308,8 +1292,8 @@ export function App() {
   if (!user) {
     return (
       <LoginView
-        theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+        themePreference={themePreference}
+        onSetTheme={setThemePreference}
         onLoggedIn={() => {
           setCheckingAuth(true)
           loadWorkspace().finally(() => setCheckingAuth(false))
@@ -1374,7 +1358,7 @@ export function App() {
         sessions={sessions}
         activeSessionId={activeSessionId}
         streamingSessionId={streamingSessionId}
-        theme={theme}
+        theme={themePreference}
         desktopOpen={desktopSidebarOpen}
         openMobile={mobileSidebarOpen}
         onToggleDesktop={() => setDesktopSidebarOpen((v) => !v)}
@@ -1391,7 +1375,7 @@ export function App() {
         onMoveSession={handleMoveSession}
         onAutoTitleSession={handleAutoTitleSession}
         onDeleteSession={handleDeleteSession}
-        onSetTheme={setTheme}
+        onSetTheme={setThemePreference}
         onOpenSettings={(sec) => navigateTo({ appId: 'settings', settingsSection: sec })}
         // The sidebar always lands on the hub overview, even when already inside a module.
         onOpenWorkbench={() => navigateTo({ appId: 'workbench', workbenchModule: null })}
@@ -1588,18 +1572,20 @@ export function App() {
           <Suspense fallback={LazyViewFallback}>
             <ProfileSettingsView
               user={user}
-              theme={theme}
+              theme={themePreference}
+              resolvedTheme={resolvedTheme}
               initialSection={settingsSection}
               showInstallApp={!standalone}
-              onSetTheme={setTheme}
+              onSectionChange={(sec) => navigateTo({ appId: 'settings', settingsSection: sec })}
+              onSetTheme={setThemePreference}
               onUserUpdated={(u) => {
                 setUser(u)
                 refreshStatus()
-                showToast('个人与助手设定已更新')
               }}
               onNavigateVault={() => navigateTo({ appId: 'vault' })}
               onTeachInChat={() => handleSelectMainSession()}
               onChanged={() => refreshStatus()}
+              onToast={showToast}
               onInstallApp={() => setPwaModalOpen(true)}
               onLogout={handleLogout}
             />

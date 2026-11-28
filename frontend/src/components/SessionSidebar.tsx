@@ -15,6 +15,7 @@ import {
   LayoutGrid,
   Loader2,
   LogOut,
+  Monitor,
   Moon,
   MoreHorizontal,
   PanelLeftClose,
@@ -29,6 +30,7 @@ import {
 } from 'lucide-react'
 import type { ChatSession, PortalAppItem, ProjectItem, UserProfile } from '../api/client'
 import type { SettingsSection } from './ProfileSettingsView'
+import type { ThemePreference } from '../utils/theme'
 
 interface Props {
   user: UserProfile
@@ -39,7 +41,7 @@ interface Props {
   sessions: ChatSession[]
   activeSessionId: string | null
   streamingSessionId?: string | null
-  theme: 'light' | 'dark'
+  theme: ThemePreference
   desktopOpen: boolean
   openMobile: boolean
   onToggleDesktop: () => void
@@ -56,7 +58,7 @@ interface Props {
   onMoveSession: (id: string, projectId: string | null) => Promise<void> | void
   onAutoTitleSession: (id: string) => Promise<void> | void
   onDeleteSession: (id: string) => Promise<void> | void
-  onSetTheme: (theme: 'light' | 'dark') => void
+  onSetTheme: (theme: ThemePreference) => void
   onOpenSettings: (section: SettingsSection) => void
   onOpenWorkbench: () => void
   onOpenVault: () => void
@@ -712,42 +714,41 @@ export function SessionSidebar({
               className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[14px]"
               style={{ color: 'var(--text-primary)' }}
             >
-              <span className="flex items-center gap-3">
+              <span className="flex items-center gap-3 shrink-0">
                 {theme === 'light' ? (
                   <Sun size={15} className="shrink-0 opacity-75" />
-                ) : (
+                ) : theme === 'dark' ? (
                   <Moon size={15} className="shrink-0 opacity-75" />
+                ) : (
+                  <Monitor size={15} className="shrink-0 opacity-75" />
                 )}
                 <span>外观</span>
               </span>
               <div
-                className="flex items-center p-0.5 rounded-lg text-xs"
+                className="flex items-center p-0.5 rounded-lg text-[11.5px]"
                 style={{ background: 'var(--bg-elevated)' }}
               >
-                <button
-                  type="button"
-                  onClick={() => onSetTheme('light')}
-                  className="px-2.5 py-1 rounded-md pressable cursor-pointer"
-                  style={{
-                    background: theme === 'light' ? 'var(--bg-surface)' : 'transparent',
-                    color: theme === 'light' ? 'var(--text-primary)' : 'var(--text-muted)',
-                    boxShadow: theme === 'light' ? 'var(--shadow-sm)' : 'none',
-                  }}
-                >
-                  浅色
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSetTheme('dark')}
-                  className="px-2.5 py-1 rounded-md pressable cursor-pointer"
-                  style={{
-                    background: theme === 'dark' ? 'var(--bg-surface)' : 'transparent',
-                    color: theme === 'dark' ? 'var(--text-primary)' : 'var(--text-muted)',
-                    boxShadow: theme === 'dark' ? 'var(--shadow-sm)' : 'none',
-                  }}
-                >
-                  深色
-                </button>
+                {(
+                  [
+                    ['light', '浅色'],
+                    ['system', '自动'],
+                    ['dark', '深色'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => onSetTheme(id)}
+                    className="px-2 py-1 rounded-md pressable cursor-pointer"
+                    style={{
+                      background: theme === id ? 'var(--bg-surface)' : 'transparent',
+                      color: theme === id ? 'var(--text-primary)' : 'var(--text-muted)',
+                      boxShadow: theme === id ? 'var(--shadow-sm)' : 'none',
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
 
