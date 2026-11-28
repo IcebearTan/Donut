@@ -57,6 +57,29 @@ export type CronSchedule =
   | { kind: 'every'; everyMs: number; anchorMs?: number }
   | { kind: 'at'; at: string }
 
+export type CronNotifyMode = 'auto' | 'banner' | 'chat' | 'both' | 'silent'
+
+export interface PortalNotificationItem {
+  id: string
+  kind: string
+  title: string
+  body: string
+  level: 'info' | 'success' | 'warning' | string
+  source: string
+  action_route: string
+  action_label: string
+  meta?: Record<string, unknown>
+  dismissed_at?: number | null
+  created_at: number
+}
+
+export type PortalRealtimeEvent =
+  | { type: 'connected' }
+  | { type: 'banner'; notification: PortalNotificationItem }
+  | { type: 'banner_dismissed'; id: string }
+  | { type: 'banner_dismissed_all' }
+  | { type: 'chat_message'; session_id: string; message: ChatMessage; title?: string }
+
 export interface CronJobItem {
   id: string
   name: string
@@ -69,6 +92,7 @@ export interface CronJobItem {
   payload_kind: string
   session_target: string
   delete_after_run: boolean
+  notify_mode?: CronNotifyMode
   created_at?: number | null
   updated_at?: number | null
   next_run_at?: number | null
@@ -783,6 +807,7 @@ export const api = {
     description?: string
     enabled?: boolean
     delete_after_run?: boolean
+    notify_mode?: CronNotifyMode
   }) =>
     request<{ ok: boolean; job: CronJobItem }>('/portal-api/cron/jobs', {
       method: 'POST',
@@ -797,12 +822,46 @@ export const api = {
       description?: string
       enabled?: boolean
       delete_after_run?: boolean
+      notify_mode?: CronNotifyMode
     },
   ) =>
     request<{ ok: boolean; job: CronJobItem }>(`/portal-api/cron/jobs/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+  listNotifications: (limit = 12) =>
+    request<{ notifications: PortalNotificationItem[] }>(
+      `/portal-api/notifications?limit=${limit}`,
+    ),
+  dismissNotification: (id: string) =>
+    request<{ ok: boolean; dismissed: boolean }>(
+      `/portal-api/notifications/${encodeURIComponent(id)}/dismiss`,
+      { method: 'POST' },
+    ),
+  dismissAllNotifications: () =>
+    request<{ ok: boolean; count: number }>('/portal-api/notifications/dismiss-all', {
+      method: 'POST',
+    }),
+  sendBannerNotification: (payload: {
+    title: string
+    body?: string
+    level?: 'info' | 'success' | 'warning'
+    action_route?: string
+    action_label?: string
+  }) =>
+    request<{ ok: boolean; created: boolean; notification: PortalNotificationItem }>(
+      '/portal-api/notify/banner',
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  sendChatNotification: (payload: {
+    title?: string
+    content: string
+    also_banner?: boolean
+  }) =>
+    request<{ ok: boolean; created: boolean; session_id: string; message: ChatMessage }>(
+      '/portal-api/notify/chat',
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
   deleteCronJob: (id: string) =>
     request<{ ok: boolean }>(`/portal-api/cron/jobs/${encodeURIComponent(id)}`, {
       method: 'DELETE',
@@ -1100,6 +1159,42 @@ export const api = {
         body: JSON.stringify({ session_id }),
       },
     ),
+}
+
+export async function subscribePortalEvents(
+  onEvent: (ev: PortalRealtimeEvent) => void,
+  signal?: AbortSignal,
+): Promise<number> {
+  const res = await fetch('/portal-api/events', {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: { Accept: 'text/event-stream' },
+    signal,
+  })
+  if (!res.ok || !res.body) return res.status
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const parts = buffer.split('\n\n')
+    buffer = parts.pop() || ''
+    for (const block of parts) {
+      for (const line of block.split('\n')) {
+        if (!line.startsWith('data:')) continue
+        const raw = line.slice(5).trim()
+        if (!raw) continue
+        try {
+          onEvent(JSON.parse(raw) as PortalRealtimeEvent)
+        } catch {
+          // ignore malformed chunk
+        }
+      }
+    }
+  }
+  return res.status
 }
 
 export async function attachSessionStream(

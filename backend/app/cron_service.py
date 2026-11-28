@@ -9,6 +9,12 @@ from urllib.parse import urlparse
 from fastapi import HTTPException
 
 from .config import OPENCLAW_GATEWAY_URL, USER_AGENT_MAP, load_openclaw_token
+from .notifications import (
+    delete_cron_notify_mode,
+    get_cron_notify_mode,
+    list_cron_notify_modes,
+    set_cron_notify_mode,
+)
 
 
 def _gateway_ws_url() -> str:
@@ -35,7 +41,7 @@ def _is_system_job(raw: dict[str, Any]) -> bool:
     return bool(decl) or "[managed-by=" in desc
 
 
-def _normalize_job(raw: dict[str, Any]) -> dict[str, Any]:
+def _normalize_job(raw: dict[str, Any], notify_mode: str = "auto") -> dict[str, Any]:
     state = raw.get("state") or {}
     payload = raw.get("payload") or {}
     schedule = raw.get("schedule") or {}
@@ -57,6 +63,7 @@ def _normalize_job(raw: dict[str, Any]) -> dict[str, Any]:
         "payload_kind": str(payload.get("kind") or "agentTurn"),
         "session_target": str(raw.get("sessionTarget") or "isolated"),
         "delete_after_run": bool(raw.get("deleteAfterRun", False)),
+        "notify_mode": notify_mode,
         "created_at": raw.get("createdAtMs"),
         "updated_at": raw.get("updatedAtMs"),
         "next_run_at": state.get("nextRunAtMs") or raw.get("nextRunAtMs"),
@@ -212,8 +219,11 @@ async def list_user_cron_jobs(user_id: str) -> dict[str, Any]:
         ]
     )
     raw_jobs = list_payload.get("jobs") or []
+    modes = list_cron_notify_modes(user_id)
     owned = [
-        _normalize_job(j) for j in raw_jobs if _job_agent_id(j) == agent_id
+        _normalize_job(j, notify_mode=modes.get(str(j.get("id") or ""), "auto"))
+        for j in raw_jobs
+        if _job_agent_id(j) == agent_id
     ]
     # User jobs first (enabled first, then soonest next run), system jobs after
     owned.sort(
@@ -243,6 +253,7 @@ async def create_user_cron_job(
     description: str = "",
     enabled: bool = True,
     delete_after_run: bool = False,
+    notify_mode: str = "auto",
 ) -> dict[str, Any]:
     agent_id = _user_agent_id(user_id)
     clean_name = name.strip()[:80]
@@ -272,7 +283,8 @@ async def create_user_cron_job(
 
     (created,) = await _gateway_rpc_batch([("cron.add", params)])
     job_obj = created.get("job") if isinstance(created.get("job"), dict) else created
-    return _normalize_job(job_obj)
+    saved_mode = set_cron_notify_mode(user_id, str(job_obj.get("id") or ""), notify_mode)
+    return _normalize_job(job_obj, notify_mode=saved_mode)
 
 
 async def update_user_cron_job(
@@ -285,6 +297,7 @@ async def update_user_cron_job(
     schedule: Optional[dict[str, Any]] = None,
     enabled: Optional[bool] = None,
     delete_after_run: Optional[bool] = None,
+    notify_mode: Optional[str] = None,
 ) -> dict[str, Any]:
     existing = await _find_owned_job(user_id, job_id)
     patch: dict[str, Any] = {}
@@ -310,14 +323,19 @@ async def update_user_cron_job(
     if delete_after_run is not None:
         patch["deleteAfterRun"] = bool(delete_after_run)
 
+    saved_mode = (
+        set_cron_notify_mode(user_id, job_id, notify_mode)
+        if notify_mode is not None
+        else get_cron_notify_mode(user_id, job_id)
+    )
     if not patch:
-        return _normalize_job(existing)
+        return _normalize_job(existing, notify_mode=saved_mode)
 
     (updated,) = await _gateway_rpc_batch(
         [("cron.update", {"id": job_id, "patch": patch})]
     )
     job_obj = updated.get("job") if isinstance(updated.get("job"), dict) else updated
-    return _normalize_job(job_obj)
+    return _normalize_job(job_obj, notify_mode=saved_mode)
 
 
 async def delete_user_cron_job(user_id: str, job_id: str) -> dict[str, Any]:
@@ -325,6 +343,7 @@ async def delete_user_cron_job(user_id: str, job_id: str) -> dict[str, Any]:
     if _is_system_job(existing):
         raise HTTPException(status_code=400, detail="系统内置自动化任务不可删除，你可以选择暂停它")
     await _gateway_rpc_batch([("cron.remove", {"id": job_id})])
+    delete_cron_notify_mode(user_id, job_id)
     return {"ok": True}
 
 

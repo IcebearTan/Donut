@@ -321,6 +321,24 @@ html[data-theme="dark"] {
   animation: toast-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes notify-slide-in {
+  0% {
+    opacity: 0;
+    transform: translateX(28px) scale(0.97);
+  }
+  65% {
+    opacity: 1;
+    transform: translateX(-2px) scale(1.005);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+.animate-notify-slide-in {
+  animation: notify-slide-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @keyframes drawer-in {
   from {
     transform: translateX(-100%);
@@ -409,6 +427,7 @@ html[data-theme="dark"] {
   .animate-backdrop-in,
   .animate-msg-in,
   .animate-toast-in,
+  .animate-notify-slide-in,
   .animate-drawer-in,
   .animate-bar-grow,
   .animate-slide-from-left,

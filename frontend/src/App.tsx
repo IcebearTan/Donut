@@ -9,6 +9,7 @@ import {
   type ChatSession,
   type CompanionStatus,
   type PortalAppItem,
+  type PortalNotificationItem,
   type ProjectItem,
   type UploadedAttachment,
   type UserProfile,
@@ -18,6 +19,8 @@ import { LoginView } from './components/LoginView'
 import { SessionSidebar } from './components/SessionSidebar'
 import { ChatView } from './components/ChatView'
 import { CompanionPanel, type LiveStreamState } from './components/CompanionPanel'
+import { NotificationStack } from './components/NotificationStack'
+import { usePortalRealtime } from './hooks/usePortalRealtime'
 import { PORTAL_BUILTIN_APP_IDS, usePortalRoute } from './utils/portalRoute'
 
 const ProjectModal = lazy(() =>
@@ -488,6 +491,121 @@ export function App() {
       })
       .finally(() => setCheckingAuth(false))
   }, [loadWorkspace])
+
+  const handleIncomingChatMessage = useCallback(
+    (sid: string, msg: ChatMessage) => {
+      const existing = liveMessagesCacheRef.current[sid]
+      if (existing) {
+        if (!existing.some((m) => m.id === msg.id)) {
+          const next = [...existing, msg]
+          liveMessagesCacheRef.current[sid] = next
+          if (activeSessionIdRef.current === sid) {
+            setMessages(next)
+          }
+        }
+      } else if (activeSessionIdRef.current === sid) {
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === msg.id)) return prev
+          const next = [...prev, msg]
+          liveMessagesCacheRef.current[sid] = next
+          return next
+        })
+      }
+      setSessions((prev) =>
+        prev.map((s) => (s.id === sid ? { ...s, updated_at: Math.max(s.updated_at, msg.created_at) } : s)),
+      )
+      refreshStatus()
+    },
+    [refreshStatus],
+  )
+
+  const handleActiveMessagesSynced = useCallback(
+    (sid: string, latest: ChatMessage[], hadActiveRun: boolean) => {
+      if (!hadActiveRun && streamingSessionIdRef.current === sid) {
+        abortRef.current?.abort()
+        abortRef.current = null
+        streamingSessionIdRef.current = null
+        setStreamingSessionId(null)
+        setLiveState({ streaming: false, startedAt: null, activeToolName: null })
+      }
+      if (activeSessionIdRef.current !== sid) return
+      setMessages((prev) => {
+        const prevLast = prev[prev.length - 1]
+        const nextLast = latest[latest.length - 1]
+        if (
+          prev.length === latest.length &&
+          prevLast?.id === nextLast?.id &&
+          prevLast?.content === nextLast?.content &&
+          !prevLast?.streaming
+        ) {
+          return prev
+        }
+        return latest
+      })
+    },
+    [],
+  )
+
+  const handleAuthExpired = useCallback(() => {
+    abortRef.current?.abort()
+    abortRef.current = null
+    streamingSessionIdRef.current = null
+    setStreamingSessionId(null)
+    setLiveState({ streaming: false, startedAt: null, activeToolName: null })
+    liveMessagesCacheRef.current = {}
+    setUser(null)
+    setSessions([])
+    setProjects([])
+    setMessages([])
+  }, [])
+
+  const {
+    notifications: sideNotifications,
+    dismissNotification,
+    dismissAllNotifications,
+  } = usePortalRealtime({
+    enabled: Boolean(user),
+    activeSessionIdRef,
+    streamingSessionIdRef,
+    liveMessagesCacheRef,
+    onSessionsSynced: setSessions,
+    onProjectsSynced: setProjects,
+    onStatusSynced: setCompanionStatus,
+    onActiveMessagesSynced: handleActiveMessagesSynced,
+    onReattachActiveRun: reattachActiveRun,
+    onIncomingChatMessage: handleIncomingChatMessage,
+    onAuthExpired: handleAuthExpired,
+  })
+
+  const handleNotificationAction = useCallback(
+    (item: PortalNotificationItem) => {
+      void dismissNotification(item.id)
+      const targetRoute = (item.action_route || '').trim()
+      if (targetRoute === '#chat' || item.meta?.session_id) {
+        const targetSid =
+          (typeof item.meta?.session_id === 'string' && item.meta.session_id) ||
+          sessions.find((s) => Boolean(s.is_main))?.id
+        if (targetSid) {
+          void openSessionById(targetSid, null)
+          return
+        }
+        navigateTo({ appId: 'donut' })
+        return
+      }
+      if (targetRoute === '#workbench/cron') {
+        navigateTo({ appId: 'workbench', workbenchModule: 'cron' })
+        return
+      }
+      if (targetRoute === '#workbench') {
+        navigateTo({ appId: 'workbench', workbenchModule: null })
+        return
+      }
+      if (targetRoute.startsWith('#')) {
+        window.location.hash = targetRoute
+      }
+    },
+    [dismissNotification, navigateTo, openSessionById, sessions],
+  )
 
   useEffect(() => {
     if (!user) return
@@ -1169,6 +1287,14 @@ export function App() {
           <span>{toast}</span>
         </div>
       )}
+
+      {/* macOS-style right-side sliding notification stack */}
+      <NotificationStack
+        items={sideNotifications}
+        onDismiss={dismissNotification}
+        onDismissAll={dismissAllNotifications}
+        onAction={handleNotificationAction}
+      />
 
       {/* Pure collapsible left sidebar */}
       <SessionSidebar

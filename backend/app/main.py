@@ -53,6 +53,7 @@ from .projects import (
 )
 from .rate_limit import SlidingWindowLimiter, extract_client_ip
 from .activity import get_user_year_activity
+from .cron_bridge import start_cron_bridge, stop_cron_bridge
 from .cron_service import (
     create_user_cron_job,
     delete_user_cron_job,
@@ -61,6 +62,7 @@ from .cron_service import (
     run_user_cron_job,
     update_user_cron_job,
 )
+from .notify_routes import router as notify_router
 from .runs import cancel_active_run, get_active_run, start_detached_run
 from .security_middleware import SecurityMiddleware
 from .session_lifecycle import (
@@ -97,11 +99,16 @@ from .vault import (
 async def lifespan(_app: FastAPI):
     init_db()
     seed_users()
-    yield
+    start_cron_bridge()
+    try:
+        yield
+    finally:
+        await stop_cron_bridge()
 
 
 app = FastAPI(title="Donut API", lifespan=lifespan)
 app.include_router(workbench_router)
+app.include_router(notify_router)
 # CSRF origin check on mutating /portal-api/* calls + nosniff / no-referrer response headers.
 app.add_middleware(SecurityMiddleware)
 
@@ -1330,6 +1337,7 @@ class CreateCronJobRequest(BaseModel):
     description: str = Field(default="", max_length=300)
     enabled: bool = True
     delete_after_run: bool = False
+    notify_mode: str = Field(default="auto", max_length=16)
 
 
 class UpdateCronJobRequest(BaseModel):
@@ -1339,6 +1347,7 @@ class UpdateCronJobRequest(BaseModel):
     description: Optional[str] = Field(default=None, max_length=300)
     enabled: Optional[bool] = None
     delete_after_run: Optional[bool] = None
+    notify_mode: Optional[str] = Field(default=None, max_length=16)
 
 
 @app.get("/portal-api/cron/jobs")
@@ -1358,6 +1367,7 @@ async def api_create_cron_job(
         description=body.description,
         enabled=body.enabled,
         delete_after_run=body.delete_after_run,
+        notify_mode=body.notify_mode,
     )
     return {"ok": True, "job": job}
 
@@ -1375,6 +1385,7 @@ async def api_update_cron_job(
         schedule=body.schedule,
         enabled=body.enabled,
         delete_after_run=body.delete_after_run,
+        notify_mode=body.notify_mode,
     )
     return {"ok": True, "job": job}
 

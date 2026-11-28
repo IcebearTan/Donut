@@ -104,6 +104,39 @@ def init_db() -> None:
                 PRIMARY KEY (user_id, provider),
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             );
+
+            CREATE TABLE IF NOT EXISTS user_notifications (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                kind TEXT NOT NULL DEFAULT 'banner',
+                title TEXT NOT NULL,
+                body TEXT NOT NULL DEFAULT '',
+                level TEXT NOT NULL DEFAULT 'info',
+                source TEXT NOT NULL DEFAULT 'system',
+                action_route TEXT NOT NULL DEFAULT '',
+                action_label TEXT NOT NULL DEFAULT '',
+                meta_json TEXT NOT NULL DEFAULT '{}',
+                dedupe_key TEXT DEFAULT NULL,
+                dismissed_at INTEGER DEFAULT NULL,
+                created_at INTEGER NOT NULL,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_user_notifications_active
+                ON user_notifications(user_id, dismissed_at, created_at DESC);
+
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_user_notifications_dedupe
+                ON user_notifications(user_id, dedupe_key)
+                WHERE dedupe_key IS NOT NULL;
+
+            CREATE TABLE IF NOT EXISTS cron_notify_prefs (
+                user_id TEXT NOT NULL,
+                job_id TEXT NOT NULL,
+                notify_mode TEXT NOT NULL DEFAULT 'auto',
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (user_id, job_id),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
             """
         )
         # Idempotent schema migrations for existing SQLite databases

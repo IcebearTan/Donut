@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertCircle,
+  Bell,
+  BellOff,
   CalendarClock,
   CheckCircle2,
   Clock,
   History,
   Loader2,
+  MessageSquareText,
   Pause,
   Pencil,
   Play,
   Plus,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Trash2,
   X,
   Zap,
@@ -19,11 +23,13 @@ import {
 import {
   api,
   type CronJobItem,
+  type CronNotifyMode,
   type CronRunEntry,
   type CronSchedule,
   type CronSchedulerStatus,
   type UserProfile,
 } from '../api/client'
+import { PORTAL_RESUME_EVENT } from '../hooks/usePortalRealtime'
 
 interface Props {
   user: UserProfile
@@ -121,6 +127,33 @@ const EVERY_PRESETS = [
   { label: '24 小时', mins: 1440 },
 ]
 
+const NOTIFY_MODE_OPTIONS: Array<{
+  value: CronNotifyMode
+  label: string
+  hint: string
+}> = [
+  { value: 'auto', label: '智能路由', hint: '短提醒弹侧向气泡，日报/长文回推主对话' },
+  { value: 'banner', label: '侧向气泡', hint: '仅在右上角滑出 macOS 风格提醒气泡' },
+  { value: 'chat', label: '主对话气泡', hint: '写入主对话并附带侧向轻提示（适合日报/周报）' },
+  { value: 'both', label: '主对话 + 摘要弹窗', hint: '写入主对话，同时右上角弹出摘要预览' },
+  { value: 'silent', label: '静默记录', hint: '不弹窗不推主对话，仅在执行记录里可查' },
+]
+
+function formatNotifyLabel(mode?: CronNotifyMode): string {
+  switch (mode) {
+    case 'banner':
+      return '侧向气泡'
+    case 'chat':
+      return '主对话'
+    case 'both':
+      return '主对话+弹窗'
+    case 'silent':
+      return '静默'
+    default:
+      return '智能反馈'
+  }
+}
+
 function toLocalInputValue(iso?: string): string {
   const d = iso ? new Date(iso) : new Date(Date.now() + 3600_000)
   if (Number.isNaN(d.getTime())) return ''
@@ -152,6 +185,7 @@ export function CronView({ user, embedded = false, onChanged }: Props) {
   const [formEveryMins, setFormEveryMins] = useState(60)
   const [formAtLocal, setFormAtLocal] = useState(() => toLocalInputValue())
   const [formDeleteAfterRun, setFormDeleteAfterRun] = useState(false)
+  const [formNotifyMode, setFormNotifyMode] = useState<CronNotifyMode>('auto')
   const [saving, setSaving] = useState(false)
 
   // Runs history drawer/modal
@@ -190,6 +224,14 @@ export function CronView({ user, embedded = false, onChanged }: Props) {
     loadJobs()
   }, [loadJobs])
 
+  useEffect(() => {
+    const onResume = () => {
+      void loadJobs()
+    }
+    window.addEventListener(PORTAL_RESUME_EVENT, onResume)
+    return () => window.removeEventListener(PORTAL_RESUME_EVENT, onResume)
+  }, [loadJobs])
+
   const userJobs = useMemo(() => jobs.filter((j) => !j.is_system), [jobs])
   const systemJobs = useMemo(() => jobs.filter((j) => j.is_system), [jobs])
   const activeCount = useMemo(() => jobs.filter((j) => j.enabled).length, [jobs])
@@ -217,6 +259,7 @@ export function CronView({ user, embedded = false, onChanged }: Props) {
     setFormEveryMins(60)
     setFormAtLocal(toLocalInputValue())
     setFormDeleteAfterRun(false)
+    setFormNotifyMode('auto')
     setError('')
     setEditorOpen(true)
   }
@@ -228,6 +271,7 @@ export function CronView({ user, embedded = false, onChanged }: Props) {
     setFormMessage(job.message || '')
     setFormEnabled(job.enabled)
     setFormDeleteAfterRun(Boolean(job.delete_after_run))
+    setFormNotifyMode(job.notify_mode || 'auto')
     if (job.schedule.kind === 'cron') {
       setFormMode('cron')
       setFormCronExpr(job.schedule.expr)
@@ -278,6 +322,7 @@ export function CronView({ user, embedded = false, onChanged }: Props) {
           schedule,
           enabled: formEnabled,
           delete_after_run: formMode === 'at' ? formDeleteAfterRun : false,
+          notify_mode: formNotifyMode,
         })
         showNotice(`已更新定时任务「${formName.trim()}」`)
       } else {
@@ -288,6 +333,7 @@ export function CronView({ user, embedded = false, onChanged }: Props) {
           schedule,
           enabled: formEnabled,
           delete_after_run: formMode === 'at' ? formDeleteAfterRun : false,
+          notify_mode: formNotifyMode,
         })
         showNotice(`已创建定时任务「${formName.trim()}」`)
       }
@@ -402,6 +448,27 @@ export function CronView({ user, embedded = false, onChanged }: Props) {
                 <Clock size={11} />
                 <span>{formatScheduleLabel(job.schedule)}</span>
               </span>
+              {!job.is_system && (
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px]"
+                  style={{
+                    background: 'var(--bg-sidebar)',
+                    color: 'var(--text-muted)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  {job.notify_mode === 'silent' ? (
+                    <BellOff size={10} />
+                  ) : job.notify_mode === 'chat' || job.notify_mode === 'both' ? (
+                    <MessageSquareText size={10} />
+                  ) : job.notify_mode === 'banner' ? (
+                    <Bell size={10} />
+                  ) : (
+                    <Sparkles size={10} />
+                  )}
+                  <span>{formatNotifyLabel(job.notify_mode)}</span>
+                </span>
+              )}
               {job.is_system && (
                 <span
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px]"
@@ -599,7 +666,7 @@ export function CronView({ user, embedded = false, onChanged }: Props) {
               </span>
             </div>
             <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
-              让 {assistantName} 按计划自动巡检、汇总日报、提醒事项或整理长期记忆（与你的聊天对话实时同步）
+              让 {assistantName} 按计划自动巡检、汇总日报或提醒事项（短提醒弹出侧向气泡，日报/周报长文自动回推主对话）
             </p>
           </div>
 
@@ -978,6 +1045,34 @@ export function CronView({ user, embedded = false, onChanged }: Props) {
                     border: '1px solid var(--border-subtle)',
                   }}
                 />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  完成反馈方式
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {NOTIFY_MODE_OPTIONS.map((opt) => {
+                    const active = formNotifyMode === opt.value
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => setFormNotifyMode(opt.value)}
+                        className="px-2.5 py-1.5 rounded-xl text-xs font-medium pressable cursor-pointer"
+                        style={{
+                          background: active ? 'var(--accent)' : 'var(--bg-elevated)',
+                          color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    )
+                  })}
+                </div>
+                <p className="text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+                  {NOTIFY_MODE_OPTIONS.find((o) => o.value === formNotifyMode)?.hint}
+                </p>
               </div>
 
               <div className="space-y-1">

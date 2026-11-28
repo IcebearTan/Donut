@@ -13,6 +13,7 @@ from unittest import mock
 _TMP = tempfile.TemporaryDirectory()
 os.environ["PORTAL_DATA_DIR"] = _TMP.name
 os.environ["OPENCLAW_HOME"] = _TMP.name
+os.environ["PORTAL_DISABLE_CRON_BRIDGE"] = "1"
 os.environ["PORTAL_SEED_USERS"] = "bear:pass1234:小熊,her:pass5678:她"
 
 BACKEND_ROOT = Path(__file__).resolve().parent.parent
