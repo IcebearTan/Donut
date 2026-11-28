@@ -390,6 +390,8 @@ def _extract_summary(content: str, provided: str = "") -> str:
     lines = []
     for ln in content.splitlines():
         s = re.sub(r"^[#>*\-\d.\s`]+", "", ln).strip()
+        s = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", s)
+        s = re.sub(r"[*_`~]+", "", s).strip()
         if s and not s.startswith("---"):
             lines.append(s)
         if len(" ".join(lines)) >= 140:
