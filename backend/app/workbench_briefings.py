@@ -24,17 +24,19 @@ TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 MAX_STREAMS = 16
 MAX_STORED_ISSUES = 1000
 MAX_STREAM_CAPSULES = 4
+MAX_STREAM_SOURCES = 6
 
 VALID_CADENCES = ("daily", "weekly", "monthly", "yearly", "custom")
 VALID_TONES = ("warm", "crisp", "editorial")
 VALID_LENGTHS = ("concise", "detailed")
-VALID_CAPSULE_SOURCES = ("focus", "ledger", "pomodoro", "prev_briefings", "ai")
+VALID_CAPSULE_SOURCES = ("focus", "ledger", "pomodoro", "prev_briefings", "sources", "ai")
 
 CAPSULE_SOURCE_LABELS = {
     "focus": "今日焦点",
     "ledger": "近期消费",
     "pomodoro": "番茄专注",
     "prev_briefings": "汇总期数",
+    "sources": "信源上新",
     "ai": "AI 提炼",
 }
 
@@ -47,6 +49,7 @@ SECTION_CATALOG: list[dict[str, Any]] = [
     {"id": "prev_briefings", "label": "往期汇总", "desc": "周报汇总近7期日报、月报汇总周报、年报汇总月报", "kind": "local"},
     {"id": "weather", "label": "天气出行", "desc": "所选城市天气温度、降水与穿衣/带伞建议", "kind": "external"},
     {"id": "news_topics", "label": "关注话题", "desc": "围绕自定义关键词提炼最新行业或兴趣动态", "kind": "external"},
+    {"id": "sources", "label": "外部信源", "desc": "已挂载的 arXiv / RSS 真实最新条目，自动去重", "kind": "external"},
 ]
 VALID_SECTION_IDS = frozenset(s["id"] for s in SECTION_CATALOG)
 
@@ -331,6 +334,23 @@ def _normalize_stream(
     else:
         topics = []
 
+    raw_sids = raw.get("source_ids", cur.get("source_ids", []))
+    source_ids: list[str] = []
+    if isinstance(raw_sids, str):
+        cand_sids = [s.strip() for s in re.split(r"[,，\s]+", raw_sids) if s.strip()]
+    elif isinstance(raw_sids, list):
+        cand_sids = [str(s).strip() for s in raw_sids if str(s).strip()]
+    else:
+        cand_sids = []
+    for s in cand_sids:
+        clean_sid = re.sub(r"[^a-z0-9_-]+", "", s.lower())[:40]
+        if clean_sid and clean_sid not in source_ids:
+            source_ids.append(clean_sid)
+        if len(source_ids) >= MAX_STREAM_SOURCES:
+            break
+    if strict and len(cand_sids) > MAX_STREAM_SOURCES:
+        raise HTTPException(400, f"每份刊物最多挂载 {MAX_STREAM_SOURCES} 个底层信源")
+
     fallback_secs = {"focus", "ledger", "pomodoro", "weather"} if cadence == "daily" else {"prev_briefings", "focus", "ledger", "pomodoro"}
     sections = _normalize_sections(raw.get("sections", cur.get("sections")), fallback_secs)
     metrics_config = _normalize_metrics_config(
@@ -353,6 +373,8 @@ def _normalize_stream(
         "cron_job_id": str(raw.get("cron_job_id", cur.get("cron_job_id", "")) or "").strip()[:64],
         "sections": sections,
         "metrics_config": metrics_config,
+        "source_ids": source_ids,
+        "skip_if_empty": bool(raw.get("skip_if_empty", cur.get("skip_if_empty", False))),
         "weather_city": str(raw.get("weather_city", cur.get("weather_city", "")) or "").strip()[:24],
         "news_topics": topics,
         "custom_prompt": str(raw.get("custom_prompt", cur.get("custom_prompt", "")) or "").strip()[:600],
@@ -659,4 +681,5 @@ def get_briefings_state(user_id: str) -> dict[str, Any]:
         "section_catalog": SECTION_CATALOG,
         "templates": STREAM_TEMPLATES,
         "max_stream_capsules": MAX_STREAM_CAPSULES,
+        "max_stream_sources": MAX_STREAM_SOURCES,
     }

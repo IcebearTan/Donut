@@ -91,6 +91,7 @@ class BriefingPublishNotifyRequest(BaseModel):
     dedupe_key: Optional[str] = Field(default=None, max_length=180)
     deliver_chat_card: Optional[bool] = None
     deliver_banner: Optional[bool] = None
+    mark_seen_items: list[dict[str, Any]] = Field(default_factory=list, max_length=120)
 
 
 class BriefingSyncCronRequest(BaseModel):
@@ -115,6 +116,8 @@ class AgentBriefingStreamUpsertRequest(BaseModel):
     cron_expr: Optional[str] = Field(default=None, max_length=64)
     sections: Optional[list[dict[str, Any]]] = None
     metrics_config: Optional[dict[str, Any]] = None
+    source_ids: Optional[list[str]] = None
+    skip_if_empty: Optional[bool] = None
     weather_city: Optional[str] = Field(default=None, max_length=24)
     news_topics: Optional[list[str]] = None
     custom_prompt: Optional[str] = Field(default=None, max_length=600)
@@ -167,7 +170,7 @@ def api_notify_briefing(
 ) -> dict[str, Any]:
     """Archive a 时光简报 issue for the caller's user and deliver Main Chat card + side banner."""
     from .workbench_briefings import load_briefings_config, publish_briefing_issue
-    from .workbench_briefings_runner import deliver_briefing_issue
+    from .workbench_briefings_runner import deliver_briefing_issue, mark_briefing_source_items_seen
 
     uid = _resolve_notify_caller_uid(request)
     cfg = load_briefings_config(uid)
@@ -182,6 +185,11 @@ def api_notify_briefing(
         period_label=body.period_label,
         dedupe_key=body.dedupe_key,
     )
+    sources_marked = (
+        mark_briefing_source_items_seen(uid, body.mark_seen_items)
+        if created and body.mark_seen_items
+        else 0
+    )
     delivery = (
         deliver_briefing_issue(
             uid,
@@ -194,7 +202,13 @@ def api_notify_briefing(
         if created
         else {"chat_delivered": False, "banner_delivered": False}
     )
-    return {"ok": True, "created": created, "issue": issue, "delivery": delivery}
+    return {
+        "ok": True,
+        "created": created,
+        "issue": issue,
+        "delivery": delivery,
+        "sources_marked_seen": sources_marked,
+    }
 
 
 @router.post("/notify/briefing/sync-cron")

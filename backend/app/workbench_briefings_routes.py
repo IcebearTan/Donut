@@ -61,6 +61,8 @@ class BriefingStreamPayload(BaseModel):
     cron_expr: str = Field(default="", max_length=64)
     sections: list[BriefingSectionToggle] = Field(default_factory=list, max_length=20)
     metrics_config: Optional[BriefingMetricsConfigPayload] = None
+    source_ids: list[str] = Field(default_factory=list, max_length=6)
+    skip_if_empty: bool = False
     weather_city: str = Field(default="", max_length=24)
     news_topics: list[str] = Field(default_factory=list, max_length=8)
     custom_prompt: str = Field(default="", max_length=600)

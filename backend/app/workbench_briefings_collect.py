@@ -15,6 +15,7 @@ from typing import Any
 
 from .config import VAULT_DIR
 from .persona import get_agent_workspace
+from .source_fetcher import fetch_sources
 from .workbench_briefings import (
     MAX_STREAM_CAPSULES,
     TZ_CN,
@@ -173,6 +174,35 @@ def _collect_prev_briefings(user_id: str, cadence: str) -> tuple[str, int]:
     return "\n\n".join(blocks), len(issues)
 
 
+def _collect_sources(user_id: str, source_ids: list[str]) -> tuple[str, list[dict[str, Any]], int]:
+    clean_ids = [str(s).strip() for s in (source_ids or []) if str(s).strip()]
+    if not clean_ids:
+        return "- 尚未挂载底层信源", [], 0
+    res = fetch_sources(user_id, source_ids=clean_ids, only_new=True, dry_run=True)
+    items = res.get("items") or []
+    errors = res.get("errors") or []
+    if not items:
+        err_note = f"（抓取异常 {len(errors)} 项）" if errors else ""
+        return f"- 已挂载信源本周期暂无未读新条目{err_note}", [], 0
+
+    lines: list[str] = [f"- 本周期共抓取到 **{len(items)}** 条未读新条目（均已通过去重水位校验）："]
+    for idx, it in enumerate(items[:24], start=1):
+        authors = ", ".join(it.get("authors") or [])
+        author_part = f" | 作者：{authors}" if authors else ""
+        pub_part = f" | 发布：{it['published_at']}" if it.get("published_at") else ""
+        url_part = f" | 原文：{it['url']}" if it.get("url") else ""
+        pdf_part = f" | PDF：{it['pdf_url']}" if it.get("pdf_url") else ""
+        summary = (it.get("summary") or "").strip()[:360]
+        lines.append(
+            f"  {idx}. [{it.get('source_name', it.get('source_id', ''))}] **{it.get('title', '')}**"
+            f"{author_part}{pub_part}{url_part}{pdf_part}\n     摘要：{summary}"
+        )
+    if errors:
+        err_names = "、".join(e.get("source_name") or e.get("source_id") or "" for e in errors[:3])
+        lines.append(f"- 注：以下信源本次抓取暂时不可达：{err_names}")
+    return "\n".join(lines), items, len(items)
+
+
 def collect_local_briefing_context(
     user_id: str, stream: dict[str, Any], settings: dict[str, Any]
 ) -> dict[str, Any]:
@@ -217,6 +247,23 @@ def collect_local_briefing_context(
             blocks.append(f"## 往期简报汇总素材\n{txt}")
         local_values["prev_briefings"] = f"{prev_cnt} 期"
 
+    fetched_source_items: list[dict[str, Any]] = []
+    sources_new_count = 0
+    stream_source_ids = [str(s).strip() for s in (stream.get("source_ids") or []) if str(s).strip()]
+    if ("sources" in enabled_secs or "sources" in needed_local) and stream_source_ids:
+        txt, fetched_source_items, sources_new_count = _collect_sources(user_id, stream_source_ids)
+        if txt and "sources" in enabled_secs:
+            blocks.append(f"## 外部信源 · 最新未读条目（已去重）\n{txt}")
+        local_values["sources"] = f"{sources_new_count} 条上新"
+    elif "sources" in needed_local:
+        local_values["sources"] = "0 条上新"
+
+    should_skip = bool(
+        stream.get("skip_if_empty")
+        and set(enabled_secs) == {"sources"}
+        and sources_new_count == 0
+    )
+
     # Assemble metrics strictly following stream.metrics_config (capped at max_count <= 4)
     metrics: list[dict[str, str]] = []
     ai_metric_slots: list[dict[str, str]] = []
@@ -240,6 +287,10 @@ def collect_local_briefing_context(
         "enabled_sections": enabled_secs,
         "weather_city": city,
         "news_topics": stream.get("news_topics") or [],
+        "source_ids": stream_source_ids,
+        "sources_new_count": sources_new_count,
+        "fetched_source_items": fetched_source_items,
+        "should_skip": should_skip,
         "metrics": metrics[:max_count],
         "ai_metric_slots": ai_metric_slots,
         "max_metrics": max_count,
@@ -294,6 +345,11 @@ def build_briefing_prompt(stream: dict[str, Any], collected: dict[str, Any]) -> 
             extra_reqs.append(f"- **关注话题**：围绕「{'、'.join(topics)}」检索并提炼 2–4 条有价值的新动态。")
         else:
             extra_reqs.append("- **关注话题**：提炼 2–3 条值得关注的科技/生活精选动态。")
+    if "sources" in enabled:
+        extra_reqs.append(
+            "- **外部信源精读**：严格基于下方「外部信源 · 最新未读条目」中的真实标题、作者、摘要与链接进行中文精读总结，"
+            "按价值提炼核心看点，并在每条保留真实的 Markdown 原文链接；严禁编造未出现的文献或链接。"
+        )
     if stream.get("custom_prompt"):
         extra_reqs.append(f"- **用户定制要求**：{stream['custom_prompt']}")
 

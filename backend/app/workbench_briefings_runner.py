@@ -5,6 +5,7 @@ lets the Briefings plugin own its Main Chat foldable card + side banner delivery
 """
 from __future__ import annotations
 
+import asyncio
 import datetime
 import re
 import uuid
@@ -20,6 +21,7 @@ from .cron_service import (
 )
 from .notifications import push_banner_notification, push_chat_notification
 from .openclaw_client import run_openclaw_once
+from .source_fetcher import mark_items_seen
 from .workbench_briefings import (
     TZ_CN,
     load_briefings_config,
@@ -45,12 +47,28 @@ def build_stream_cron_instruction(stream: dict[str, Any]) -> str:
     return (
         f"现在是时光简报「{name}」（stream_id={sid}）的自动出刊时间。\n"
         f"请严格按以下 2 步完成并保持高效省额：\n"
-        f"1. 运行 `python3 tools/briefing_tool.py collect --stream {sid}` 获取当前用户的真实站内聚合数据与写作要求。\n"
+        f"1. 运行 `python3 tools/briefing_tool.py collect --stream {sid}` 获取当前用户的真实站内聚合数据、外部信源未读条目与写作要求。"
+        f"若返回中 `should_skip` 为 `true`（挂载信源无新内容），请直接回复 `NO_REPLY` 结束，不要强行出刊。\n"
         f"2. 根据返回要求撰写本期干净的中文 Markdown 简报（必要时联网查天气或关注话题），然后运行 "
         f"`python3 tools/briefing_tool.py publish --stream {sid} --title \"<本期标题>\" --summary \"<2句精华摘要>\" --content-file <临时md文件>` "
-        f"完成归档与主对话卡片/气泡投递。\n"
+        f"完成归档、主对话卡片/气泡投递并自动推进信源去重水位。\n"
         f"发布成功后只回复 `NO_REPLY`（不要重复输出全文）。"
     )
+
+
+def mark_briefing_source_items_seen(user_id: str, items: list[dict[str, Any]]) -> int:
+    """Group normalized source items by source_id and advance per-user seen.db watermarks."""
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for item in items or []:
+        if not isinstance(item, dict):
+            continue
+        sid = str(item.get("source_id") or "").strip()
+        if sid and item.get("fingerprint"):
+            grouped.setdefault(sid, []).append(item)
+    total = 0
+    for sid, batch in grouped.items():
+        total += mark_items_seen(user_id, sid, batch)
+    return total
 
 
 async def sync_stream_cron_job(user_id: str, stream: dict[str, Any]) -> tuple[bool, Optional[str]]:
@@ -209,7 +227,13 @@ async def generate_briefing_now(user_id: str, stream_id: str) -> dict[str, Any]:
     if not stream:
         raise HTTPException(404, "未找到该简报刊物")
 
-    collected = collect_local_briefing_context(user_id, stream, cfg["settings"])
+    collected = await asyncio.to_thread(collect_local_briefing_context, user_id, stream, cfg["settings"])
+    if collected.get("should_skip"):
+        return {
+            "ok": True,
+            "skipped": True,
+            "reason": "挂载信源暂无未读新条目，已按配置跳过本期出刊",
+        }
     prompt = build_briefing_prompt(stream, collected)
     try:
         md_content = await run_openclaw_once(
@@ -218,7 +242,7 @@ async def generate_briefing_now(user_id: str, stream_id: str) -> dict[str, Any]:
             prompt=prompt,
             instructions=(
                 "你是 Donut 的「时光简报」专栏编辑。只输出结构清晰、克制温暖的中文 Markdown 简报正文，"
-                "严格基于提供的站内真实数据（必要时联网查询天气或话题），禁止输出寒暄与套话。"
+                "严格基于提供的站内真实数据与外部信源条目（必要时联网查询天气或话题），禁止输出寒暄与套话。"
             ),
             timeout=150.0,
         )
@@ -243,5 +267,11 @@ async def generate_briefing_now(user_id: str, stream_id: str) -> dict[str, Any]:
         metrics=final_metrics,
         period_label=collected["period_label"],
     )
+    sources_marked = mark_briefing_source_items_seen(user_id, collected.get("fetched_source_items") or [])
     delivery = deliver_briefing_issue(user_id, stream=stream, issue=issue, content=clean_md)
-    return {"ok": True, "issue": {**issue, "content": clean_md}, "delivery": delivery}
+    return {
+        "ok": True,
+        "issue": {**issue, "content": clean_md},
+        "delivery": delivery,
+        "sources_marked_seen": sources_marked,
+    }

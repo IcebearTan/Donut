@@ -269,6 +269,81 @@ class SourceFetcherTests(unittest.TestCase):
         )
         self.assertEqual(r_unauth.status_code, 401)
 
+    def test_briefings_sources_integration_and_skip_if_empty(self) -> None:
+        from fastapi.testclient import TestClient
+        from app import (
+            main,
+            source_adapters,
+            source_fetcher,
+            workbench_briefings,
+            workbench_briefings_collect,
+        )
+
+        orig_b_vault = workbench_briefings.VAULT_DIR
+        orig_c_vault = workbench_briefings_collect.VAULT_DIR
+        workbench_briefings.VAULT_DIR = source_fetcher.VAULT_DIR
+        workbench_briefings_collect.VAULT_DIR = source_fetcher.VAULT_DIR
+        try:
+            source_fetcher.upsert_source(
+                "bear",
+                {
+                    "id": "arxiv-mem",
+                    "name": "arXiv Memory",
+                    "adapter": "arxiv",
+                    "config": {"categories": ["cs.AI"], "keywords": ["agent memory"]},
+                },
+            )
+            stream, _ = workbench_briefings.upsert_briefing_stream(
+                "bear",
+                {
+                    "id": "paper-daily",
+                    "name": "论文日报",
+                    "cadence": "daily",
+                    "sections": [{"id": "sources", "enabled": True}],
+                    "source_ids": ["arxiv-mem"],
+                    "skip_if_empty": True,
+                    "metrics_config": {
+                        "max_count": 2,
+                        "slots": [{"id": "src", "label": "论文上新", "source": "sources"}],
+                    },
+                },
+            )
+            cfg = workbench_briefings.load_briefings_config("bear")
+            with mock.patch.object(source_adapters, "safe_http_get", return_value=SAMPLE_ARXIV_ATOM):
+                collected = workbench_briefings_collect.collect_local_briefing_context("bear", stream, cfg["settings"])
+                self.assertFalse(collected["should_skip"])
+                self.assertEqual(collected["sources_new_count"], 2)
+                self.assertEqual(collected["metrics"], [{"label": "论文上新", "value": "2 条上新"}])
+                self.assertIn("Memory-Augmented Planning", collected["local_markdown"])
+
+                # Publish via loopback notify API with mark_seen_items -> advances seen.db watermark
+                client = TestClient(main.app)
+                headers = {
+                    "Authorization": "Bearer test-source-gateway-token",
+                    "X-OpenClaw-Agent-Id": "main",
+                }
+                r_pub = client.post(
+                    "/portal-api/notify/briefing",
+                    headers=headers,
+                    json={
+                        "stream_id": "paper-daily",
+                        "title": "论文日报测试期",
+                        "content": "## 今日精选\n- 精读 2 篇记忆架构论文。",
+                        "metrics": collected["metrics"],
+                        "mark_seen_items": collected["fetched_source_items"],
+                    },
+                )
+                self.assertEqual(r_pub.status_code, 200, r_pub.text)
+                self.assertEqual(r_pub.json()["sources_marked_seen"], 2)
+
+                # Next collect finds 0 new items -> skip_if_empty triggers 0-token skip!
+                collected2 = workbench_briefings_collect.collect_local_briefing_context("bear", stream, cfg["settings"])
+                self.assertTrue(collected2["should_skip"])
+                self.assertEqual(collected2["sources_new_count"], 0)
+        finally:
+            workbench_briefings.VAULT_DIR = orig_b_vault
+            workbench_briefings_collect.VAULT_DIR = orig_c_vault
+
 
 if __name__ == "__main__":
     unittest.main()

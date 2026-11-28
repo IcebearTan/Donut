@@ -46,12 +46,13 @@ python3 tools/briefing_tool.py delete-stream --id ai-news
 ```
 
 ### 板块 ID（`--sections` 逗号分隔）
-- `focus`（今日焦点）、`ledger`（随手记账）、`pomodoro`（番茄专注）、`calendar_cron`（日程提醒）、`memory`（记忆沉淀）、`prev_briefings`（往期汇总：周报汇总日报、月报汇总周报、年报汇总月报）、`weather`（天气出行）、`news_topics`（关注话题）。
+- `focus`（今日焦点）、`ledger`（随手记账）、`pomodoro`（番茄专注）、`calendar_cron`（日程提醒）、`memory`（记忆沉淀）、`prev_briefings`（往期汇总：周报汇总日报、月报汇总周报、年报汇总月报）、`weather`（天气出行）、`news_topics`（关注话题）、`sources`（外部信源：挂载底层 `arXiv` / `RSS` 真实未读条目，自动去重）。
+- 挂载外部信源时配合 `--source-ids "arxiv-agent-mem,rss-simonw"`（最多 6 个），如希望无新条目时静默跳过出刊可加 `--skip-if-empty true`。信源本身用 `tools/source_fetch.py` 增删改查。
 
 ### 卡片速览胶囊规范（严格上限 4 颗）
 - 每份刊物最多配置 **4 颗** 胶囊（超出将被接口拒绝），保持卡片一屏清爽；
 - 可选来源 `source`：
-  - 站内 0 Token 直出：`focus`、`ledger`、`pomodoro`、`prev_briefings`（可自定义 `label` 显示名）；
+  - 站内 0 Token 直出：`focus`、`ledger`、`pomodoro`、`prev_briefings`、`sources`（可自定义 `label` 显示名）；
   - AI 提炼：`ai`（可配 `label` 与 `hint` 提炼要求，例如天气温度、AI 热点条数、本周/年度关键词）。
 
 ## 二、执行出刊（定时任务或手动触发）

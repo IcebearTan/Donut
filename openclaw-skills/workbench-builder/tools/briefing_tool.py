@@ -32,9 +32,10 @@ from typing import Any
 
 TZ_CN = datetime.timezone(datetime.timedelta(hours=8))
 DEFAULT_PORTAL_URL = os.environ.get("PORTAL_LOCAL_URL", "http://127.0.0.1:8081").rstrip("/")
-VALID_SECTIONS = ("focus", "ledger", "pomodoro", "calendar_cron", "memory", "prev_briefings", "weather", "news_topics")
-VALID_CAPSULE_SOURCES = ("focus", "ledger", "pomodoro", "prev_briefings", "ai")
+VALID_SECTIONS = ("focus", "ledger", "pomodoro", "calendar_cron", "memory", "prev_briefings", "weather", "news_topics", "sources")
+VALID_CAPSULE_SOURCES = ("focus", "ledger", "pomodoro", "prev_briefings", "sources", "ai")
 MAX_CAPSULES = 4
+MAX_SOURCES = 6
 AI_METRICS_RE = re.compile(r"<!--\s*briefing-metrics:\s*(\[[\s\S]*?\])\s*-->", re.IGNORECASE)
 
 
@@ -171,7 +172,19 @@ def _parse_capsules_arg(raw_json: str, raw_short: str, max_count: int) -> dict[s
     return {"max_count": cap, "slots": slots[:cap]}
 
 
-def _collect_local(stream: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]:
+def _pending_seen_file(stream_id: str) -> Path:
+    safe_id = re.sub(r"[^a-z0-9_-]+", "", (stream_id or "daily").lower())[:32] or "daily"
+    return _briefings_dir() / f".pending_seen_{safe_id}.json"
+
+
+def _collect_local(
+    stream: dict[str, Any],
+    settings: dict[str, Any],
+    *,
+    portal_url: str = "",
+    agent_id: str = "",
+    include_sources: bool = True,
+) -> dict[str, Any]:
     vault = _resolve_vault()
     now_dt = datetime.datetime.now(TZ_CN)
     today = now_dt.date()
@@ -264,6 +277,47 @@ def _collect_local(stream: dict[str, Any], settings: dict[str, Any]) -> dict[str
                 pass
         local_values["prev_briefings"] = f"{prev_cnt} 期"
 
+    fetched_source_items: list[dict[str, Any]] = []
+    sources_new_count = 0
+    stream_source_ids = [str(s).strip() for s in (stream.get("source_ids") or []) if str(s).strip()]
+    if include_sources and ("sources" in enabled or "sources" in needed_local) and stream_source_ids and portal_url and agent_id:
+        try:
+            sres = _call_portal(
+                "POST",
+                "/portal-api/agent/sources/fetch",
+                {"source_ids": stream_source_ids, "only_new": True, "dry_run": True},
+                portal_url=portal_url,
+                agent_id=agent_id,
+            )
+            fetched_source_items = sres.get("items") or []
+            sources_new_count = len(fetched_source_items)
+            if "sources" in enabled:
+                if fetched_source_items:
+                    lines = [f"- 本周期共抓取到 **{sources_new_count}** 条未读新条目（已去重）："]
+                    for idx, it in enumerate(fetched_source_items[:24], start=1):
+                        authors = ", ".join(it.get("authors") or [])
+                        ap = f" | 作者：{authors}" if authors else ""
+                        up = f" | 原文：{it['url']}" if it.get("url") else ""
+                        pp = f" | PDF：{it['pdf_url']}" if it.get("pdf_url") else ""
+                        lines.append(
+                            f"  {idx}. [{it.get('source_name', it.get('source_id', ''))}] **{it.get('title', '')}**{ap}{up}{pp}\n"
+                            f"     摘要：{str(it.get('summary') or '')[:360]}"
+                        )
+                    blocks.append("## 外部信源 · 最新未读条目\n" + "\n".join(lines))
+                else:
+                    blocks.append("## 外部信源 · 最新未读条目\n- 已挂载信源本周期暂无未读新条目")
+            local_values["sources"] = f"{sources_new_count} 条上新"
+        except SystemExit:
+            local_values["sources"] = "抓取异常"
+    elif "sources" in needed_local:
+        local_values["sources"] = "0 条上新"
+
+    should_skip = bool(
+        stream.get("skip_if_empty")
+        and set(enabled) == {"sources"}
+        and sources_new_count == 0
+    )
+
     metrics: list[dict[str, str]] = []
     ai_slots: list[dict[str, str]] = []
     for sl in slots[:max_cap]:
@@ -286,6 +340,10 @@ def _collect_local(stream: dict[str, Any], settings: dict[str, Any]) -> dict[str
         "enabled_sections": enabled,
         "weather_city": city,
         "news_topics": stream.get("news_topics") or [],
+        "source_ids": stream_source_ids,
+        "sources_new_count": sources_new_count,
+        "fetched_source_items": fetched_source_items,
+        "should_skip": should_skip,
         "metrics": metrics[:max_cap],
         "ai_metric_slots": ai_slots,
         "max_metrics": max_cap,
@@ -316,6 +374,8 @@ def main() -> None:
     p_up.add_argument("--month", type=int, default=None)
     p_up.add_argument("--cron-expr", default=None)
     p_up.add_argument("--sections", default="", help="Comma-separated enabled section ids")
+    p_up.add_argument("--source-ids", default=None, help="Comma-separated underlying source IDs (max 6)")
+    p_up.add_argument("--skip-if-empty", choices=("true", "false"), default=None)
     p_up.add_argument("--capsules-json", default="", help="JSON array of up to 4 capsule slots")
     p_up.add_argument("--capsules", default="", help="Shorthand: source:label[:hint],... (max 4)")
     p_up.add_argument("--max-capsules", type=int, default=MAX_CAPSULES)
@@ -389,6 +449,10 @@ def main() -> None:
         if args.sections:
             sec_ids = [s.strip() for s in args.sections.split(",") if s.strip() in VALID_SECTIONS]
             payload["sections"] = [{"id": sid, "enabled": sid in sec_ids} for sid in VALID_SECTIONS]
+        if args.source_ids is not None:
+            payload["source_ids"] = [s.strip() for s in re.split(r"[,，\s]+", args.source_ids) if s.strip()][:MAX_SOURCES]
+        if args.skip_if_empty is not None:
+            payload["skip_if_empty"] = args.skip_if_empty == "true"
         mcfg = _parse_capsules_arg(args.capsules_json, args.capsules, args.max_capsules)
         if mcfg is not None:
             payload["metrics_config"] = mcfg
@@ -421,7 +485,22 @@ def main() -> None:
             stream = next((s for s in cfg["streams"] if s.get("id") == args.stream), None)
         if not stream:
             raise SystemExit(f"Stream not found: {args.stream}")
-        print(json.dumps(_collect_local(stream, cfg.get("settings") or {}), ensure_ascii=False, indent=2))
+        collected = _collect_local(
+            stream,
+            cfg.get("settings") or {},
+            portal_url=portal_url,
+            agent_id=agent_id,
+            include_sources=True,
+        )
+        pending_path = _pending_seen_file(args.stream)
+        if collected.get("fetched_source_items"):
+            pending_path.write_text(
+                json.dumps(collected["fetched_source_items"], ensure_ascii=False),
+                encoding="utf-8",
+            )
+        elif pending_path.exists():
+            pending_path.unlink(missing_ok=True)
+        print(json.dumps(collected, ensure_ascii=False, indent=2))
         return
 
     if args.cmd == "publish":
@@ -445,7 +524,17 @@ def main() -> None:
             if isinstance(parsed, list):
                 metrics = parsed
         elif stream:
-            metrics = _collect_local(stream, cfg.get("settings") or {}).get("metrics") or []
+            metrics = _collect_local(stream, cfg.get("settings") or {}, include_sources=False).get("metrics") or []
+
+        pending_path = _pending_seen_file(args.stream)
+        mark_seen_items: list[dict[str, Any]] = []
+        if pending_path.is_file():
+            try:
+                raw_seen = json.loads(pending_path.read_text(encoding="utf-8"))
+                if isinstance(raw_seen, list):
+                    mark_seen_items = [x for x in raw_seen if isinstance(x, dict)]
+            except Exception:
+                pass
 
         # Also harvest any trailing `<!-- briefing-metrics: [...] -->` from markdown and strip it
         m_ai = AI_METRICS_RE.search(content)
@@ -472,8 +561,11 @@ def main() -> None:
             "metrics": metrics[:max_cap],
             "period_label": args.period_label,
             "dedupe_key": args.dedupe_key or f"cli:{args.stream}:{datetime.datetime.now(TZ_CN).strftime('%Y-%m-%d')}:{uuid.uuid4().hex[:6]}",
+            "mark_seen_items": mark_seen_items,
         }
         res = _call_portal("POST", "/portal-api/notify/briefing", payload, portal_url=portal_url, agent_id=agent_id)
+        if pending_path.exists():
+            pending_path.unlink(missing_ok=True)
         print(json.dumps(res, ensure_ascii=False))
 
 
