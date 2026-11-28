@@ -47,7 +47,7 @@ python3 tools/briefing_tool.py delete-stream --id ai-news
 
 ### 板块 ID（`--sections` 逗号分隔）
 - `focus`（今日焦点）、`ledger`（随手记账）、`pomodoro`（番茄专注）、`calendar_cron`（日程提醒）、`memory`（记忆沉淀）、`prev_briefings`（往期汇总：周报汇总日报、月报汇总周报、年报汇总月报）、`weather`（天气出行）、`news_topics`（关注话题）、`sources`（外部信源：挂载底层 `arXiv` / `RSS` 真实未读条目，自动去重）。
-- 挂载外部信源时配合 `--source-ids "arxiv-agent-mem,rss-simonw"`（最多 6 个），如希望无新条目时静默跳过出刊可加 `--skip-if-empty true`。信源本身用 `tools/source_fetch.py` 增删改查。
+- **追踪学术论文 / RSS 博客动态**：请联动 `source-watcher` 技能，先用 `tools/source_fetch.py upsert` 建源并试抓验证，再通过 `--sections "sources"` + `--source-ids "id1,id2"`（最多 6 个）挂载到简报；纯信源刊物建议加 `--skip-if-empty true` 实现无新内容 0 Token 静默跳过。
 
 ### 卡片速览胶囊规范（严格上限 4 颗）
 - 每份刊物最多配置 **4 颗** 胶囊（超出将被接口拒绝），保持卡片一屏清爽；
