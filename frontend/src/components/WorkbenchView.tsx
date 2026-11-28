@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { api, type UserProfile, type WorkbenchModuleItem } from '../api/client'
+import { api, type ChatBriefingMeta, type UserProfile, type WorkbenchModuleItem } from '../api/client'
 import { CronView } from './CronView'
 import { ReimbursementTab } from './ReimbursementTab'
+import { BriefingsTab } from './workbench/briefings/BriefingsTab'
 import { FocusTab } from './workbench/FocusTab'
 import { LedgerTab } from './workbench/ledger/LedgerTab'
 import { PomodoroTab } from './workbench/pomodoro/PomodoroTab'
@@ -21,6 +22,8 @@ interface Props {
   onSelectModule?: (moduleId: string | null) => void
   onOpenQuickLedger?: () => void
   onModulesUpdated?: (modules: WorkbenchModuleItem[]) => void
+  briefingIssueId?: string | null
+  onChatWithBriefing?: (briefing: ChatBriefingMeta) => void
 }
 
 /**
@@ -36,6 +39,8 @@ export function WorkbenchView({
   onSelectModule,
   onOpenQuickLedger,
   onModulesUpdated,
+  briefingIssueId,
+  onChatWithBriefing,
 }: Props) {
   // Fallback for callers that do not route: the view remembers the module itself.
   const [localModule, setLocalModule] = useState<string | null>(null)
@@ -125,6 +130,16 @@ export function WorkbenchView({
     }
     if (id === 'ledger' && extension) return <LedgerTab userId={user.id} onToast={onToast} />
     if (id === 'pomodoro' && extension) return <PomodoroTab userId={user.id} onToast={onToast} />
+    if (id === 'briefings' && extension) {
+      return (
+        <BriefingsTab
+          userId={user.id}
+          initialIssueId={briefingIssueId}
+          onToast={onToast}
+          onChatWithBriefing={onChatWithBriefing}
+        />
+      )
+    }
     return extension ? <MicroAppHost module={extension} onToast={onToast} /> : null
   }
 

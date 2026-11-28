@@ -5,6 +5,7 @@ import {
   attachSessionStream,
   streamChat,
   type ActiveRunSnapshot,
+  type ChatBriefingMeta,
   type ChatMessage,
   type ChatSession,
   type CompanionStatus,
@@ -41,6 +42,11 @@ const ProfileSettingsView = lazy(() =>
 const QuickLedgerModal = lazy(() =>
   import('./components/workbench/ledger/QuickLedgerModal').then((m) => ({
     default: m.QuickLedgerModal,
+  })),
+)
+const BriefingDrawer = lazy(() =>
+  import('./components/workbench/briefings/BriefingDrawer').then((m) => ({
+    default: m.BriefingDrawer,
   })),
 )
 
@@ -93,6 +99,9 @@ export function App() {
   const [externalLaunchUrl, setExternalLaunchUrl] = useState<string | null>(null)
   const [ledgerEnabled, setLedgerEnabled] = useState(false)
   const [quickLedgerOpen, setQuickLedgerOpen] = useState(false)
+  const [briefingDrawerIssueId, setBriefingDrawerIssueId] = useState<string | null>(null)
+  const [archiveFocusIssueId, setArchiveFocusIssueId] = useState<string | null>(null)
+  const [quotedBriefing, setQuotedBriefing] = useState<ChatBriefingMeta | null>(null)
   // Stable identity: WorkbenchView keeps it in the deps of its module loader.
   const syncLedgerEnabled = useCallback(
     (modules: WorkbenchModuleItem[]) =>
@@ -581,6 +590,13 @@ export function App() {
     (item: PortalNotificationItem) => {
       void dismissNotification(item.id)
       const targetRoute = (item.action_route || '').trim()
+      const briefingId =
+        (typeof item.meta?.briefing_issue_id === 'string' && item.meta.briefing_issue_id) ||
+        (targetRoute.startsWith('#briefing/') ? targetRoute.slice('#briefing/'.length).trim() : '')
+      if (briefingId) {
+        setBriefingDrawerIssueId(briefingId)
+        return
+      }
       if (targetRoute === '#chat' || item.meta?.session_id) {
         const targetSid =
           (typeof item.meta?.session_id === 'string' && item.meta.session_id) ||
@@ -815,12 +831,18 @@ export function App() {
     }
   }
 
-  async function handleSend(text: string, attachments: UploadedAttachment[]) {
+  async function handleSend(
+    text: string,
+    attachments: UploadedAttachment[],
+    overrideBriefingIssueId?: string,
+  ) {
     if (streamingSessionIdRef.current) {
       showToast('Donut 正在处理上一条任务，可先切回去查看或等待完成')
       return
     }
-    let sid = activeSessionId
+    const briefingIssueIdToSend = overrideBriefingIssueId || quotedBriefing?.issue_id
+    if (quotedBriefing) setQuotedBriefing(null)
+    let sid = activeSessionIdRef.current || activeSessionId
     if (!sid) {
       const created = await api.createSession('新对话', activeProjectId)
       sid = created.session.id
@@ -1047,7 +1069,13 @@ export function App() {
 
     try {
       await streamChat(
-        { session_id: runSid, content: text, images: imageIds, attachments: attachmentIds },
+        {
+          session_id: runSid,
+          content: text,
+          images: imageIds,
+          attachments: attachmentIds,
+          ...(briefingIssueIdToSend ? { briefing_issue_id: briefingIssueIdToSend } : {}),
+        },
         (ev) => {
           if (ev.type === 'meta') {
             setSessions((prev) =>
@@ -1205,6 +1233,46 @@ export function App() {
       api.stopSessionRun(sid).catch(() => {})
     }
   }
+
+  const handleQuoteBriefingToChat = useCallback(
+    (briefing: ChatBriefingMeta) => {
+      setQuotedBriefing(briefing)
+      if (activeAppId !== 'donut') {
+        const mainSess = sessions.find((s) => Boolean(s.is_main))
+        if (mainSess) {
+          void openSessionById(mainSess.id, null)
+        } else {
+          navigateTo({ appId: 'donut' })
+        }
+      }
+      showToast(`已引用《${briefing.title}》，直接发消息即可追问`)
+    },
+    [activeAppId, navigateTo, openSessionById, sessions, showToast],
+  )
+
+  const handleQuickReplyBriefing = useCallback(
+    (text: string, issueId: string) => {
+      const mainSess = sessions.find((s) => Boolean(s.is_main))
+      if (activeAppId !== 'donut') {
+        navigateTo({ appId: 'donut' })
+      }
+      if (mainSess && activeSessionIdRef.current !== mainSess.id) {
+        setActiveSessionAndRef(mainSess.id)
+        setActiveProjectId(null)
+      }
+      void handleSend(text, [], issueId)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeAppId, navigateTo, sessions, setActiveSessionAndRef],
+  )
+
+  const handleOpenBriefingsArchive = useCallback(
+    (issueId?: string) => {
+      setArchiveFocusIssueId(issueId || null)
+      navigateTo({ appId: 'workbench', workbenchModule: 'briefings' })
+    },
+    [navigateTo],
+  )
 
   function handleSelectApp(app: PortalAppItem) {
     // External apps are launched by the route-resolution effect once the hash points at them.
@@ -1505,6 +1573,8 @@ export function App() {
               onSelectModule={(moduleId) => navigateTo({ appId: 'workbench', workbenchModule: moduleId })}
               onOpenQuickLedger={ledgerEnabled ? openQuickLedger : undefined}
               onModulesUpdated={syncLedgerEnabled}
+              briefingIssueId={archiveFocusIssueId}
+              onChatWithBriefing={handleQuoteBriefingToChat}
               onOpenVault={() => navigateTo({ appId: 'vault' })}
               onToast={showToast}
               onChanged={() => refreshStatus()}
@@ -1546,6 +1616,11 @@ export function App() {
               compacting={compacting}
               messages={messages}
               streaming={Boolean(activeSessionId && streamingSessionId === activeSessionId)}
+              quotedBriefing={quotedBriefing}
+              onClearQuotedBriefing={() => setQuotedBriefing(null)}
+              onOpenBriefingDrawer={(issueId) => setBriefingDrawerIssueId(issueId)}
+              onQuoteBriefing={handleQuoteBriefingToChat}
+              onOpenBriefingsArchive={() => handleOpenBriefingsArchive()}
               onSend={handleSend}
               onStop={handleStop}
               onCompactContext={activeSessionId ? handleCompactActiveSession : undefined}
@@ -1632,6 +1707,19 @@ export function App() {
               setQuickLedgerOpen(false)
               showToast(count > 0 ? `已记入 ${count} 笔` : '这几笔之前已经记过，没有重复保存')
             }}
+          />
+        </Suspense>
+      )}
+
+      {briefingDrawerIssueId && (
+        <Suspense fallback={null}>
+          <BriefingDrawer
+            issueId={briefingDrawerIssueId}
+            onClose={() => setBriefingDrawerIssueId(null)}
+            onQuoteInChat={handleQuoteBriefingToChat}
+            onQuickReply={handleQuickReplyBriefing}
+            onOpenArchive={handleOpenBriefingsArchive}
+            onToast={showToast}
           />
         </Suspense>
       )}

@@ -457,6 +457,18 @@ export interface ToolCallItem {
   status: 'running' | 'done' | string
 }
 
+export interface ChatBriefingMeta {
+  issue_id: string
+  stream_id: string
+  stream_name: string
+  cadence: BriefingCadence | string
+  title: string
+  period_label: string
+  summary: string
+  metrics?: BriefingMetric[]
+  file_rel?: string
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'
@@ -470,11 +482,111 @@ export interface ChatMessage {
     total_tokens?: number
     elapsed_ms?: number
     input_tokens_details?: { cached_tokens?: number }
+    source?: string
+    notify_title?: string
+    briefing?: ChatBriefingMeta
   }
   created_at: number
   streaming?: boolean
   startedAt?: number
   deliveryStatus?: 'sending' | 'delivered' | 'failed'
+}
+
+// ---------------------------------------------------------------------------
+// 时光简报 (Briefings) — official built-in plugin
+// ---------------------------------------------------------------------------
+
+export type BriefingCadence = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom'
+export type BriefingTone = 'warm' | 'crisp' | 'editorial'
+export type BriefingLength = 'concise' | 'detailed'
+
+export interface BriefingMetric {
+  label: string
+  value: string
+}
+
+export interface BriefingSectionToggle {
+  id: string
+  enabled: boolean
+}
+
+export interface BriefingSectionCatalogItem {
+  id: string
+  label: string
+  desc: string
+  kind: 'local' | 'external'
+}
+
+export interface BriefingSettings {
+  default_city: string
+  default_deliver_chat_card: boolean
+  default_deliver_banner: boolean
+}
+
+export interface BriefingStream {
+  id: string
+  name: string
+  cadence: BriefingCadence
+  enabled: boolean
+  schedule_time: string
+  weekday: number
+  monthday: number
+  month: number
+  cron_expr: string
+  cron_job_id?: string
+  sections: BriefingSectionToggle[]
+  weather_city: string
+  news_topics: string[]
+  custom_prompt: string
+  tone: BriefingTone
+  length: BriefingLength
+  deliver_chat_card: boolean
+  deliver_banner: boolean
+  created_at?: number
+  updated_at?: number
+}
+
+export interface BriefingTemplate {
+  id: string
+  name: string
+  description: string
+  cadence: BriefingCadence
+  schedule_time: string
+  weekday: number
+  monthday: number
+  month: number
+  sections: BriefingSectionToggle[]
+  tone: BriefingTone
+  length: BriefingLength
+  deliver_chat_card: boolean
+  deliver_banner: boolean
+}
+
+export interface BriefingIssueMeta {
+  id: string
+  stream_id: string
+  stream_name: string
+  cadence: BriefingCadence | string
+  title: string
+  period_label: string
+  summary: string
+  metrics: BriefingMetric[]
+  file_rel: string
+  starred: boolean
+  created_at: number
+}
+
+export interface BriefingIssueDetail extends BriefingIssueMeta {
+  content: string
+}
+
+export interface BriefingsState {
+  updated_at: number
+  settings: BriefingSettings
+  streams: BriefingStream[]
+  issues: BriefingIssueMeta[]
+  section_catalog: BriefingSectionCatalogItem[]
+  templates: BriefingTemplate[]
 }
 
 export type StreamEvent =
@@ -1159,6 +1271,57 @@ export const api = {
         body: JSON.stringify({ session_id }),
       },
     ),
+
+  // 时光简报 (Briefings)
+  getBriefingsState: () => request<BriefingsState>('/workbench/briefings/state'),
+  updateBriefingsSettings: (patch: Partial<BriefingSettings>) =>
+    request<{ ok: boolean; settings: BriefingSettings }>('/workbench/briefings/settings', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    }),
+  createBriefingStream: (payload: Omit<BriefingStream, 'cron_expr' | 'cron_job_id' | 'created_at' | 'updated_at'> & { cron_expr?: string }) =>
+    request<{ ok: boolean; created: boolean; stream: BriefingStream; cron_synced: boolean; cron_warning?: string | null; state: BriefingsState }>(
+      '/workbench/briefings/streams',
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  updateBriefingStream: (
+    streamId: string,
+    payload: Omit<BriefingStream, 'cron_expr' | 'cron_job_id' | 'created_at' | 'updated_at'> & { cron_expr?: string },
+  ) =>
+    request<{ ok: boolean; stream: BriefingStream; cron_synced: boolean; cron_warning?: string | null; state: BriefingsState }>(
+      `/workbench/briefings/streams/${encodeURIComponent(streamId)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+    ),
+  deleteBriefingStream: (streamId: string) =>
+    request<{ ok: boolean; cron_removed: boolean; state: BriefingsState }>(
+      `/workbench/briefings/streams/${encodeURIComponent(streamId)}`,
+      { method: 'DELETE' },
+    ),
+  generateBriefingNow: (streamId: string) =>
+    request<{ ok: boolean; issue: BriefingIssueDetail; delivery: Record<string, unknown> }>(
+      `/workbench/briefings/streams/${encodeURIComponent(streamId)}/generate`,
+      { method: 'POST' },
+    ),
+  listBriefingIssues: (params?: { stream_id?: string; cadence?: string; starred?: boolean; q?: string }) => {
+    const qs = new URLSearchParams()
+    if (params?.stream_id) qs.set('stream_id', params.stream_id)
+    if (params?.cadence) qs.set('cadence', params.cadence)
+    if (params?.starred) qs.set('starred', 'true')
+    if (params?.q) qs.set('q', params.q)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return request<{ issues: BriefingIssueMeta[] }>(`/workbench/briefings/issues${suffix}`)
+  },
+  getBriefingIssue: (issueId: string) =>
+    request<{ issue: BriefingIssueDetail }>(`/workbench/briefings/issues/${encodeURIComponent(issueId)}`),
+  patchBriefingIssue: (issueId: string, patch: { starred?: boolean }) =>
+    request<{ ok: boolean; issue: BriefingIssueMeta }>(`/workbench/briefings/issues/${encodeURIComponent(issueId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  deleteBriefingIssue: (issueId: string) =>
+    request<{ ok: boolean }>(`/workbench/briefings/issues/${encodeURIComponent(issueId)}`, {
+      method: 'DELETE',
+    }),
 }
 
 export async function subscribePortalEvents(
@@ -1233,7 +1396,13 @@ export async function attachSessionStream(
 }
 
 export async function streamChat(
-  params: { session_id: string; content: string; images: string[]; attachments?: string[] },
+  params: {
+    session_id: string
+    content: string
+    images: string[]
+    attachments?: string[]
+    briefing_issue_id?: string
+  },
   onEvent: (ev: StreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {

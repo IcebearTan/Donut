@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import {
   api,
+  type ChatBriefingMeta,
   type ChatMessage,
   type ProjectItem,
   type ToolCallItem,
@@ -33,6 +34,7 @@ import {
   type UserProfile,
 } from '../api/client'
 import { CompactContextPill } from './CompactContextPill'
+import { ChatBriefingCard } from './workbench/briefings/ChatBriefingCard'
 
 interface Props {
   sessionKey: string
@@ -44,6 +46,11 @@ interface Props {
   compacting?: boolean
   messages: ChatMessage[]
   streaming: boolean
+  quotedBriefing?: ChatBriefingMeta | null
+  onClearQuotedBriefing?: () => void
+  onOpenBriefingDrawer?: (issueId: string) => void
+  onQuoteBriefing?: (briefing: ChatBriefingMeta) => void
+  onOpenBriefingsArchive?: () => void
   onSend: (text: string, attachments: UploadedAttachment[]) => void
   onStop: () => void
   onCompactContext?: () => Promise<void> | void
@@ -549,10 +556,26 @@ const ToolStepsSummary = memo(function ToolStepsSummary({
 const AssistantBubble = memo(function AssistantBubble({
   msg,
   assistantName,
+  onOpenBriefingDrawer,
+  onQuoteBriefing,
+  onOpenBriefingsArchive,
 }: {
   msg: ChatMessage
   assistantName: string
+  onOpenBriefingDrawer?: (issueId: string) => void
+  onQuoteBriefing?: (briefing: ChatBriefingMeta) => void
+  onOpenBriefingsArchive?: () => void
 }) {
+  if (msg.usage?.briefing && onOpenBriefingDrawer && !msg.streaming) {
+    return (
+      <ChatBriefingCard
+        briefing={msg.usage.briefing}
+        onOpenDrawer={onOpenBriefingDrawer}
+        onQuoteBriefing={onQuoteBriefing}
+        onOpenArchive={onOpenBriefingsArchive}
+      />
+    )
+  }
   const bubbleSegments = useMemo(() => {
     if (!msg.content) return []
     return msg.content
@@ -777,6 +800,8 @@ const ChatComposer = memo(function ChatComposer({
   assistantName,
   activeProjectName,
   streaming,
+  quotedBriefing,
+  onClearQuotedBriefing,
   onSubmit,
   onStop,
   onOpenQuickLedger,
@@ -785,6 +810,8 @@ const ChatComposer = memo(function ChatComposer({
   assistantName: string
   activeProjectName?: string
   streaming: boolean
+  quotedBriefing?: ChatBriefingMeta | null
+  onClearQuotedBriefing?: () => void
   onSubmit: (text: string, files: UploadedAttachment[]) => void
   onStop: () => void
   onOpenQuickLedger?: () => void
@@ -915,6 +942,24 @@ const ChatComposer = memo(function ChatComposer({
           boxShadow: 'var(--shadow-sm)',
         }}
       >
+        {quotedBriefing && (
+          <div className="flex items-center justify-between gap-2 px-3 py-1.5 mb-1 rounded-2xl text-xs" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+            <span className="truncate" style={{ color: 'var(--text-secondary)' }}>
+              引用简报：<strong style={{ color: 'var(--text-primary)' }}>{quotedBriefing.title}</strong>
+            </span>
+            {onClearQuotedBriefing && (
+              <button
+                type="button"
+                onClick={onClearQuotedBriefing}
+                title="取消引用"
+                className="p-0.5 rounded-full hover:opacity-80 cursor-pointer shrink-0"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
+        )}
         {pendingFiles.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 px-2 pb-2 pt-1">
             {pendingFiles.map((f) =>
@@ -1071,6 +1116,11 @@ export function ChatView({
   compacting = false,
   messages,
   streaming,
+  quotedBriefing,
+  onClearQuotedBriefing,
+  onOpenBriefingDrawer,
+  onQuoteBriefing,
+  onOpenBriefingsArchive,
   onSend,
   onStop,
   onCompactContext,
@@ -1274,7 +1324,13 @@ export function ChatView({
                   {m.role === 'user' ? (
                     <UserBubble msg={m} showReceipt={idx === lastUserIdx} />
                   ) : (
-                    <AssistantBubble msg={m} assistantName={assistantName} />
+                    <AssistantBubble
+                      msg={m}
+                      assistantName={assistantName}
+                      onOpenBriefingDrawer={onOpenBriefingDrawer}
+                      onQuoteBriefing={onQuoteBriefing}
+                      onOpenBriefingsArchive={onOpenBriefingsArchive}
+                    />
                   )}
                 </div>
               )
@@ -1299,6 +1355,8 @@ export function ChatView({
         assistantName={assistantName}
         activeProjectName={activeProject?.name}
         streaming={streaming}
+        quotedBriefing={quotedBriefing}
+        onClearQuotedBriefing={onClearQuotedBriefing}
         onSubmit={handleComposerSubmit}
         onStop={onStop}
         onOpenQuickLedger={onOpenQuickLedger}
