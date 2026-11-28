@@ -174,6 +174,10 @@ def push_chat_notification(
     dedupe_key: Optional[str] = None,
     also_banner: bool = True,
     banner_preview: str = "",
+    usage_extra: Optional[dict[str, Any]] = None,
+    action_route: str = "#chat",
+    action_label: str = "去主对话查看",
+    banner_meta: Optional[dict[str, Any]] = None,
 ) -> tuple[dict[str, Any], bool]:
     """Append an assistant bubble into the user's Main Chat (Portal SQLite only, zero OpenClaw LLM context bloat)
     and stream it live to open tabs. Optionally emits a compact side banner pointing to Main Chat."""
@@ -190,6 +194,10 @@ def push_chat_notification(
         usage_meta["notify_title"] = clean_title
     if clean_dedupe:
         usage_meta["dedupe_key"] = clean_dedupe
+    if isinstance(usage_extra, dict):
+        for k, v in usage_extra.items():
+            if k not in ("source", "dedupe_key"):
+                usage_meta[k] = v
 
     msg_id = f"cron_{uuid.uuid4().hex[:14]}"
     with db_session() as conn:
@@ -273,9 +281,9 @@ def push_chat_notification(
             body=preview,
             level="warning" if "异常" in banner_title else "info",
             source=clean_source,
-            action_route="#chat",
-            action_label="去主对话查看",
-            meta={"session_id": sid, "message_id": msg_id},
+            action_route=action_route or "#chat",
+            action_label=action_label or "去主对话查看",
+            meta={"session_id": sid, "message_id": msg_id, **(banner_meta or {})},
             dedupe_key=banner_dedupe,
         )
 

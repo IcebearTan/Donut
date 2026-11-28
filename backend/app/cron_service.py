@@ -38,6 +38,8 @@ def _job_agent_id(raw: dict[str, Any]) -> str:
 def _is_system_job(raw: dict[str, Any]) -> bool:
     decl = str(raw.get("declarationKey") or "").strip()
     desc = str(raw.get("description") or "")
+    if "[managed-by=briefings" in desc:
+        return False
     return bool(decl) or "[managed-by=" in desc
 
 

@@ -1192,6 +1192,7 @@ class ChatStreamRequest(BaseModel):
     content: str = Field(default="", max_length=20000)
     images: list[str] = Field(default_factory=list, max_length=10)
     attachments: list[str] = Field(default_factory=list, max_length=10)
+    briefing_issue_id: Optional[str] = Field(default=None, max_length=80)
 
 
 @app.post("/portal-api/chat/stream")
@@ -1231,6 +1232,16 @@ async def chat_stream(
 
     with db_session() as conn:
         sess = _require_owned_session(conn, body.session_id, user["id"])
+        recent_asst_rows = conn.execute(
+            """
+            SELECT usage_json, created_at
+            FROM chat_messages
+            WHERE session_id = ? AND role = 'assistant'
+            ORDER BY created_at DESC
+            LIMIT 3
+            """,
+            (body.session_id,),
+        ).fetchall()
         prev_cnt_row = conn.execute(
             "SELECT COUNT(*) AS cnt FROM chat_messages WHERE session_id = ?",
             (body.session_id,),
@@ -1281,6 +1292,34 @@ async def chat_stream(
             f"{openclaw_text}\n\n"
             f"[本次上传附件在用户隔离仓中的本地路径（可直接读取、整理、合并或归档到 vault/archive/）：\n{paths_list}]"
         )
+
+    # Briefings seamless chat bridge: explicit quote OR ultra-light ~40-token implicit pointer
+    if body.briefing_issue_id:
+        try:
+            from .workbench_briefings import get_briefing_issue
+
+            quoted = get_briefing_issue(user["id"], body.briefing_issue_id)
+            openclaw_text += (
+                f"\n\n[用户主动引用了时光简报《{quoted['title']}》（归档路径：vault/workbench/briefings/{quoted['file_rel']}）：\n"
+                f"{quoted.get('summary') or ''}\n请按需直接读取该 Markdown 原文回答用户追问]"
+            )
+        except Exception:
+            pass
+    else:
+        for r in recent_asst_rows:
+            if ts - int(r["created_at"] or 0) > 24 * 3600 * 1000:
+                continue
+            try:
+                u = json.loads(r["usage_json"] or "{}")
+            except Exception:
+                u = {}
+            bm = u.get("briefing") if isinstance(u, dict) else None
+            if isinstance(bm, dict) and bm.get("file_rel"):
+                openclaw_text += (
+                    f"\n\n[参考提示：用户刚看到《{bm.get('title') or '时光简报'}》，原文位于 "
+                    f"vault/workbench/briefings/{bm['file_rel']}；若当前提问与该简报相关请直接读取作答，无关则忽略]"
+                )
+                break
 
     # Launch detached background run so browser refresh/page switch NEVER drops the task or loses DB persistence!
     run = start_detached_run(

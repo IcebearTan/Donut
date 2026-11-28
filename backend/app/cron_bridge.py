@@ -213,6 +213,7 @@ async def handle_cron_finished_event(payload: dict[str, Any]) -> bool:
 
     job_meta = payload.get("job") if isinstance(payload.get("job"), dict) else {}
     job_name = str(job_meta.get("name") or payload.get("jobName") or "定时任务").strip()
+    job_desc = str(job_meta.get("description") or payload.get("description") or "")
     if job_name.lower() in _SYSTEM_JOB_NAMES:
         return False
 
@@ -222,6 +223,11 @@ async def handle_cron_finished_event(payload: dict[str, Any]) -> bool:
         return False
 
     status = str(payload.get("status") or job_meta.get("state", {}).get("lastRunStatus") or "ok").lower()
+    is_briefing_job = ("[managed-by=briefings" in job_desc) or job_name.startswith("时光简报 ·")
+    if is_briefing_job and status not in ("error", "failed"):
+        # Briefings plugin delivers its own foldable Main Chat card + side banner via /notify/briefing.
+        _advance_watermark(int(payload.get("endedAtMs") or now_ms()))
+        return False
     summary = str(payload.get("summary") or "").strip()
     error_text = str(payload.get("error") or "").strip()
     run_at_ms = payload.get("runAtMs") or job_meta.get("state", {}).get("lastRunAtMs")

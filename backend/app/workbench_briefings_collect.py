@@ -1,0 +1,243 @@
+"""Zero-token deterministic local data aggregator & prompt builder for 时光简报 (Briefings).
+
+Reads ONLY the current user's isolated vault (`focus.json`, `ledger.db`, `pomodoro.json`,
+`MEMORY.md`, and previous briefing issues) so OpenClaw never hallucinates personal stats
+and weekly/monthly/yearly reports cleanly synthesize earlier periods.
+"""
+from __future__ import annotations
+
+import datetime
+import sqlite3
+from contextlib import closing
+from typing import Any
+
+from .config import VAULT_DIR
+from .persona import get_agent_workspace
+from .workbench_briefings import TZ_CN, get_briefing_issue, list_briefing_issues
+from .workbench_focus import get_focus_state
+from .workbench_pomodoro import get_pomodoro_state
+
+TONE_HINTS = {
+    "warm": "温柔陪伴、自然克制，像贴心老友在书桌旁轻声汇报，不官僚不夸张",
+    "crisp": "极简干练、信息密度高，用清晰的短句和要点直击核心，无废话",
+    "editorial": "杂志专栏风、有叙事温度与洞见，适合沉淀回看",
+}
+LENGTH_HINTS = {
+    "concise": "控制在一屏以内（约 250–450 字），每个板块 2–4 条精炼要点",
+    "detailed": "结构完整详尽（约 600–1100 字），给出趋势分析与下阶段具体建议",
+}
+
+
+def _date_window_for_cadence(cadence: str, now_dt: datetime.datetime) -> tuple[str, str, str]:
+    today = now_dt.date()
+    if cadence == "daily":
+        yday = today - datetime.timedelta(days=1)
+        return yday.isoformat(), today.isoformat(), f"昨日（{yday.isoformat()}）与今日（{today.isoformat()}）"
+    if cadence == "weekly":
+        start = today - datetime.timedelta(days=6)
+        return start.isoformat(), today.isoformat(), f"近 7 天（{start.isoformat()} ~ {today.isoformat()}）"
+    if cadence == "monthly":
+        start = today - datetime.timedelta(days=30)
+        return start.isoformat(), today.isoformat(), f"近 30 天（{start.isoformat()} ~ {today.isoformat()}）"
+    if cadence == "yearly":
+        start = datetime.date(today.year, 1, 1)
+        return start.isoformat(), today.isoformat(), f"{today.year} 年度至今"
+    start = today - datetime.timedelta(days=6)
+    return start.isoformat(), today.isoformat(), f"近期（{start.isoformat()} ~ {today.isoformat()}）"
+
+
+def _collect_focus(user_id: str) -> tuple[str, list[dict[str, str]]]:
+    try:
+        st = get_focus_state(user_id)
+    except Exception:
+        return "", []
+    items = st.get("items") or []
+    summary = st.get("summary") or {}
+    pending = [x for x in items if not x.get("done")]
+    done = [x for x in items if x.get("done")]
+    lines = [f"- 当前待办 {len(pending)} 项（紧急 {summary.get('must', 0)} / 近期 {summary.get('soon', 0)}），已完成 {len(done)} 项"]
+    for it in pending[:8]:
+        cd = f"（{it['countdown']}）" if it.get("countdown") else ""
+        prog = f" — {it['progress']}" if it.get("progress") else ""
+        lines.append(f"  - [{it.get('urgency', 'plan')}] {it.get('title', '')}{cd}{prog}")
+    metric = {"label": "今日焦点", "value": f"{len(pending)} 待办 · {summary.get('must', 0)} 紧急"}
+    return "\n".join(lines), [metric]
+
+
+def _collect_ledger(user_id: str, start_day: str, end_day: str, cadence: str) -> tuple[str, list[dict[str, str]]]:
+    db_path = VAULT_DIR / user_id / "workbench" / "ledger.db"
+    if not db_path.is_file():
+        return "- 账本暂无记录", []
+    try:
+        with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=3)) as conn:
+            rows = conn.execute(
+                """
+                SELECT occurred_date, amount, category, merchant
+                FROM ledger_entries
+                WHERE occurred_date >= ? AND occurred_date <= ?
+                ORDER BY occurred_date DESC
+                """,
+                (start_day, end_day),
+            ).fetchall()
+            month_prefix = end_day[:7]
+            month_total = float(
+                conn.execute(
+                    "SELECT COALESCE(SUM(amount), 0) FROM ledger_entries WHERE month = ?",
+                    (month_prefix,),
+                ).fetchone()[0]
+                or 0.0
+            )
+            budget_row = conn.execute(
+                "SELECT value FROM ledger_settings WHERE key = 'monthly_budget'"
+            ).fetchone()
+            budget = float(budget_row[0]) if (budget_row and str(budget_row[0]).strip()) else 0.0
+    except Exception:
+        return "", []
+
+    window_total = round(sum(float(r[1]) for r in rows), 2)
+    cat_totals: dict[str, float] = {}
+    for r in rows:
+        cat_totals[str(r[2])] = cat_totals.get(str(r[2]), 0.0) + float(r[1])
+    top_cats = sorted(cat_totals.items(), key=lambda x: -x[1])[:4]
+    cat_str = "、".join(f"{k} ¥{v:.0f}" for k, v in top_cats) if top_cats else "无"
+    budget_note = f"，本月预算 ¥{budget:.0f}（剩余 ¥{budget - month_total:.0f}）" if budget > 0 else ""
+    label = "昨日/今日消费" if cadence == "daily" else "本周期消费"
+    lines = [
+        f"- {label}：¥{window_total:.2f}（共 {len(rows)} 笔）；主要分类：{cat_str}",
+        f"- 本月累计消费：¥{month_total:.2f}{budget_note}",
+    ]
+    metric_label = "近期消费" if cadence == "daily" else "周期消费"
+    return "\n".join(lines), [{"label": metric_label, "value": f"¥{window_total:.0f}"}]
+
+
+def _collect_pomodoro(user_id: str, start_day: str, end_day: str, cadence: str) -> tuple[str, list[dict[str, str]]]:
+    try:
+        st = get_pomodoro_state(user_id)
+    except Exception:
+        return "", []
+    sessions = [
+        s for s in (st.get("recent_sessions") or [])
+        if start_day <= str(s.get("date") or "") <= end_day
+    ]
+    total_min = sum(int(s.get("duration_minutes") or 0) for s in sessions)
+    tags: dict[str, int] = {}
+    for s in sessions:
+        t = str(s.get("tag") or "专注")
+        tags[t] = tags.get(t, 0) + 1
+    tag_str = "、".join(f"{k}×{c}" for k, c in sorted(tags.items(), key=lambda x: -x[1])[:4]) or "暂无"
+    summary = st.get("summary") or {}
+    lines = [
+        f"- 统计区间收获 {len(sessions)} 颗番茄（共 {total_min} 分钟），标签分布：{tag_str}",
+        f"- 当前连续专注 {summary.get('streak_days', 0)} 天，今日目标 {summary.get('daily_goal', 6)} 颗",
+    ]
+    metric_label = "番茄专注" if cadence != "daily" else "近期番茄"
+    return "\n".join(lines), [{"label": metric_label, "value": f"{len(sessions)} 颗 · {total_min}m"}]
+
+
+def _collect_memory(user_id: str) -> str:
+    try:
+        mem_path = get_agent_workspace(user_id) / "MEMORY.md"
+        if not mem_path.is_file():
+            return "- 暂无长期记忆文件"
+        text = mem_path.read_text(encoding="utf-8").strip()
+        return text[-1800:] if len(text) > 1800 else text
+    except Exception:
+        return ""
+
+
+def _collect_prev_briefings(user_id: str, cadence: str) -> str:
+    target_cadence = {"weekly": "daily", "monthly": "weekly", "yearly": "monthly"}.get(cadence)
+    limit = {"weekly": 7, "monthly": 5, "yearly": 12}.get(cadence, 5)
+    issues = list_briefing_issues(user_id, cadence=target_cadence, limit=limit)
+    if not issues and target_cadence:
+        issues = list_briefing_issues(user_id, limit=limit)
+    if not issues:
+        return "- 暂无可汇总的往期简报"
+    blocks: list[str] = []
+    for meta in issues:
+        try:
+            detail = get_briefing_issue(user_id, meta["id"])
+            snippet = (detail.get("content") or meta.get("summary") or "").strip()[:520]
+        except Exception:
+            snippet = str(meta.get("summary") or "")
+        blocks.append(f"### {meta['title']}（{meta['period_label']}）\n{snippet}")
+    return "\n\n".join(blocks)
+
+
+def collect_local_briefing_context(
+    user_id: str, stream: dict[str, Any], settings: dict[str, Any]
+) -> dict[str, Any]:
+    now_dt = datetime.datetime.now(TZ_CN)
+    cadence = str(stream.get("cadence") or "daily")
+    start_day, end_day, window_label = _date_window_for_cadence(cadence, now_dt)
+    enabled_secs = [s["id"] for s in (stream.get("sections") or []) if s.get("enabled")]
+
+    blocks: list[str] = []
+    metrics: list[dict[str, str]] = []
+
+    if "focus" in enabled_secs:
+        txt, m = _collect_focus(user_id)
+        if txt:
+            blocks.append(f"## 站内数据 · 今日焦点\n{txt}")
+            metrics.extend(m)
+    if "ledger" in enabled_secs:
+        txt, m = _collect_ledger(user_id, start_day, end_day, cadence)
+        if txt:
+            blocks.append(f"## 站内数据 · 随手记账\n{txt}")
+            metrics.extend(m)
+    if "pomodoro" in enabled_secs:
+        txt, m = _collect_pomodoro(user_id, start_day, end_day, cadence)
+        if txt:
+            blocks.append(f"## 站内数据 · 番茄专注\n{txt}")
+            metrics.extend(m)
+    if "memory" in enabled_secs:
+        txt = _collect_memory(user_id)
+        if txt:
+            blocks.append(f"## 站内数据 · 近期长期记忆\n{txt}")
+    if "prev_briefings" in enabled_secs:
+        txt = _collect_prev_briefings(user_id, cadence)
+        if txt:
+            blocks.append(f"## 往期简报汇总素材\n{txt}")
+
+    city = (stream.get("weather_city") or settings.get("default_city") or "上海").strip()
+    return {
+        "now_iso": now_dt.strftime("%Y-%m-%d %H:%M"),
+        "period_label": end_day if cadence == "daily" else f"{start_day} ~ {end_day}",
+        "window_label": window_label,
+        "enabled_sections": enabled_secs,
+        "weather_city": city,
+        "news_topics": stream.get("news_topics") or [],
+        "metrics": metrics[:4],
+        "local_markdown": "\n\n".join(blocks) if blocks else "（本期未启用或暂无站内数据板块）",
+    }
+
+
+def build_briefing_prompt(stream: dict[str, Any], collected: dict[str, Any]) -> str:
+    tone = TONE_HINTS.get(str(stream.get("tone") or "warm"), TONE_HINTS["warm"])
+    length = LENGTH_HINTS.get(str(stream.get("length") or "concise"), LENGTH_HINTS["concise"])
+    enabled = set(collected["enabled_sections"])
+
+    extra_reqs: list[str] = []
+    if "weather" in enabled:
+        extra_reqs.append(f"- **天气出行**：请联网查询「{collected['weather_city']}」今日天气、温度与出行/穿衣提醒（若无联网工具则简明说明）。")
+    if "calendar_cron" in enabled:
+        extra_reqs.append("- **日程提醒**：结合今日/近期重要安排给出贴心提醒。")
+    if "news_topics" in enabled:
+        topics = collected.get("news_topics") or []
+        if topics:
+            extra_reqs.append(f"- **关注话题**：围绕「{'、'.join(topics)}」检索并提炼 2–4 条有价值的新动态。")
+        else:
+            extra_reqs.append("- **关注话题**：提炼 2–3 条值得关注的科技/生活精选动态。")
+    if stream.get("custom_prompt"):
+        extra_reqs.append(f"- **用户定制要求**：{stream['custom_prompt']}")
+
+    extra_block = "\n".join(extra_reqs) if extra_reqs else "- 仅基于上方站内真实数据撰写，严禁编造未提供的数字。"
+    return (
+        f"请为用户撰写本期「{stream['name']}」（时间：{collected['now_iso']}，统计区间：{collected['window_label']}）。\n"
+        f"- 写作风格：{tone}\n"
+        f"- 篇幅要求：{length}\n"
+        f"- 输出格式：直接输出干净的中文 Markdown 正文（首行无需重复大标题，可使用 `##` 分板块，禁止客套开场白与收尾）。\n"
+        f"- 数据真实性：站内数据必须严格依据下方真实统计，无数据时如实轻描淡写，绝不捏造。\n\n"
+        f"### 额外板块与定制要求\n{extra_block}\n\n"
+        f"### 已聚合的站内真实数据\n{collected['local_markdown']}"
+    )

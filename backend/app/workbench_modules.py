@@ -17,6 +17,7 @@ RESERVED_MODULE_IDS = {
     "reimbursements",
     "ledger",
     "pomodoro",
+    "briefings",
     "apps",
     "schedule",
 }
@@ -68,6 +69,15 @@ BUILTIN_PLUGINS = [
         "name": "番茄专注",
         "description": "每完成一次专注循环收获一颗番茄，支持书桌常亮时钟与每日收获记录",
         "icon": "pomodoro",
+        "default_users": {"bear", "her"},
+        "removable": False,
+    },
+    {
+        "id": "briefings",
+        "kind": "builtin",
+        "name": "时光简报",
+        "description": "默认每日简报，可按需配置板块并扩展周报/月报/年报，主对话轻量卡片直达",
+        "icon": "newspaper",
         "default_users": {"bear", "her"},
         "removable": False,
     },
