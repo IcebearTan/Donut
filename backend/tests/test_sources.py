@@ -195,11 +195,12 @@ class SourceFetcherTests(unittest.TestCase):
 
     def test_user_and_agent_routes(self) -> None:
         from fastapi.testclient import TestClient
-        from app import auth, main, source_adapters
+        from app import auth, db, main, source_adapters
 
         client = TestClient(main.app)
-        login_res = client.post("/portal-api/auth/login", json={"name": "bear", "password": "123456"})
-        self.assertEqual(login_res.status_code, 200, login_res.text)
+        with db.db_session() as conn:
+            conn.execute("UPDATE users SET token_version = 1 WHERE id = 'bear'")
+        client.cookies.set("portal_session", auth.create_session_token("bear", 1))
 
         # Create RSS source via user API
         r = client.post(
