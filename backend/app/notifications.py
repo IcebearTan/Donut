@@ -264,14 +264,14 @@ def push_chat_notification(
         preview = (banner_preview or "").strip()
         if not preview:
             first_line = next((ln.strip() for ln in clean_content.splitlines() if ln.strip()), "")
-            preview = (first_line[:90] + "…") if len(first_line) > 90 else first_line
-        banner_title = f"{clean_title} · 已送达主对话" if clean_title else "收到新的定时汇总"
+            preview = (first_line[:120] + "…") if len(first_line) > 120 else first_line
+        banner_title = clean_title or "Donut 定时提醒"
         banner_dedupe = f"{clean_dedupe}:hint" if clean_dedupe else None
         banner_item, _ = push_banner_notification(
             user_id=user_id,
             title=banner_title,
             body=preview,
-            level="info",
+            level="warning" if "异常" in banner_title else "info",
             source=clean_source,
             action_route="#chat",
             action_label="去主对话查看",

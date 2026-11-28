@@ -132,10 +132,16 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS cron_notify_prefs (
                 user_id TEXT NOT NULL,
                 job_id TEXT NOT NULL,
-                notify_mode TEXT NOT NULL DEFAULT 'auto',
+                notify_mode TEXT NOT NULL DEFAULT 'both',
                 updated_at INTEGER NOT NULL,
                 PRIMARY KEY (user_id, job_id),
                 FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+
+            CREATE TABLE IF NOT EXISTS portal_kv (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL DEFAULT '',
+                updated_at INTEGER NOT NULL
             );
             """
         )

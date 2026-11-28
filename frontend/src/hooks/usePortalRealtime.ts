@@ -59,7 +59,7 @@ export function usePortalRealtime({
 
   const refreshNotifications = useCallback(async () => {
     try {
-      const res = await api.listNotifications(12)
+      const res = await api.listNotifications(20)
       setNotifications(res.notifications)
     } catch {
       // ignore transient error
@@ -108,7 +108,7 @@ export function usePortalRealtime({
         const [sessRes, projRes, notifRes, statusRes] = await Promise.allSettled([
           api.listSessions(),
           api.listProjects(),
-          api.listNotifications(12),
+          api.listNotifications(20),
           api.getStatus(),
         ])
         if (sessRes.status === 'fulfilled') onSessionsSynced(sessRes.value.sessions)

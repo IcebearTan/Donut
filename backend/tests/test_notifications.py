@@ -130,39 +130,16 @@ class NotificationsTest(unittest.TestCase):
         her_msgs = her.get("/portal-api/sessions/main-her/messages").json()["messages"]
         self.assertEqual(her_msgs, [])
 
-    def test_03_cron_bridge_auto_routing_and_prefs(self) -> None:
-        self.assertEqual(
-            cron_bridge.decide_cron_delivery_mode(
-                configured_mode="auto",
-                job_name="提醒下载年度人物比赛照片",
-                summary="记得把年度人物比赛的照片下载一下。",
-            ),
-            "banner",
-        )
-        self.assertEqual(
-            cron_bridge.decide_cron_delivery_mode(
-                configured_mode="auto",
-                job_name="每日焦点同步与日报",
-                summary="今天焦点没变化。",
-            ),
-            "chat",
-        )
-        self.assertEqual(
-            cron_bridge.decide_cron_delivery_mode(
-                configured_mode="auto",
-                job_name="自定义任务",
-                summary="第一行\n第二行\n第三行\n第四行",
-            ),
-            "chat",
-        )
-
-        # Simulate short reminder cron finished event -> goes to side banner for `her`
+    def test_03_cron_bridge_unified_dual_delivery_and_catchup(self) -> None:
+        her = self._login("her", "pass5678")
+        # Short reminder cron finished -> delivers BOTH Main Chat bubble AND side banner for `her`
         ok = asyncio.run(
             cron_bridge.handle_cron_finished_event(
                 {
                     "action": "finished",
                     "jobId": "job-her-remind",
                     "runAtMs": 1795900000000,
+                    "endedAtMs": 1795900005000,
                     "status": "ok",
                     "summary": "记得喝温水哦",
                     "job": {"id": "job-her-remind", "name": "喝水提醒", "agentId": "her"},
@@ -172,6 +149,27 @@ class NotificationsTest(unittest.TestCase):
         self.assertTrue(ok)
         her_banners = notifications.list_active_notifications("her")
         self.assertTrue(any(b["title"] == "喝水提醒" and b["body"] == "记得喝温水哦" for b in her_banners))
+        her.get("/portal-api/sessions")
+        her_msgs = her.get("/portal-api/sessions/main-her/messages").json()["messages"]
+        self.assertTrue(any("记得喝温水哦" in m["content"] for m in her_msgs))
+
+        # Replaying the exact same run is idempotent (no duplicate bubble or banner)
+        dup_ok = asyncio.run(
+            cron_bridge.handle_cron_finished_event(
+                {
+                    "action": "finished",
+                    "jobId": "job-her-remind",
+                    "runAtMs": 1795900000000,
+                    "endedAtMs": 1795900005000,
+                    "status": "ok",
+                    "summary": "记得喝温水哦",
+                    "job": {"id": "job-her-remind", "name": "喝水提醒", "agentId": "her"},
+                }
+            )
+        )
+        self.assertFalse(dup_ok)
+        her_msgs_after = her.get("/portal-api/sessions/main-her/messages").json()["messages"]
+        self.assertEqual(sum(1 for m in her_msgs_after if "记得喝温水哦" in m["content"]), 1)
 
         # System dreaming job & NO_REPLY are silently ignored
         self.assertFalse(
@@ -184,23 +182,6 @@ class NotificationsTest(unittest.TestCase):
                         "status": "ok",
                         "summary": "NO_REPLY",
                         "job": {"id": "job-dream", "name": "Memory Dreaming Promotion", "agentId": "main"},
-                    }
-                )
-            )
-        )
-
-        # Respect explicit `silent` preference
-        notifications.set_cron_notify_mode("her", "job-her-silent", "silent")
-        self.assertFalse(
-            asyncio.run(
-                cron_bridge.handle_cron_finished_event(
-                    {
-                        "action": "finished",
-                        "jobId": "job-her-silent",
-                        "runAtMs": 1795900000002,
-                        "status": "ok",
-                        "summary": "静默测试",
-                        "job": {"id": "job-her-silent", "name": "静默任务", "agentId": "her"},
                     }
                 )
             )

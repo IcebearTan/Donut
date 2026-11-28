@@ -1,11 +1,13 @@
-"""Background bridge listening to OpenClaw Gateway WS cron-finished events and routing
-results to Donut's two web notification channels (side banner vs. main-chat bubble)."""
+"""Background bridge listening to OpenClaw Gateway WS cron-finished events (with restart
+catch-up reconciliation) and delivering every user cron result to BOTH:
+  1) Main Chat assistant bubble (full text persisted in Portal SQLite)
+  2) macOS-style right-side popup banner (persisted until dismissed)
+"""
 from __future__ import annotations
 
 import asyncio
 import json
 import os
-import re
 import sqlite3
 import uuid
 from pathlib import Path
@@ -13,17 +15,11 @@ from typing import Any, Optional
 from urllib.parse import urlparse
 
 from .config import OPENCLAW_GATEWAY_URL, USER_AGENT_MAP, load_openclaw_token
-from .notifications import (
-    get_cron_notify_mode,
-    push_banner_notification,
-    push_chat_notification,
-)
+from .db import db_session, now_ms
+from .notifications import push_chat_notification
 
-_LONG_FORM_TITLE_RE = re.compile(
-    r"(日报|早报|晚报|周报|月报|简报|汇总|总结|复盘|报告|digest|report|summary|brief)",
-    re.IGNORECASE,
-)
 _SYSTEM_JOB_NAMES = frozenset({"memory dreaming promotion", "proactive check (main)"})
+_WATERMARK_KEY = "cron_bridge_last_ended_ms"
 
 _bridge_task: Optional[asyncio.Task[None]] = None
 
@@ -53,30 +49,44 @@ def _is_silent_summary(summary: str) -> bool:
     return upper in ("NO_REPLY", "HEARTBEAT_OK") or upper.startswith("NO_REPLY\n")
 
 
-def decide_cron_delivery_mode(
-    *,
-    configured_mode: str,
-    job_name: str,
-    summary: str,
-) -> str:
-    """Resolve effective delivery mode: ``banner`` | ``chat`` | ``both`` | ``silent``."""
-    mode = (configured_mode or "auto").strip().lower()
-    if mode in ("banner", "chat", "both", "silent"):
-        return mode
-    # Auto heuristic: reports/digests or multi-line long text -> Main Chat bubble; short alerts -> side banner
-    clean = (summary or "").strip()
-    non_empty_lines = [ln for ln in clean.splitlines() if ln.strip()]
-    if _LONG_FORM_TITLE_RE.search(job_name or ""):
-        return "chat"
-    if len(clean) > 140 or len(non_empty_lines) >= 4:
-        return "chat"
-    return "banner"
+def _openclaw_sqlite_path() -> Path:
+    oc_home = Path(os.environ.get("OPENCLAW_HOME", str(Path.home())))
+    return oc_home / ".openclaw" / "state" / "openclaw.sqlite"
+
+
+def _get_or_init_watermark() -> int:
+    with db_session() as conn:
+        row = conn.execute(
+            "SELECT value FROM portal_kv WHERE key = ?", (_WATERMARK_KEY,)
+        ).fetchone()
+        if row and str(row["value"]).isdigit():
+            return int(row["value"])
+        ts = now_ms()
+        conn.execute(
+            "INSERT OR REPLACE INTO portal_kv (key, value, updated_at) VALUES (?, ?, ?)",
+            (_WATERMARK_KEY, str(ts), ts),
+        )
+        return ts
+
+
+def _advance_watermark(ended_ms: int) -> None:
+    if ended_ms <= 0:
+        return
+    with db_session() as conn:
+        row = conn.execute(
+            "SELECT value FROM portal_kv WHERE key = ?", (_WATERMARK_KEY,)
+        ).fetchone()
+        prev = int(row["value"]) if (row and str(row["value"]).isdigit()) else 0
+        if ended_ms > prev:
+            conn.execute(
+                "INSERT OR REPLACE INTO portal_kv (key, value, updated_at) VALUES (?, ?, ?)",
+                (_WATERMARK_KEY, str(ended_ms), now_ms()),
+            )
 
 
 def _read_summary_from_openclaw_sqlite(job_id: str) -> tuple[str, Optional[int], str]:
     """Read-only fallback for deleteAfterRun jobs whose summary was persisted in OpenClaw task_runs."""
-    oc_home = Path(os.environ.get("OPENCLAW_HOME", str(Path.home())))
-    db_file = oc_home / ".openclaw" / "state" / "openclaw.sqlite"
+    db_file = _openclaw_sqlite_path()
     if not db_file.exists():
         return "", None, ""
     try:
@@ -112,6 +122,67 @@ def _read_summary_from_openclaw_sqlite(job_id: str) -> tuple[str, Optional[int],
         return "", None, ""
 
 
+def _read_missed_runs_since(since_ms: int) -> list[dict[str, Any]]:
+    """Scan OpenClaw's read-only sqlite for cron runs finished after ``since_ms``."""
+    db_file = _openclaw_sqlite_path()
+    if not db_file.exists():
+        return []
+    try:
+        conn = sqlite3.connect(f"file:{db_file}?mode=ro", uri=True, timeout=2.0)
+        try:
+            name_map: dict[str, tuple[str, bool]] = {}
+            for jid, jname, decl, desc in conn.execute(
+                "SELECT job_id, name, declaration_key, description FROM cron_jobs"
+            ).fetchall():
+                is_sys = bool(decl) or ("[managed-by=" in str(desc or ""))
+                name_map[str(jid)] = (str(jname or "定时任务"), is_sys)
+
+            rows = conn.execute(
+                """
+                SELECT source_id, agent_id, status, started_at, ended_at, terminal_summary, error, detail_json
+                FROM task_runs
+                WHERE runtime = 'cron' AND ended_at IS NOT NULL AND ended_at > ?
+                ORDER BY ended_at ASC
+                LIMIT 30
+                """,
+                (since_ms,),
+            ).fetchall()
+            out: list[dict[str, Any]] = []
+            for r in rows:
+                jid = str(r[0] or "").strip()
+                if not jid:
+                    continue
+                jname, is_sys = name_map.get(jid, ("定时提醒", False))
+                if is_sys or jname.lower() in _SYSTEM_JOB_NAMES:
+                    continue
+                summary = str(r[5] or "").strip()
+                err = str(r[6] or "").strip()
+                if r[7]:
+                    try:
+                        detail = json.loads(r[7])
+                        summary = summary or str(detail.get("summary") or "").strip()
+                        err = err or str(detail.get("error") or "").strip()
+                    except Exception:
+                        pass
+                out.append(
+                    {
+                        "action": "finished",
+                        "jobId": jid,
+                        "runAtMs": int(r[3]) if r[3] else int(r[4]),
+                        "endedAtMs": int(r[4]),
+                        "status": str(r[2] or "ok"),
+                        "summary": summary,
+                        "error": err,
+                        "job": {"id": jid, "name": jname, "agentId": str(r[1] or "main")},
+                    }
+                )
+            return out
+        finally:
+            conn.close()
+    except Exception:
+        return []
+
+
 async def _fetch_latest_run_summary(job_id: str) -> tuple[str, Optional[int], str]:
     """Fetch latest cron run summary via Gateway RPC `cron.runs`, with read-only sqlite fallback."""
     try:
@@ -132,8 +203,7 @@ async def _fetch_latest_run_summary(job_id: str) -> tuple[str, Optional[int], st
 
 
 async def handle_cron_finished_event(payload: dict[str, Any]) -> bool:
-    """Process one OpenClaw Gateway `cron` event with `action == 'finished'`.
-    Returns True if a user-visible Portal notification was created."""
+    """Process one OpenClaw `cron` finished event and push to BOTH Main Chat and side banner."""
     if payload.get("action") != "finished":
         return False
 
@@ -151,14 +221,11 @@ async def handle_cron_finished_event(payload: dict[str, Any]) -> bool:
     if not user_id:
         return False
 
-    configured = get_cron_notify_mode(user_id, job_id)
-    if configured == "silent":
-        return False
-
     status = str(payload.get("status") or job_meta.get("state", {}).get("lastRunStatus") or "ok").lower()
     summary = str(payload.get("summary") or "").strip()
     error_text = str(payload.get("error") or "").strip()
     run_at_ms = payload.get("runAtMs") or job_meta.get("state", {}).get("lastRunAtMs")
+    ended_ms = int(payload.get("endedAtMs") or now_ms())
 
     if not summary and not error_text:
         fetched_summary, fetched_ts, fetched_err = await _fetch_latest_run_summary(job_id)
@@ -167,49 +234,28 @@ async def handle_cron_finished_event(payload: dict[str, Any]) -> bool:
         if not run_at_ms and fetched_ts:
             run_at_ms = fetched_ts
 
+    _advance_watermark(ended_ms)
+
     if status in ("error", "failed") or (error_text and not summary):
         dedupe = f"cron:{job_id}:{run_at_ms or 'err'}"
-        _, created = push_banner_notification(
+        err_body = f"定时任务「{job_name}」执行失败：{error_text or '请在工作台定时任务中查看记录。'}"
+        _, created = push_chat_notification(
             user_id=user_id,
+            content=err_body,
             title=f"定时任务异常 · {job_name}",
-            body=error_text or "执行失败，请在工作台定时任务中查看记录。",
-            level="warning",
             source="cron",
-            action_route="#workbench/cron",
-            action_label="查看记录",
-            meta={"job_id": job_id},
             dedupe_key=dedupe,
+            also_banner=True,
+            banner_preview=error_text or "执行失败，点击查看详情",
         )
         return created
 
     if _is_silent_summary(summary):
         return False
 
-    mode = decide_cron_delivery_mode(
-        configured_mode=configured,
-        job_name=job_name,
-        summary=summary,
-    )
-    if mode == "silent":
-        return False
-
     dedupe = f"cron:{job_id}:{run_at_ms or uuid.uuid4().hex[:8]}"
-    if mode == "banner":
-        _, created = push_banner_notification(
-            user_id=user_id,
-            title=job_name,
-            body=summary,
-            level="info",
-            source="cron",
-            action_route="#workbench/cron",
-            action_label="查看任务",
-            meta={"job_id": job_id},
-            dedupe_key=dedupe,
-        )
-        return created
-
-    # chat or both -> write full long-form text to Main Chat bubble + side banner
-    preview = summary[:160] + ("…" if len(summary) > 160 else "") if mode == "both" else ""
+    # Unified dual delivery: full content into Main Chat + informative side banner preview
+    preview = summary if len(summary) <= 180 else (summary[:177].rstrip() + "…")
     _, created = push_chat_notification(
         user_id=user_id,
         content=summary,
@@ -220,6 +266,17 @@ async def handle_cron_finished_event(payload: dict[str, Any]) -> bool:
         banner_preview=preview,
     )
     return created
+
+
+async def reconcile_missed_cron_runs() -> int:
+    """Catch up any cron runs that completed while Portal was restarting or WS was disconnected."""
+    since_ms = _get_or_init_watermark()
+    missed = await asyncio.to_thread(_read_missed_runs_since, since_ms)
+    delivered = 0
+    for ev in missed:
+        if await handle_cron_finished_event(ev):
+            delivered += 1
+    return delivered
 
 
 async def _cron_bridge_loop() -> None:
@@ -270,6 +327,9 @@ async def _cron_bridge_loop() -> None:
                     continue
 
                 backoff = 2.0
+                # Reconcile any runs missed during restart / reconnect before streaming live events
+                asyncio.create_task(reconcile_missed_cron_runs())
+
                 async for raw in ws:
                     try:
                         frame = json.loads(raw)
