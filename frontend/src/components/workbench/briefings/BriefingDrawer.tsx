@@ -107,7 +107,7 @@ export function BriefingDrawer({
   return (
     <div
       data-testid="briefing-drawer"
-      className="fixed inset-0 lg:inset-y-0 lg:left-auto lg:right-0 lg:w-[460px] xl:w-[520px] z-40 flex flex-col animate-notify-slide-in"
+      className="fixed inset-0 md:inset-y-0 md:left-auto md:right-0 md:w-[430px] lg:w-[480px] xl:w-[540px] z-[60] flex flex-col animate-notify-slide-in"
       style={{
         background: 'var(--bg-surface)',
         borderLeft: '1px solid var(--border-subtle)',

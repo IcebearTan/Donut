@@ -1618,7 +1618,13 @@ export function App() {
               streaming={Boolean(activeSessionId && streamingSessionId === activeSessionId)}
               quotedBriefing={quotedBriefing}
               onClearQuotedBriefing={() => setQuotedBriefing(null)}
-              onOpenBriefingDrawer={(issueId) => setBriefingDrawerIssueId(issueId)}
+              onOpenBriefingDrawer={(issueId) => {
+                setBriefingDrawerIssueId(issueId)
+                const matchingBanner = sideNotifications.find(
+                  (n) => n.meta?.briefing_issue_id === issueId,
+                )
+                if (matchingBanner) void dismissNotification(matchingBanner.id)
+              }}
               onQuoteBriefing={handleQuoteBriefingToChat}
               onOpenBriefingsArchive={() => handleOpenBriefingsArchive()}
               onSend={handleSend}

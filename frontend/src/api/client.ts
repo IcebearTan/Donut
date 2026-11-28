@@ -1273,15 +1273,15 @@ export const api = {
     ),
 
   // 时光简报 (Briefings)
-  getBriefingsState: () => request<BriefingsState>('/workbench/briefings/state'),
+  getBriefingsState: () => request<BriefingsState>('/portal-api/workbench/briefings/state'),
   updateBriefingsSettings: (patch: Partial<BriefingSettings>) =>
-    request<{ ok: boolean; settings: BriefingSettings }>('/workbench/briefings/settings', {
+    request<{ ok: boolean; settings: BriefingSettings }>('/portal-api/workbench/briefings/settings', {
       method: 'PUT',
       body: JSON.stringify(patch),
     }),
   createBriefingStream: (payload: Omit<BriefingStream, 'cron_expr' | 'cron_job_id' | 'created_at' | 'updated_at'> & { cron_expr?: string }) =>
     request<{ ok: boolean; created: boolean; stream: BriefingStream; cron_synced: boolean; cron_warning?: string | null; state: BriefingsState }>(
-      '/workbench/briefings/streams',
+      '/portal-api/workbench/briefings/streams',
       { method: 'POST', body: JSON.stringify(payload) },
     ),
   updateBriefingStream: (
@@ -1289,17 +1289,17 @@ export const api = {
     payload: Omit<BriefingStream, 'cron_expr' | 'cron_job_id' | 'created_at' | 'updated_at'> & { cron_expr?: string },
   ) =>
     request<{ ok: boolean; stream: BriefingStream; cron_synced: boolean; cron_warning?: string | null; state: BriefingsState }>(
-      `/workbench/briefings/streams/${encodeURIComponent(streamId)}`,
+      `/portal-api/workbench/briefings/streams/${encodeURIComponent(streamId)}`,
       { method: 'PUT', body: JSON.stringify(payload) },
     ),
   deleteBriefingStream: (streamId: string) =>
     request<{ ok: boolean; cron_removed: boolean; state: BriefingsState }>(
-      `/workbench/briefings/streams/${encodeURIComponent(streamId)}`,
+      `/portal-api/workbench/briefings/streams/${encodeURIComponent(streamId)}`,
       { method: 'DELETE' },
     ),
   generateBriefingNow: (streamId: string) =>
     request<{ ok: boolean; issue: BriefingIssueDetail; delivery: Record<string, unknown> }>(
-      `/workbench/briefings/streams/${encodeURIComponent(streamId)}/generate`,
+      `/portal-api/workbench/briefings/streams/${encodeURIComponent(streamId)}/generate`,
       { method: 'POST' },
     ),
   listBriefingIssues: (params?: { stream_id?: string; cadence?: string; starred?: boolean; q?: string }) => {
@@ -1309,17 +1309,17 @@ export const api = {
     if (params?.starred) qs.set('starred', 'true')
     if (params?.q) qs.set('q', params.q)
     const suffix = qs.toString() ? `?${qs.toString()}` : ''
-    return request<{ issues: BriefingIssueMeta[] }>(`/workbench/briefings/issues${suffix}`)
+    return request<{ issues: BriefingIssueMeta[] }>(`/portal-api/workbench/briefings/issues${suffix}`)
   },
   getBriefingIssue: (issueId: string) =>
-    request<{ issue: BriefingIssueDetail }>(`/workbench/briefings/issues/${encodeURIComponent(issueId)}`),
+    request<{ issue: BriefingIssueDetail }>(`/portal-api/workbench/briefings/issues/${encodeURIComponent(issueId)}`),
   patchBriefingIssue: (issueId: string, patch: { starred?: boolean }) =>
-    request<{ ok: boolean; issue: BriefingIssueMeta }>(`/workbench/briefings/issues/${encodeURIComponent(issueId)}`, {
+    request<{ ok: boolean; issue: BriefingIssueMeta }>(`/portal-api/workbench/briefings/issues/${encodeURIComponent(issueId)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
     }),
   deleteBriefingIssue: (issueId: string) =>
-    request<{ ok: boolean }>(`/workbench/briefings/issues/${encodeURIComponent(issueId)}`, {
+    request<{ ok: boolean }>(`/portal-api/workbench/briefings/issues/${encodeURIComponent(issueId)}`, {
       method: 'DELETE',
     }),
 }
