@@ -47,11 +47,11 @@ def _estimate_turn_tasks(tools_json: str | None, usage_json: str | None) -> int:
 def _compute_level(score: int) -> int:
     if score <= 0:
         return 0
-    if score <= 2:
+    if score <= 10:
         return 1
-    if score <= 6:
+    if score <= 28:
         return 2
-    if score <= 14:
+    if score <= 60:
         return 3
     return 4
 

@@ -11,6 +11,63 @@ interface CalendarCell {
   inYear: boolean
 }
 
+/** Minimum floor cutoffs [L1_max, L2_max, L3_max] so casual chat days never saturate to L4. */
+const METRIC_FLOOR_CUTOFFS: Record<HeatmapMetric, [number, number, number]> = {
+  score: [10, 28, 60],
+  turns: [4, 12, 26],
+  tasks: [5, 16, 36],
+}
+
+const METRIC_UNITS: Record<HeatmapMetric, string> = {
+  score: '活跃分',
+  turns: '轮对话',
+  tasks: '次任务',
+}
+
+function getMetricValue(day: ActivityDayItem | undefined, metric: HeatmapMetric): number {
+  if (!day) return 0
+  return metric === 'score' ? day.score : metric === 'turns' ? day.turns : day.tasks
+}
+
+function percentile(sorted: number[], p: number): number {
+  if (sorted.length === 0) return 0
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor((sorted.length - 1) * p)))
+  return sorted[idx]
+}
+
+/**
+ * Computes adaptive 4-level thresholds [t1, t2, t3] combining sensible floors with the user's
+ * own annual distribution (P35 / P68 / P90), ensuring clear visual contrast across quiet,
+ * regular, busy, and peak days.
+ */
+function computeCutoffs(
+  days: Record<string, ActivityDayItem> | undefined,
+  metric: HeatmapMetric,
+): [number, number, number] {
+  const [f1, f2, f3] = METRIC_FLOOR_CUTOFFS[metric]
+  if (!days) return [f1, f2, f3]
+
+  const values = Object.values(days)
+    .map((d) => getMetricValue(d, metric))
+    .filter((v) => v > 0)
+    .sort((a, b) => a - b)
+
+  if (values.length < 4) return [f1, f2, f3]
+
+  const t1 = Math.max(f1, Math.round(percentile(values, 0.35)))
+  const t2 = Math.max(f2, t1 + 2, Math.round(percentile(values, 0.68)))
+  const t3 = Math.max(f3, t2 + 4, Math.round(percentile(values, 0.9)))
+  return [t1, t2, t3]
+}
+
+function resolveLevel(val: number, [t1, t2, t3]: [number, number, number]): 0 | 1 | 2 | 3 | 4 {
+  if (val <= 0) return 0
+  if (val <= t1) return 1
+  if (val <= t2) return 2
+  if (val <= t3) return 3
+  return 4
+}
+
 function buildYearWeeks(year: number): {
   weeks: CalendarCell[][]
   monthStarts: Array<{ weekIdx: number; label: string }>
@@ -53,16 +110,6 @@ function buildYearWeeks(year: number): {
   return { weeks, monthStarts }
 }
 
-function metricLevel(day: ActivityDayItem | undefined, metric: HeatmapMetric): 0 | 1 | 2 | 3 | 4 {
-  if (!day) return 0
-  const val = metric === 'score' ? day.score : metric === 'turns' ? day.turns : day.tasks
-  if (val <= 0) return 0
-  if (val <= 2) return 1
-  if (val <= 6) return 2
-  if (val <= 14) return 3
-  return 4
-}
-
 function formatChineseDate(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number)
   if (!y || !m || !d) return iso
@@ -83,6 +130,7 @@ export function ActivityHeatmapCard({ activity, loading, onSelectYear }: Props) 
 
   const calYear = activity?.year || new Date().getFullYear()
   const { weeks, monthStarts } = useMemo(() => buildYearWeeks(calYear), [calYear])
+  const cutoffs = useMemo(() => computeCutoffs(activity?.days, metric), [activity?.days, metric])
 
   useEffect(() => {
     if (!activity) return
@@ -99,6 +147,14 @@ export function ActivityHeatmapCard({ activity, loading, onSelectYear }: Props) 
 
   const inspectedDate = hoveredDate || selectedDate
   const inspectedInfo = inspectedDate ? activity?.days[inspectedDate] : undefined
+  const unit = METRIC_UNITS[metric]
+  const legendRanges = [
+    `0 ${unit}`,
+    `1–${cutoffs[0]} ${unit}`,
+    `${cutoffs[0] + 1}–${cutoffs[1]} ${unit}`,
+    `${cutoffs[1] + 1}–${cutoffs[2]} ${unit}`,
+    `${cutoffs[2] + 1}+ ${unit}`,
+  ]
 
   return (
     <section
@@ -176,14 +232,14 @@ export function ActivityHeatmapCard({ activity, loading, onSelectYear }: Props) 
         className="overflow-x-auto pb-1.5"
         onMouseLeave={() => setHoveredDate(null)}
       >
-        <div className="inline-flex flex-col gap-1.5 min-w-max">
+        <div className="inline-flex flex-col gap-1.5 min-w-max p-1">
           <div className="flex items-center pl-7 relative h-4 text-[11px]" style={{ color: 'var(--text-muted)' }}>
             {monthStarts.map((ms) => (
               <span
                 key={`${ms.label}-${ms.weekIdx}`}
                 style={{
                   position: 'absolute',
-                  left: `${28 + ms.weekIdx * 15}px`,
+                  left: `${28 + ms.weekIdx * 16}px`,
                 }}
               >
                 {ms.label}
@@ -205,17 +261,28 @@ export function ActivityHeatmapCard({ activity, loading, onSelectYear }: Props) 
               <span>日</span>
             </div>
 
-            <div className="flex gap-[3px]">
+            <div className="flex gap-[4px]">
               {weeks.map((week, wIdx) => (
-                <div key={wIdx} className="flex flex-col gap-[3px]">
+                <div key={wIdx} className="flex flex-col gap-[4px]">
                   {week.map((cell) => {
                     if (!cell.inYear) {
                       return <div key={cell.date} className="w-[12px] h-[12px]" />
                     }
                     const info = activity?.days[cell.date]
-                    const lvl = metricLevel(info, metric)
+                    const val = getMetricValue(info, metric)
+                    const lvl = resolveLevel(val, cutoffs)
                     const isSelected = selectedDate === cell.date
+                    const isHovered = hoveredDate === cell.date
                     const isToday = activity?.today === cell.date
+
+                    const cellShadow = isSelected
+                      ? '0 0 0 1.5px var(--bg-surface), 0 0 0 3px var(--text-primary)'
+                      : isHovered
+                        ? '0 0 0 1.5px var(--bg-surface), 0 0 0 2.5px var(--border-strong)'
+                        : isToday
+                          ? 'inset 0 0 0 1.25px color-mix(in srgb, var(--text-primary) 42%, transparent)'
+                          : 'inset 0 0 0 0.5px color-mix(in srgb, var(--text-primary) 5%, transparent)'
+
                     return (
                       <button
                         key={cell.date}
@@ -223,15 +290,12 @@ export function ActivityHeatmapCard({ activity, loading, onSelectYear }: Props) 
                         onClick={() => setSelectedDate(cell.date)}
                         onMouseEnter={() => setHoveredDate(cell.date)}
                         title={`${cell.date} · 对话 ${info?.turns || 0} 轮 · 任务 ${info?.tasks || 0} 次`}
-                        className="w-[12px] h-[12px] rounded-[3px] cursor-pointer transition-transform hover:scale-125"
+                        className={`w-[12px] h-[12px] rounded-[3px] cursor-pointer transition-[box-shadow,filter] duration-150 ${
+                          isSelected || isHovered ? 'relative z-10' : ''
+                        }`}
                         style={{
                           background: `var(--heat-${lvl})`,
-                          outline: isSelected
-                            ? '2px solid var(--text-primary)'
-                            : isToday
-                              ? '1.5px solid var(--text-muted)'
-                              : 'none',
-                          outlineOffset: '1px',
+                          boxShadow: cellShadow,
                         }}
                       />
                     )
@@ -300,8 +364,12 @@ export function ActivityHeatmapCard({ activity, loading, onSelectYear }: Props) 
           {[0, 1, 2, 3, 4].map((lvl) => (
             <span
               key={lvl}
+              title={legendRanges[lvl]}
               className="w-[11px] h-[11px] rounded-[3px] inline-block"
-              style={{ background: `var(--heat-${lvl})` }}
+              style={{
+                background: `var(--heat-${lvl})`,
+                boxShadow: 'inset 0 0 0 0.5px color-mix(in srgb, var(--text-primary) 7%, transparent)',
+              }}
             />
           ))}
           <span>多</span>

@@ -1,5 +1,5 @@
 // Donut PWA Service Worker — fast shell caching with zero interference to SSE & private APIs
-const CACHE_NAME = 'donut-portal-shell-v29'
+const CACHE_NAME = 'donut-portal-shell-v30'
 const PRECACHE_URLS = [
   '/',
   '/manifest.webmanifest',
