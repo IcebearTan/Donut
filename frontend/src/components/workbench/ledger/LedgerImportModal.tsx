@@ -87,7 +87,7 @@ export function LedgerImportModal({
     >
       <LedgerGuaranteeBanner lines={['100% 私有服务器离线解析', '自动去重', '自动剔除单号与卡号']} />
       <p className="text-[11.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-        账单只在你的私有服务器内存中解析：只保留支出、商户、金额与时间；退款、转账、理财与收入不会入账；重复导入同一份账单不会产生重复记录。
+        账单只在你的私有服务器内存中解析：同时识别支出与收入（如红包、转账、理财收益），自动跳过退款、内部转账（零钱通/余额宝转入转出）与不计收支；重复导入同一份账单不会产生重复记录。
       </p>
 
       <label className="flex items-center justify-between gap-3 text-xs cursor-pointer">

@@ -1,8 +1,9 @@
+import { useState } from 'react'
 import { Loader2, Plus, Search, X } from 'lucide-react'
-import type { LedgerEntry } from '../../../api/client'
+import type { LedgerEntry, LedgerEntryType } from '../../../api/client'
 import { LedgerEntryRow } from './LedgerEntryRow'
 import {
-  LEDGER_CATEGORIES,
+  LEDGER_ALL_CATEGORIES,
   LEDGER_SLIDE_CLASS,
   ledgerInputStyle,
   ledgerSurfaceStyle,
@@ -54,15 +55,18 @@ export function LedgerEntryList({
   onDelete: (entry: LedgerEntry) => void
   onCancelDelete: () => void
 }) {
-  const present = LEDGER_CATEGORIES.filter((name) => entries.some((e) => e.category === name))
+  const [typeFilter, setTypeFilter] = useState<'all' | LedgerEntryType>('all')
+  const hasIncome = entries.some((e) => e.entry_type === 'income')
+  const scoped = typeFilter === 'all' ? entries : entries.filter((e) => (e.entry_type || 'expense') === typeFilter)
+  const present = LEDGER_ALL_CATEGORIES.filter((name) => scoped.some((e) => e.category === name))
   const query = search.trim().toLowerCase()
   const visible = query || category
-    ? entries.filter(
+    ? scoped.filter(
         (e) =>
           (!category || e.category === category) &&
-          (!query || `${e.merchant} ${e.note} ${e.category}`.toLowerCase().includes(query)),
+          (!query || `${e.merchant} ${e.note} ${e.category} ${e.payment_method}`.toLowerCase().includes(query)),
       )
-    : entries
+    : scoped
   const monthEmpty = entries.length === 0
   return (
     <div
@@ -71,7 +75,29 @@ export function LedgerEntryList({
       style={ledgerSurfaceStyle}
     >
       <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 px-4 py-3" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-sidebar)' }}>
-        <div className="flex gap-1.5 overflow-x-auto min-w-0 py-0.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto min-w-0 py-0.5">
+          {hasIncome && (
+            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full shrink-0 mr-1" style={{ background: 'var(--bg-elevated)' }}>
+              {([['all', '全'], ['expense', '支'], ['income', '收']] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => {
+                    setTypeFilter(key)
+                    onCategory('')
+                  }}
+                  className="px-2 py-0.5 rounded-full text-[11px] font-medium cursor-pointer"
+                  style={
+                    typeFilter === key
+                      ? { background: key === 'income' ? 'var(--success)' : 'var(--accent)', color: '#fff' }
+                      : { color: 'var(--text-muted)' }
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => onCategory('')}

@@ -10,13 +10,13 @@ import {
   errorMessage,
   isPlainEnter,
   ledgerInputStyle,
-  money,
   OCR_ACCEPT,
+  summarizeDraftTotals,
   toLedgerEntryInput,
 } from './ledgerMeta'
 
 const NO_MATCH_HINT =
-  '没有识别到金额。可以写成「午饭 25，瑞幸 16.9，昨天打车 38 微信」，用逗号分隔每一笔。'
+  '没有识别到金额。可以写成「午饭 25，东方树叶 5块5，工资 +12000 银行卡，昨天打车 38 微信」，用逗号分隔。'
 
 /** One line of text (or a pasted screenshot) -> offline parse -> preview -> one-click save. */
 export function QuickLedgerCapture({
@@ -40,7 +40,7 @@ export function QuickLedgerCapture({
   const fileRef = useRef<HTMLInputElement>(null)
 
   const busy = parsing || saving || ocrProgress !== null
-  const total = Math.round(preview.reduce((sum, item) => sum + item.amount, 0) * 100) / 100
+  const previewSummary = summarizeDraftTotals(preview, masked)
   // Enter confirms only while the text still matches what was parsed; any edit parses again.
   const previewIsCurrent = preview.length > 0 && text.trim() === parsedText
 
@@ -123,7 +123,7 @@ export function QuickLedgerCapture({
           if (previewIsCurrent) handleConfirm()
           else handleQuick()
         }}
-        placeholder="午饭 25，瑞幸 16.9，昨天打车 38 微信"
+        placeholder="午饭 25，东方树叶 5块5，工资 12000 银行卡，昨天打车 38 微信"
         className="w-full px-3.5 py-2.5 rounded-xl text-sm outline-none disabled:opacity-60"
         style={ledgerInputStyle}
       />
@@ -183,7 +183,7 @@ export function QuickLedgerCapture({
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-              合计 <span className="font-medium tabular-nums">{money(total, masked)}</span>
+              <span className="font-medium tabular-nums">{previewSummary}</span>
               {previewIsCurrent && ' · 按 Enter 直接记入'}
             </span>
             <button

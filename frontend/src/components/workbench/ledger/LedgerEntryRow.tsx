@@ -1,7 +1,7 @@
 import { Check, Loader2, Pencil, Trash2, X } from 'lucide-react'
 import type { LedgerEntry } from '../../../api/client'
 import { LedgerTag } from './LedgerUi'
-import { dayLabel, entryTitle, LEDGER_SOURCE_LABELS, money } from './ledgerMeta'
+import { dayLabel, entryTitle, LEDGER_SOURCE_LABELS, signedMoney } from './ledgerMeta'
 
 const iconButtonStyle = { color: 'var(--text-muted)' }
 /** Pause between two neighbouring rows while they stagger in. */
@@ -33,6 +33,8 @@ export function LedgerEntryRow({
   onCancel: () => void
 }) {
   const rowButtonClass = 'p-1.5 rounded-lg sidebar-row cursor-pointer'
+  const isIncome = entry.entry_type === 'income'
+  const showNote = Boolean(entry.merchant && entry.note && entry.note !== '截图识别')
   return (
     <div
       data-testid={`ledger-entry-${entry.id}`}
@@ -47,14 +49,34 @@ export function LedgerEntryRow({
         {dayLabel(entry.occurred_date)}
       </div>
       <div className="flex-1 min-w-0">
-        <div className="text-sm font-medium truncate">{entryTitle(entry)}</div>
+        <div className="flex items-baseline gap-2 min-w-0">
+          <span className="text-sm font-medium truncate">{entryTitle(entry)}</span>
+          {showNote && (
+            <span className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
+              {entry.note}
+            </span>
+          )}
+        </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[11.5px]" style={{ color: 'var(--text-muted)' }}>
+          {isIncome && (
+            <span
+              className="px-1.5 py-0.5 rounded-full text-[10.5px] font-medium"
+              style={{ background: 'rgba(22,163,74,0.12)', color: 'var(--success)' }}
+            >
+              收入
+            </span>
+          )}
           <LedgerTag>{entry.category}</LedgerTag>
           {entry.payment_method && <span>{entry.payment_method}</span>}
           <span>{LEDGER_SOURCE_LABELS[entry.source] || entry.source}</span>
         </div>
       </div>
-      <span className="text-sm font-semibold tabular-nums shrink-0">{money(entry.amount, masked)}</span>
+      <span
+        className="text-sm font-semibold tabular-nums shrink-0"
+        style={isIncome ? { color: 'var(--success)' } : undefined}
+      >
+        {signedMoney(entry.amount, entry.entry_type, masked)}
+      </span>
       <div className="flex items-center gap-0.5 shrink-0">
         {confirming ? (
           <>

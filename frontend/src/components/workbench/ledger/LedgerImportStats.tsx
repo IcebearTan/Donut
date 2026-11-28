@@ -19,10 +19,22 @@ export function LedgerImportStats({
   stats: BillStats
   masked: boolean
 }) {
+  const expenseTotal = stats.expense_total ?? stats.total
+  const incomeTotal = stats.income_total ?? 0
+  const expenseCount = stats.expense_count ?? stats.count
+  const incomeCount = stats.income_count ?? 0
   return (
     <div className="rounded-2xl px-3.5 py-3 space-y-1.5 text-xs" style={{ background: 'var(--bg-elevated)' }}>
       <div className="font-medium">
-        {LEDGER_BILL_PROVIDER_LABELS[stats.provider] || stats.provider}账单 · 可入账 {stats.count} 笔 · 合计 {money(stats.total, masked)}
+        {LEDGER_BILL_PROVIDER_LABELS[stats.provider] || stats.provider}账单 · 可入账 {stats.count} 笔
+        {incomeCount > 0 ? (
+          <>
+            {' '}· 支出 {expenseCount} 笔 {money(expenseTotal, masked)} · 收入 {incomeCount} 笔{' '}
+            <span style={{ color: 'var(--success)' }}>+{money(incomeTotal, masked)}</span>
+          </>
+        ) : (
+          <> · 合计 {money(expenseTotal, masked)}</>
+        )}
       </div>
       <div style={{ color: 'var(--text-muted)' }}>
         <SkippedLine skipped={stats.skipped} />

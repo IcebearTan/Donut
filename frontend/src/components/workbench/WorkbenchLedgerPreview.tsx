@@ -81,6 +81,8 @@ export function WorkbenchLedgerPreview({
 
   const summary = data?.summary
   const total = useAnimatedMoney(summary?.month_total ?? 0, masked, 0)
+  const incomeTotal = useAnimatedMoney(summary?.month_income ?? 0, masked, 0)
+  const hasIncome = (summary?.month_income ?? 0) > 0
   const dailyAvg = useAnimatedMoney(summary?.daily_avg ?? 0, masked, 0)
   const count = useAnimatedNumber(summary?.count ?? 0)
   const budget = summary?.budget ?? 0
@@ -160,6 +162,7 @@ export function WorkbenchLedgerPreview({
                 </div>
               </div>
               <div className="flex gap-4 shrink-0 pb-0.5">
+                {hasIncome && <Stat label="收入" value={`+${incomeTotal}`} />}
                 <Stat label="日均" value={data ? dailyAvg : '—'} />
                 <Stat label="笔数" value={data ? `${count}` : '—'} />
               </div>

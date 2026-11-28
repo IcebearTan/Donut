@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { ChartPie, Coffee, PiggyBank } from 'lucide-react'
-import type { LedgerOverview } from '../../../api/client'
+import type { LedgerEntryType, LedgerOverview } from '../../../api/client'
 import { LedgerSectionTitle, LedgerStatTile } from './LedgerPrimitives'
 import { ledgerSurfaceStyle, LEDGER_SLIDE_CLASS, money, type LedgerSlideDir } from './ledgerMeta'
 import { useAnimatedMoney, useAnimatedNumber } from './useAnimatedNumber'
@@ -92,26 +93,43 @@ function BudgetCard({
 }
 
 /** Horizontal magnitude bars (single hue, value at the tip in text tokens). */
-function CategoryBars({ data, masked }: { data: LedgerOverview; masked: boolean }) {
-  if (data.categories.length === 0) {
-    return <p className="text-xs" style={{ color: 'var(--text-muted)' }}>本月还没有账目，在上方随手记一句或点「记一笔」。</p>
+function CategoryBars({
+  items,
+  isIncome,
+  masked,
+}: {
+  items: LedgerOverview['categories']
+  isIncome: boolean
+  masked: boolean
+}) {
+  if (items.length === 0) {
+    return (
+      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+        {isIncome ? '本月还没有收入记录。' : '本月还没有支出记录，在上方随手记一句或点「记一笔」。'}
+      </p>
+    )
   }
   return (
     <div className="space-y-2.5">
-      {data.categories.map((cat, index) => (
+      {items.map((cat, index) => (
         <div key={cat.name} className="flex items-center gap-2.5 text-xs" title={`${cat.name} · ${cat.count} 笔`}>
-          <span className="w-14 shrink-0 truncate">{cat.name}</span>
+          <span className="w-16 shrink-0 truncate">{cat.name}</span>
           <div className="flex-1 h-1.5 rounded-full" style={{ background: 'var(--bg-elevated)' }}>
             <div
               className="h-full rounded-full animate-bar-grow"
               style={{
                 width: `${Math.min(100, cat.pct)}%`,
-                background: 'var(--accent)',
+                background: isIncome ? 'var(--success)' : 'var(--accent)',
                 animationDelay: `${BAR_GROW_DELAYS[Math.min(index, BAR_GROW_DELAYS.length - 1)]}ms`,
               }}
             />
           </div>
-          <span className="w-[6.5rem] text-right tabular-nums shrink-0">{money(cat.total, masked)}</span>
+          <span
+            className="w-[6.5rem] text-right tabular-nums shrink-0"
+            style={isIncome ? { color: 'var(--success)' } : undefined}
+          >
+            {isIncome ? `+${money(cat.total, masked)}` : money(cat.total, masked)}
+          </span>
           <span className="w-10 text-right tabular-nums shrink-0" style={{ color: 'var(--text-muted)' }}>{cat.pct}%</span>
         </div>
       ))}
@@ -165,27 +183,48 @@ export function LedgerSummaryCards({
   onOpenSettings: () => void
 }) {
   const { summary } = data
+  const [catTab, setCatTab] = useState<LedgerEntryType>('expense')
+  const hasIncome = (summary.month_income || 0) > 0 || (data.income_categories?.length || 0) > 0
+  const activeCatTab: LedgerEntryType = catTab === 'income' && hasIncome ? 'income' : 'expense'
   const animated = { disabled: masked, replayKey: refreshTick }
   const monthTotal = useAnimatedMoney(summary.month_total, masked, refreshTick)
+  const monthIncome = useAnimatedMoney(summary.month_income || 0, masked, refreshTick)
+  const netAbs = useAnimatedMoney(Math.abs(summary.net_balance || 0), masked, refreshTick)
   const dailyAvg = useAnimatedMoney(summary.daily_avg, masked, refreshTick)
   const count = useAnimatedNumber(summary.count, animated)
   const budgetPct = useAnimatedNumber(summary.budget_pct, animated)
   const budgetRemaining = useAnimatedNumber(summary.budget_remaining, animated)
   const dailyAllowance = useAnimatedMoney(summary.daily_allowance, masked, refreshTick)
+  const netSign = (summary.net_balance || 0) > 0 ? '+' : (summary.net_balance || 0) < 0 ? '-' : ''
 
   return (
     <div data-testid="ledger-summary" className={loading ? 'ledger-refreshing' : undefined}>
       <div key={refreshTick} className={`grid gap-4 lg:grid-cols-2 ${LEDGER_SLIDE_CLASS[slideDir]}`}>
         <div className="space-y-4">
           <div className="rounded-3xl p-4 sm:p-5 space-y-3.5" style={ledgerSurfaceStyle}>
-            <div>
-              <div className="text-xs" style={{ color: 'var(--text-muted)' }}>本月支出</div>
-              <div data-testid="ledger-month-total" className="text-4xl sm:text-5xl font-semibold tracking-tight mt-1 tabular-nums">
-                {monthTotal}
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>本月支出</div>
+                <div data-testid="ledger-month-total" className="text-4xl sm:text-5xl font-semibold tracking-tight mt-1 tabular-nums">
+                  {monthTotal}
+                </div>
               </div>
+              {hasIncome && (
+                <div className="text-right">
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>本月收入</div>
+                  <div
+                    data-testid="ledger-month-income"
+                    className="text-xl sm:text-2xl font-semibold tracking-tight mt-0.5 tabular-nums"
+                    style={{ color: 'var(--success)' }}
+                  >
+                    +{monthIncome}
+                  </div>
+                </div>
+              )}
             </div>
-            <div className="flex gap-2.5">
+            <div className={`grid gap-2.5 ${hasIncome ? 'grid-cols-3' : 'grid-cols-2'}`}>
               <LedgerStatTile label="日均支出" value={dailyAvg} />
+              {hasIncome && <LedgerStatTile label="本月结余" value={`${netSign}${netAbs}`} />}
               <LedgerStatTile label="记账笔数" value={`${Math.round(count)} 笔`} />
             </div>
           </div>
@@ -201,8 +240,36 @@ export function LedgerSummaryCards({
 
         <div className="space-y-4">
           <div className="rounded-3xl p-4 sm:p-5 space-y-3" style={ledgerSurfaceStyle}>
-            <LedgerSectionTitle icon={<ChartPie size={13} />} title="分类分布" />
-            <CategoryBars data={data} masked={masked} />
+            <LedgerSectionTitle
+              icon={<ChartPie size={13} />}
+              title="分类分布"
+              extra={
+                hasIncome ? (
+                  <div className="inline-flex items-center gap-1 p-0.5 rounded-full" style={{ background: 'var(--bg-elevated)' }}>
+                    {([['expense', '支出'], ['income', '收入']] as const).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setCatTab(key)}
+                        className="px-2 py-0.5 rounded-full text-[11px] font-medium cursor-pointer"
+                        style={
+                          activeCatTab === key
+                            ? { background: key === 'income' ? 'var(--success)' : 'var(--accent)', color: '#fff' }
+                            : { color: 'var(--text-muted)' }
+                        }
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                ) : undefined
+              }
+            />
+            <CategoryBars
+              items={activeCatTab === 'income' ? (data.income_categories || []) : data.categories}
+              isIncome={activeCatTab === 'income'}
+              masked={masked}
+            />
           </div>
           <div className="rounded-3xl p-4 sm:p-5 space-y-3" style={ledgerSurfaceStyle}>
             <div className="space-y-0.5">

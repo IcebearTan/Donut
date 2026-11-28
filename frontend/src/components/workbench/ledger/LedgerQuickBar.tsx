@@ -14,13 +14,13 @@ import {
   isPlainEnter,
   ledgerInputStyle,
   ledgerSurfaceStyle,
-  money,
   OCR_ACCEPT,
+  summarizeDraftTotals,
   toLedgerEntryInput,
 } from './ledgerMeta'
 
 const NO_MATCH_HINT =
-  '没有识别到金额。可以写成「午饭 25，瑞幸 16.9，昨天打车 38 微信」，用逗号分隔每一笔。'
+  '没有识别到金额。可以写成「午饭 25，东方树叶 5块5，工资 +12000 银行卡，昨天打车 38 微信」，用逗号分隔。'
 
 /** Zero-friction capture: one line of text or a few screenshots -> preview -> one-click save. */
 export function LedgerQuickBar({
@@ -43,7 +43,7 @@ export function LedgerQuickBar({
   const fileRef = useRef<HTMLInputElement>(null)
 
   const busy = parsing || saving || ocrProgress !== null
-  const total = Math.round(preview.reduce((sum, item) => sum + item.amount, 0) * 100) / 100
+  const previewSummary = summarizeDraftTotals(preview, masked)
 
   async function handleQuick() {
     const value = text.trim()
@@ -129,7 +129,7 @@ export function LedgerQuickBar({
               handleQuick()
             }
           }}
-          placeholder="午饭 25，瑞幸 16.9，昨天打车 38 微信"
+          placeholder="午饭 25，东方树叶 5块5，工资 12000 银行卡，昨天打车 38 微信"
           title="可直接 Ctrl+V 粘贴支付截图，自动离线识别"
           className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl text-sm outline-none disabled:opacity-60"
           style={ledgerInputStyle}
@@ -196,7 +196,7 @@ export function LedgerQuickBar({
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-              合计 <span className="font-medium tabular-nums">{money(total, masked)}</span> · 确认前可逐笔移除，分类保存后可修改
+              <span className="font-medium tabular-nums">{previewSummary}</span> · 确认前可逐笔移除，保存后可修改
             </span>
             <div className="flex gap-2">
               <button

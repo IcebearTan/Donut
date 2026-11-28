@@ -4,13 +4,31 @@ import type {
   LedgerDraftItem,
   LedgerEntry,
   LedgerEntryInput,
+  LedgerEntryType,
   LedgerSource,
 } from '../../../api/client'
 
-/** Same order as backend CATEGORIES; anything unknown is stored as 其他 by the server. */
-export const LEDGER_CATEGORIES = [
-  '餐饮', '饮品零食', '交通', '购物', '日用', '娱乐', '学习', '医疗', '居住', '人情', '其他',
+/** Same order as backend EXPENSE_CATEGORIES; anything unknown is stored as 其他 by the server. */
+export const LEDGER_EXPENSE_CATEGORIES = [
+  '餐饮', '饮品零食', '交通', '购物', '日用', '娱乐', '学习', '订阅', '医疗', '居住', '人情', '其他',
 ] as const
+
+/** Same order as backend INCOME_CATEGORIES. */
+export const LEDGER_INCOME_CATEGORIES = [
+  '工资', '奖金', '兼职', '报销', '红包转账', '退款返现', '理财收益', '二手闲置', '其他收入',
+] as const
+
+/** Backward-compatible alias for expense categories. */
+export const LEDGER_CATEGORIES = LEDGER_EXPENSE_CATEGORIES
+export const LEDGER_ALL_CATEGORIES = [...LEDGER_EXPENSE_CATEGORIES, ...LEDGER_INCOME_CATEGORIES] as const
+
+export function categoriesForType(entryType: LedgerEntryType): readonly string[] {
+  return entryType === 'income' ? LEDGER_INCOME_CATEGORIES : LEDGER_EXPENSE_CATEGORIES
+}
+
+export function defaultCategoryForType(entryType: LedgerEntryType): string {
+  return entryType === 'income' ? '工资' : '餐饮'
+}
 
 /** Same set as backend PAYMENT_METHODS; '' means "not specified". */
 export const LEDGER_PAYMENT_METHODS = ['微信', '支付宝', '银行卡', '现金', '其他'] as const
@@ -80,6 +98,29 @@ export function money(amount: number, masked: boolean): string {
   return masked ? MASKED_AMOUNT : formatMoney(amount)
 }
 
+/** Income rows show a leading `+` (masked safely as `+¥****`). */
+export function signedMoney(amount: number, entryType: LedgerEntryType | undefined, masked: boolean): string {
+  const base = money(Math.abs(amount), masked)
+  return entryType === 'income' ? `+${base}` : base
+}
+
+/** Summarizes mixed expense + income preview rows without blindly adding them together. */
+export function summarizeDraftTotals(
+  items: Array<Pick<LedgerDraftItem, 'amount' | 'entry_type'>>,
+  masked: boolean,
+): string {
+  let expense = 0
+  let income = 0
+  for (const item of items) {
+    if (item.entry_type === 'income') income += item.amount
+    else expense += item.amount
+  }
+  const parts: string[] = []
+  if (expense > 0) parts.push(`支出 ${money(Math.round(expense * 100) / 100, masked)}`)
+  if (income > 0) parts.push(`收入 +${money(Math.round(income * 100) / 100, masked)}`)
+  return parts.length > 0 ? parts.join(' · ') : `合计 ${money(0, masked)}`
+}
+
 /** `2026-11` -> `2026 年 11 月` */
 export function monthLabel(month: string): string {
   const [year, mon] = month.split('-')
@@ -146,6 +187,7 @@ export function entryTitle(entry: Pick<LedgerEntry, 'merchant' | 'note'>): strin
 export function toLedgerEntryInput(item: LedgerDraftItem): LedgerEntryInput {
   return {
     occurred_date: item.occurred_date,
+    entry_type: item.entry_type || 'expense',
     amount: item.amount,
     category: item.category,
     merchant: item.merchant,

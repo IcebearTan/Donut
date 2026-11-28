@@ -669,11 +669,13 @@ export type StreamEvent =
 // ---------------------------------------------------------------------------
 
 export type LedgerSource = 'quick' | 'ocr' | 'wechat_import' | 'alipay_import' | 'manual'
+export type LedgerEntryType = 'expense' | 'income'
 
 /** Sanitized, PII-stripped item produced by quick-parse / ocr-parse / import-bill preview. */
 export interface LedgerDraftItem {
   occurred_date: string
   month: string
+  entry_type?: LedgerEntryType
   amount: number
   category: string
   merchant: string
@@ -686,6 +688,7 @@ export interface LedgerDraftItem {
 /** Request body item for POST /ledger/entries (LedgerEntryPayload). */
 export interface LedgerEntryInput {
   occurred_date: string
+  entry_type?: LedgerEntryType
   amount: number
   category: string
   merchant: string
@@ -698,6 +701,7 @@ export interface LedgerEntryInput {
 /** PATCH /ledger/entries/{id} body (LedgerEntryPatchPayload); omitted fields stay unchanged. */
 export interface LedgerEntryPatch {
   occurred_date?: string
+  entry_type?: LedgerEntryType
   amount?: number
   category?: string
   merchant?: string
@@ -708,6 +712,7 @@ export interface LedgerEntryPatch {
 export interface LedgerEntry extends LedgerEntryInput {
   id: string
   month: string
+  entry_type: LedgerEntryType
   created_at: number
   updated_at: number
 }
@@ -723,7 +728,11 @@ export interface LedgerOverview {
   settings: LedgerSettings
   summary: {
     month_total: number
+    month_income: number
+    net_balance: number
     count: number
+    expense_count: number
+    income_count: number
     daily_avg: number
     budget: number
     budget_remaining: number
@@ -731,8 +740,16 @@ export interface LedgerOverview {
     daily_allowance: number
   }
   categories: Array<{ name: string; total: number; count: number; pct: number }>
+  income_categories: Array<{ name: string; total: number; count: number; pct: number }>
   hidden_leaks: Array<{ label: string; count: number; total: number; avg: number }>
   top_expenses: Array<{
+    id: string
+    amount: number
+    category: string
+    merchant: string
+    occurred_date: string
+  }>
+  top_incomes?: Array<{
     id: string
     amount: number
     category: string
@@ -766,6 +783,10 @@ interface LedgerBillImportStats {
   format: string
   count: number
   total: number
+  expense_total?: number
+  income_total?: number
+  expense_count?: number
+  income_count?: number
   skipped: LedgerBillSkipped
 }
 

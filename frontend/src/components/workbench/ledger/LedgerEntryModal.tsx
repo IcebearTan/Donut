@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { Loader2 } from 'lucide-react'
-import { api, type LedgerEntry, type LedgerSource } from '../../../api/client'
+import { api, type LedgerEntry, type LedgerEntryType, type LedgerSource } from '../../../api/client'
 import { LedgerChip, LedgerField } from './LedgerPrimitives'
 import { LedgerModalFrame, LedgerNotice } from './LedgerUi'
 import {
+  categoriesForType,
+  defaultCategoryForType,
   errorMessage,
   guardImeEnter,
-  LEDGER_CATEGORIES,
   LEDGER_PAYMENT_METHODS,
   ledgerInputStyle,
   todayIso,
@@ -24,14 +25,23 @@ export function LedgerEntryModal({
   onClose: () => void
   onSaved: (msg: string) => void
 }) {
+  const [entryType, setEntryType] = useState<LedgerEntryType>(editing?.entry_type || 'expense')
   const [date, setDate] = useState(editing?.occurred_date || todayIso())
   const [amount, setAmount] = useState(editing ? String(editing.amount) : '')
-  const [category, setCategory] = useState(editing?.category || '餐饮')
+  const [category, setCategory] = useState(editing?.category || defaultCategoryForType(editing?.entry_type || 'expense'))
   const [merchant, setMerchant] = useState(editing?.merchant || '')
   const [method, setMethod] = useState(editing?.payment_method || NO_METHOD)
   const [note, setNote] = useState(editing?.note || '')
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
+
+  const categories = categoriesForType(entryType)
+
+  function switchType(next: LedgerEntryType) {
+    setEntryType(next)
+    const allowed = categoriesForType(next)
+    if (!allowed.includes(category)) setCategory(defaultCategoryForType(next))
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -42,7 +52,7 @@ export function LedgerEntryModal({
     setSaving(true)
     setErr('')
     const payload = {
-      occurred_date: date, amount: Math.round(value * 100) / 100, category,
+      occurred_date: date, entry_type: entryType, amount: Math.round(value * 100) / 100, category,
       merchant: merchant.trim(), payment_method: method, note: note.trim(),
     }
     try {
@@ -71,6 +81,29 @@ export function LedgerEntryModal({
       <form onSubmit={handleSubmit} className="space-y-3.5" data-testid="ledger-entry-form">
         {err && <LedgerNotice tone="danger">{err}</LedgerNotice>}
 
+        <div className="flex items-center gap-1.5">
+          {([['expense', '支出'], ['income', '收入']] as const).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              data-testid={`ledger-entry-type-${val}`}
+              aria-pressed={entryType === val}
+              onClick={() => switchType(val)}
+              className="flex-1 py-1.5 rounded-xl text-xs font-medium pressable cursor-pointer"
+              style={
+                entryType === val
+                  ? {
+                      background: val === 'income' ? 'var(--success)' : 'var(--accent)',
+                      color: '#fff',
+                    }
+                  : { background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         <div className="grid grid-cols-2 gap-2.5">
           <LedgerField label="日期">
             <input
@@ -82,7 +115,7 @@ export function LedgerEntryModal({
               style={ledgerInputStyle}
             />
           </LedgerField>
-          <LedgerField label="金额">
+          <LedgerField label={entryType === 'income' ? '收入金额' : '支出金额'}>
             <input
               type="text"
               inputMode="decimal"
@@ -99,27 +132,27 @@ export function LedgerEntryModal({
         <div className="space-y-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
           <span>分类</span>
           <div className="flex flex-wrap gap-1.5">
-            {LEDGER_CATEGORIES.map((name) => (
+            {categories.map((name) => (
               <LedgerChip key={name} active={category === name} onClick={() => setCategory(name)}>{name}</LedgerChip>
             ))}
           </div>
         </div>
 
-        <LedgerField label="商户">
+        <LedgerField label={entryType === 'income' ? '来源 / 对方' : '商户 / 项目'}>
           <input
             type="text"
             maxLength={40}
             value={merchant}
             onChange={(e) => setMerchant(e.target.value)}
             onKeyDown={guardImeEnter}
-            placeholder="例如：瑞幸咖啡"
+            placeholder={entryType === 'income' ? '例如：公司发薪 / 报销 / 王小明' : '例如：瑞幸咖啡 / 东方树叶'}
             className="w-full px-3 py-2 rounded-xl text-sm outline-none"
             style={ledgerInputStyle}
           />
         </LedgerField>
 
         <div className="space-y-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
-          <span>支付方式</span>
+          <span>{entryType === 'income' ? '收款账户' : '支付方式'}</span>
           <div className="flex flex-wrap gap-1.5">
             <LedgerChip active={method === NO_METHOD} onClick={() => setMethod(NO_METHOD)}>不填</LedgerChip>
             {LEDGER_PAYMENT_METHODS.map((name) => (
@@ -135,7 +168,7 @@ export function LedgerEntryModal({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             onKeyDown={guardImeEnter}
-            placeholder="和谁、为什么花的"
+            placeholder={entryType === 'income' ? '例如：11月薪资 / 谷歌订阅报销' : '和谁、为什么花的'}
             className="w-full px-3 py-2 rounded-xl text-sm outline-none"
             style={ledgerInputStyle}
           />
