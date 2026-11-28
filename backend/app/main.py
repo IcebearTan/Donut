@@ -1454,8 +1454,11 @@ async def api_get_cron_runs(
 
 
 @app.get("/portal-api/status")
-async def companion_status(user: dict = Depends(get_current_user)) -> dict:
-    return await get_companion_status(user)
+async def companion_status(
+    refresh: bool = False,
+    user: dict = Depends(get_current_user),
+) -> dict:
+    return await get_companion_status(user, force_refresh=refresh)
 
 
 @app.get("/portal-api/health")

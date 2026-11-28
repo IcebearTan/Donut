@@ -2,16 +2,14 @@ import { useEffect, useState } from 'react'
 import {
   BookOpen,
   Compass,
-  FolderKanban,
   Loader2,
-  MessageCircle,
   PanelRightClose,
   RefreshCw,
   Sparkles,
-  Wrench,
   X,
 } from 'lucide-react'
 import type { CompanionStatus, ProjectItem, UserProfile } from '../api/client'
+import { CompanionActivitySections, formatRelativePast } from './CompanionActivitySections'
 
 export interface LiveStreamState {
   streaming: boolean
@@ -36,18 +34,10 @@ interface Props {
   onEditProject: (projectId: string) => void
   onSelectProject: (projectId: string) => void
   onDistillActive: () => void
-}
-
-function formatRelativeTime(ts: number | null): string {
-  if (!ts) return '刚上线'
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000))
-  if (diffSec < 60) return '刚刚'
-  const diffMin = Math.floor(diffSec / 60)
-  if (diffMin < 60) return `${diffMin} 分钟前`
-  const diffHr = Math.floor(diffMin / 60)
-  if (diffHr < 24) return `${diffHr} 小时前`
-  const d = new Date(ts)
-  return `${d.getMonth() + 1}月${d.getDate()}日`
+  onOpenCron: () => void
+  onOpenBriefings: () => void
+  onOpenBriefingIssue: (issueId: string) => void
+  onOpenVault: () => void
 }
 
 function formatLiveTool(name: string): string {
@@ -59,7 +49,7 @@ function formatLiveTool(name: string): string {
     return '正在整理文件'
   if (low.includes('read') || low.includes('write') || low.includes('edit'))
     return '正在整理笔记'
-  return `正在处理中`
+  return '正在处理中'
 }
 
 export function CompanionPanel({
@@ -79,6 +69,10 @@ export function CompanionPanel({
   onEditProject,
   onSelectProject,
   onDistillActive,
+  onOpenCron,
+  onOpenBriefings,
+  onOpenBriefingIssue,
+  onOpenVault,
 }: Props) {
   const [elapsedSec, setElapsedSec] = useState(0)
 
@@ -97,9 +91,14 @@ export function CompanionPanel({
   const assistantEmoji = user.assistant_emoji || '🍩'
   const assistantName = user.assistant_name || 'Donut'
   const online = status ? status.gateway_online : true
+  const lastActiveAt = status?.stats.last_active_at ?? null
 
   let dotColor = online ? 'var(--success)' : 'var(--danger)'
-  let presenceText = online ? '在线 · 随时陪聊' : '连接重连中'
+  let presenceText = online
+    ? lastActiveAt
+      ? `上次活跃：${formatRelativePast(lastActiveAt)}`
+      : '在线 · 随时待命'
+    : '连接重连中'
   let compactLabel = online ? '在线' : '离线'
 
   if (live.streaming) {
@@ -221,87 +220,18 @@ export function CompanionPanel({
         </div>
       ) : null}
 
-      {/* Today's gentle companionship stats */}
-      <div className="grid grid-cols-2 gap-2.5">
-        <div
-          className="px-3.5 py-3 rounded-2xl"
-          style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-subtle)',
-          }}
-        >
-          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            今日聊了
-          </div>
-          <div className="text-[16px] font-semibold mt-1 tabular-nums leading-none">
-            {status?.stats.today_turns ?? 0}
-            <span className="text-xs font-normal ml-1" style={{ color: 'var(--text-muted)' }}>
-              轮
-            </span>
-          </div>
-        </div>
-        <div
-          className="px-3.5 py-3 rounded-2xl"
-          style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-subtle)',
-          }}
-        >
-          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            最近互动
-          </div>
-          <div className="text-[14px] font-semibold mt-1 truncate leading-tight">
-            {formatRelativeTime(status?.stats.last_active_at ?? null)}
-          </div>
-        </div>
-      </div>
-
-      {/* Recent moments — concise & readable */}
-      {status && status.activities.length > 0 && (
-        <div>
-          <div
-            className="text-xs font-medium mb-2 px-0.5"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            最近动态
-          </div>
-          <div className="space-y-2">
-            {status.activities.slice(0, isMobile ? 4 : 3).map((item) => (
-              <div
-                key={item.id}
-                className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-2xl text-[13px]"
-                style={{
-                  background: 'var(--bg-surface)',
-                  border: '1px solid var(--border-subtle)',
-                }}
-              >
-                <span className="mt-0.5 shrink-0" style={{ color: 'var(--text-muted)' }}>
-                  {item.kind === 'tool' ? (
-                    <Wrench size={13} />
-                  ) : item.kind === 'project' ? (
-                    <FolderKanban size={13} />
-                  ) : item.kind === 'persona' ? (
-                    <Sparkles size={13} />
-                  ) : (
-                    <MessageCircle size={13} />
-                  )}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <div
-                    className="leading-snug break-words"
-                    style={{ color: 'var(--text-primary)' }}
-                  >
-                    {item.text}
-                  </div>
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    {formatRelativeTime(item.at)}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* Routines & tangible outputs (replaces old stats grid & tool-call noise) */}
+      <CompanionActivitySections
+        routines={status?.routines ?? []}
+        outputs={status?.outputs ?? []}
+        isMobile={isMobile}
+        onCloseMobile={onCloseMobile}
+        onOpenCron={onOpenCron}
+        onOpenBriefings={onOpenBriefings}
+        onOpenBriefingIssue={onOpenBriefingIssue}
+        onOpenVault={onOpenVault}
+        onEditProject={onEditProject}
+      />
     </div>
   )
 

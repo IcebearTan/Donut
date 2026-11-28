@@ -204,10 +204,10 @@ export function App() {
     return () => window.removeEventListener('message', onFrameMessage)
   }, [navigateTo])
 
-  const refreshStatus = useCallback(async () => {
+  const refreshStatus = useCallback(async (force = false) => {
     setLoadingStatus(true)
     try {
-      const st = await api.getStatus()
+      const st = await api.getStatus(force)
       setCompanionStatus(st)
     } catch {
       // ignore transient poll failures
@@ -1641,10 +1641,14 @@ export function App() {
               distilling={distilling}
               onToggleOpen={() => setRightPanelOpen((v) => !v)}
               onCloseMobile={() => setMobileCompanionOpen(false)}
-              onRefresh={refreshStatus}
+              onRefresh={() => void refreshStatus(true)}
               onEditProject={(pid) => setProjectModal({ open: true, projectId: pid })}
               onSelectProject={handleSelectProject}
               onDistillActive={handleDistillActiveProject}
+              onOpenCron={() => navigateTo({ appId: 'workbench', workbenchModule: 'cron' })}
+              onOpenBriefings={() => navigateTo({ appId: 'workbench', workbenchModule: 'briefings' })}
+              onOpenBriefingIssue={(issueId) => setBriefingDrawerIssueId(issueId)}
+              onOpenVault={() => navigateTo({ appId: 'vault' })}
             />
           </div>
         )}

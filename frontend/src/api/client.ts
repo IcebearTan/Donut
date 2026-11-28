@@ -29,9 +29,34 @@ export interface CompanionConnectionItem {
 
 export interface CompanionActivityItem {
   id: string
-  kind: 'tool' | 'chat' | 'persona' | string
+  kind: 'tool' | 'chat' | 'persona' | 'briefing' | 'artifact' | 'project' | string
   text: string
   at: number
+}
+
+export interface CompanionRoutineItem {
+  id: string
+  name: string
+  source: 'cron' | 'briefings'
+  enabled: boolean
+  status: 'active' | 'paused' | 'error'
+  schedule_label: string
+  last_run_at?: number | null
+  next_run_at?: number | null
+  last_status?: string | null
+  last_error?: string | null
+}
+
+export interface CompanionOutputItem {
+  id: string
+  kind: 'briefing' | 'artifact' | 'project_memory'
+  title: string
+  subtitle: string
+  at: number
+  issue_id?: string
+  url?: string
+  ext?: string
+  project_id?: string
 }
 
 export interface SkillItem {
@@ -342,6 +367,8 @@ export interface CompanionStatus {
     vault_files_count?: number
   }
   skills?: SkillItem[]
+  routines?: CompanionRoutineItem[]
+  outputs?: CompanionOutputItem[]
   activities: CompanionActivityItem[]
 }
 
@@ -1318,7 +1345,8 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
-  getStatus: () => request<CompanionStatus>('/portal-api/status'),
+  getStatus: (refresh = false) =>
+    request<CompanionStatus>(refresh ? '/portal-api/status?refresh=1' : '/portal-api/status'),
   listProjects: () => request<{ projects: ProjectItem[] }>('/portal-api/projects'),
   createProject: (payload: {
     name: string
