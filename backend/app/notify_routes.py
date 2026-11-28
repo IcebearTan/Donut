@@ -97,6 +97,33 @@ class BriefingSyncCronRequest(BaseModel):
     stream_id: str = Field(..., min_length=1, max_length=32)
 
 
+class AgentBriefingSettingsRequest(BaseModel):
+    default_city: Optional[str] = Field(default=None, max_length=24)
+    default_deliver_chat_card: Optional[bool] = None
+    default_deliver_banner: Optional[bool] = None
+
+
+class AgentBriefingStreamUpsertRequest(BaseModel):
+    id: Optional[str] = Field(default=None, max_length=32)
+    name: Optional[str] = Field(default=None, min_length=1, max_length=32)
+    cadence: Optional[str] = Field(default=None, max_length=16)
+    enabled: Optional[bool] = None
+    schedule_time: Optional[str] = Field(default=None, max_length=8)
+    weekday: Optional[int] = Field(default=None, ge=0, le=6)
+    monthday: Optional[int] = Field(default=None, ge=1, le=31)
+    month: Optional[int] = Field(default=None, ge=1, le=12)
+    cron_expr: Optional[str] = Field(default=None, max_length=64)
+    sections: Optional[list[dict[str, Any]]] = None
+    metrics_config: Optional[dict[str, Any]] = None
+    weather_city: Optional[str] = Field(default=None, max_length=24)
+    news_topics: Optional[list[str]] = None
+    custom_prompt: Optional[str] = Field(default=None, max_length=600)
+    tone: Optional[str] = Field(default=None, max_length=16)
+    length: Optional[str] = Field(default=None, max_length=16)
+    deliver_chat_card: Optional[bool] = None
+    deliver_banner: Optional[bool] = None
+
+
 @router.post("/notify/banner")
 def api_notify_banner(body: BannerNotifyRequest, request: Request) -> dict[str, Any]:
     """Web Notification Interface #1: macOS-style right-side sliding banner popup."""
@@ -185,6 +212,62 @@ async def api_notify_briefing_sync_cron(
         raise HTTPException(status_code=404, detail="未找到该简报刊物")
     synced, err = await sync_stream_cron_job(uid, stream)
     return {"ok": True, "cron_synced": synced, "cron_warning": err}
+
+
+@router.get("/agent/briefings/state")
+def api_agent_briefings_state(request: Request) -> dict[str, Any]:
+    """Allow local OpenClaw Agent/CLI to inspect the caller user's 时光简报 config & streams."""
+    from .workbench_briefings import get_briefings_state
+
+    uid = _resolve_notify_caller_uid(request)
+    return get_briefings_state(uid)
+
+
+@router.put("/agent/briefings/settings")
+def api_agent_briefings_settings(
+    body: AgentBriefingSettingsRequest, request: Request
+) -> dict[str, Any]:
+    """Allow local OpenClaw Agent/CLI to update 时光简报 global settings for caller's user."""
+    from .workbench_briefings import update_briefings_settings
+
+    uid = _resolve_notify_caller_uid(request)
+    settings = update_briefings_settings(uid, body.model_dump(exclude_unset=True))
+    return {"ok": True, "settings": settings}
+
+
+@router.post("/agent/briefings/streams")
+async def api_agent_upsert_briefing_stream(
+    body: AgentBriefingStreamUpsertRequest, request: Request
+) -> dict[str, Any]:
+    """Allow local OpenClaw Agent/CLI to create or patch any stream (including bounded <=4 capsules) and sync Cron."""
+    from .workbench_briefings import upsert_briefing_stream
+    from .workbench_briefings_runner import sync_stream_cron_job
+
+    uid = _resolve_notify_caller_uid(request)
+    payload = body.model_dump(exclude_unset=True)
+    stream, created = upsert_briefing_stream(uid, payload, stream_id=body.id)
+    synced, err = await sync_stream_cron_job(uid, stream)
+    return {
+        "ok": True,
+        "created": created,
+        "stream": stream,
+        "cron_synced": synced,
+        "cron_warning": err,
+    }
+
+
+@router.delete("/agent/briefings/streams/{stream_id}")
+async def api_agent_delete_briefing_stream(
+    stream_id: str, request: Request
+) -> dict[str, Any]:
+    """Allow local OpenClaw Agent/CLI to delete a briefing stream and its managed Cron job."""
+    from .workbench_briefings import delete_briefing_stream
+    from .workbench_briefings_runner import remove_stream_cron_job
+
+    uid = _resolve_notify_caller_uid(request)
+    removed = delete_briefing_stream(uid, stream_id)
+    cron_removed = await remove_stream_cron_job(uid, removed)
+    return {"ok": True, "cron_removed": cron_removed}
 
 
 @router.get("/notifications")

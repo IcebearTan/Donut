@@ -37,6 +37,18 @@ class BriefingSectionToggle(BaseModel):
     enabled: bool = True
 
 
+class BriefingCapsuleSlot(BaseModel):
+    id: str = Field(default="", max_length=24)
+    label: str = Field(..., min_length=1, max_length=16)
+    source: str = Field(default="ai", max_length=24)
+    hint: str = Field(default="", max_length=80)
+
+
+class BriefingMetricsConfigPayload(BaseModel):
+    max_count: int = Field(default=4, ge=1, le=4)
+    slots: list[BriefingCapsuleSlot] = Field(default_factory=list, max_length=4)
+
+
 class BriefingStreamPayload(BaseModel):
     id: Optional[str] = Field(default=None, max_length=32)
     name: str = Field(..., min_length=1, max_length=32)
@@ -48,6 +60,7 @@ class BriefingStreamPayload(BaseModel):
     month: int = Field(default=12, ge=1, le=12)
     cron_expr: str = Field(default="", max_length=64)
     sections: list[BriefingSectionToggle] = Field(default_factory=list, max_length=20)
+    metrics_config: Optional[BriefingMetricsConfigPayload] = None
     weather_city: str = Field(default="", max_length=24)
     news_topics: list[str] = Field(default_factory=list, max_length=8)
     custom_prompt: str = Field(default="", max_length=600)

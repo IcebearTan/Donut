@@ -228,6 +228,81 @@ class BriefingsPluginTest(unittest.TestCase):
         )
         self.assertFalse(delivered)
 
+    def test_05_capsule_hard_cap_agent_api_and_ai_metric_merge(self) -> None:
+        bear = self._login("bear", "pass1234")
+        her = self._login("her", "pass5678")
+
+        # 1) Hard cap: >4 capsules MUST be rejected with 400/422
+        too_many = bear.post(
+            "/portal-api/workbench/briefings/streams",
+            json={
+                "id": "capped",
+                "name": "超限测试",
+                "cadence": "daily",
+                "metrics_config": {
+                    "max_count": 4,
+                    "slots": [
+                        {"id": f"s{i}", "label": f"指标{i}", "source": "ai", "hint": ""}
+                        for i in range(5)
+                    ],
+                },
+            },
+        )
+        self.assertIn(too_many.status_code, (400, 422), too_many.text)
+
+        # 2) Agent loopback API can freely configure custom <=4 capsules for bear without touching her
+        agent_res = self.client.post(
+            "/portal-api/agent/briefings/streams",
+            headers={
+                "Authorization": "Bearer test-gateway-secret-token",
+                "X-OpenClaw-Agent-Id": "main",
+            },
+            json={
+                "id": "daily",
+                "metrics_config": {
+                    "max_count": 4,
+                    "slots": [
+                        {"id": "focus", "label": "待办焦点", "source": "focus", "hint": ""},
+                        {"id": "weather", "label": "上海天气", "source": "ai", "hint": "晴 11~18°C"},
+                    ],
+                },
+            },
+        )
+        self.assertEqual(agent_res.status_code, 200, agent_res.text)
+        saved_slots = agent_res.json()["stream"]["metrics_config"]["slots"]
+        self.assertEqual([s["label"] for s in saved_slots], ["待办焦点", "上海天气"])
+
+        # Agent API also enforces <=4 cap
+        agent_over = self.client.post(
+            "/portal-api/agent/briefings/streams",
+            headers={
+                "Authorization": "Bearer test-gateway-secret-token",
+                "X-OpenClaw-Agent-Id": "main",
+            },
+            json={
+                "id": "daily",
+                "metrics_config": {
+                    "max_count": 4,
+                    "slots": [{"label": f"k{i}", "source": "ai"} for i in range(5)],
+                },
+            },
+        )
+        self.assertEqual(agent_over.status_code, 400, agent_over.text)
+
+        # Her's daily stream remains completely untouched
+        her_daily = her.get("/portal-api/workbench/briefings/state").json()["streams"][0]
+        self.assertNotEqual([s["label"] for s in her_daily["metrics_config"]["slots"]], ["待办焦点", "上海天气"])
+
+        # 3) AI trailing comment metrics parser strips comment & merges cleanly within cap
+        raw_md = "## 今日要点\n- 完成升级\n\n<!-- briefing-metrics: [{\"label\":\"上海天气\",\"value\":\"晴 11~18°C\"}] -->"
+        clean_md, merged = workbench_briefings_collect.extract_ai_metrics_from_markdown(
+            raw_md,
+            [{"label": "待办焦点", "value": "2 紧急"}],
+            max_count=4,
+        )
+        self.assertNotIn("briefing-metrics", clean_md)
+        self.assertEqual(merged, [{"label": "待办焦点", "value": "2 紧急"}, {"label": "上海天气", "value": "晴 11~18°C"}])
+
 
 if __name__ == "__main__":
     unittest.main()

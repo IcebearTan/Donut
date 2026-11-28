@@ -26,7 +26,11 @@ from .workbench_briefings import (
     publish_briefing_issue,
     set_stream_cron_job_id,
 )
-from .workbench_briefings_collect import build_briefing_prompt, collect_local_briefing_context
+from .workbench_briefings_collect import (
+    build_briefing_prompt,
+    collect_local_briefing_context,
+    extract_ai_metrics_from_markdown,
+)
 
 BRIEFING_DESC_TAG_RE = re.compile(r"\[managed-by=briefings\s+stream=([a-z0-9_-]+)\]", re.IGNORECASE)
 
@@ -226,13 +230,18 @@ async def generate_briefing_now(user_id: str, stream_id: str) -> dict[str, Any]:
 
     now_dt = datetime.datetime.now(TZ_CN)
     title = f"{now_dt.month}月{now_dt.day}日 · {stream['name']}"
+    clean_md, final_metrics = extract_ai_metrics_from_markdown(
+        md_content,
+        collected["metrics"],
+        max_count=collected.get("max_metrics", 4),
+    )
     issue, _ = publish_briefing_issue(
         user_id,
         stream_id=stream_id,
         title=title,
-        content=md_content,
-        metrics=collected["metrics"],
+        content=clean_md,
+        metrics=final_metrics,
         period_label=collected["period_label"],
     )
-    delivery = deliver_briefing_issue(user_id, stream=stream, issue=issue, content=md_content)
-    return {"ok": True, "issue": {**issue, "content": md_content}, "delivery": delivery}
+    delivery = deliver_briefing_issue(user_id, stream=stream, issue=issue, content=clean_md)
+    return {"ok": True, "issue": {**issue, "content": clean_md}, "delivery": delivery}

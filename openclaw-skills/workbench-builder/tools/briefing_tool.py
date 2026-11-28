@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 """Official Donut 时光简报 (Briefings) CLI for OpenClaw agents & scheduled jobs.
 
-Stdlib-only, strictly scoped to the caller's own workspace `vault/workbench/briefings/`.
+Stdlib-only, strictly scoped to the caller's own agent workspace (`vault/workbench/briefings/`).
+Calls Donut Portal's loopback `/portal-api/agent/briefings/*` & `/portal-api/notify/briefing`
+endpoints so schema validation (including the strict <=4 capsule cap) and OpenClaw Cron sync
+stay 100% consistent with the Workbench UI.
+
 Subcommands:
-  - list-streams : list configured briefing streams and sections
-  - upsert-stream: create or update a stream (daily/weekly/monthly/yearly/custom) and sync Cron
+  - list-streams : inspect current user's streams, sections, and capsule slots
+  - set-settings : update default city / delivery defaults
+  - upsert-stream: create or patch any stream (cadence, schedule, sections, <=4 capsules, prompt)
+  - delete-stream: delete a stream and its managed Cron job
   - collect      : 0-token local aggregator (focus + ledger + pomodoro + memory + prev issues)
-  - publish      : publish an issue via Portal `/portal-api/notify/briefing` (archive + Main Chat card + side banner)
+  - publish      : publish an issue (archive + Main Chat card + side banner)
 """
 from __future__ import annotations
 
@@ -27,7 +33,9 @@ from typing import Any
 TZ_CN = datetime.timezone(datetime.timedelta(hours=8))
 DEFAULT_PORTAL_URL = os.environ.get("PORTAL_LOCAL_URL", "http://127.0.0.1:8081").rstrip("/")
 VALID_SECTIONS = ("focus", "ledger", "pomodoro", "calendar_cron", "memory", "prev_briefings", "weather", "news_topics")
-TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+VALID_CAPSULE_SOURCES = ("focus", "ledger", "pomodoro", "prev_briefings", "ai")
+MAX_CAPSULES = 4
+AI_METRICS_RE = re.compile(r"<!--\s*briefing-metrics:\s*(\[[\s\S]*?\])\s*-->", re.IGNORECASE)
 
 
 def _workspace_root() -> Path:
@@ -77,32 +85,39 @@ def _load_gateway_token() -> str:
     return ""
 
 
-def _atomic_write_json(path: Path, data: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    os.replace(str(tmp), str(path))
-
-
-def _post_portal(path: str, payload: dict[str, Any], *, portal_url: str, agent_id: str) -> dict[str, Any]:
+def _call_portal(
+    method: str,
+    path: str,
+    payload: dict[str, Any] | None = None,
+    *,
+    portal_url: str,
+    agent_id: str,
+) -> dict[str, Any]:
     token = _load_gateway_token()
     if not token:
-        raise RuntimeError("Missing OpenClaw Gateway token")
+        raise SystemExit("Missing OpenClaw Gateway token (OPENCLAW_GATEWAY_TOKEN or ~/.openclaw/openclaw.json)")
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
     req = urllib.request.Request(
         f"{portal_url}{path}",
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        method="POST",
+        data=data,
+        method=method,
         headers={
             "Content-Type": "application/json",
             "Authorization": f"Bearer {token}",
             "X-OpenClaw-Agent-Id": agent_id,
         },
     )
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")[:400]
+        raise SystemExit(f"Portal API HTTP {exc.code}: {detail}")
+    except Exception as exc:
+        raise SystemExit(f"Portal API call failed: {exc}")
 
 
-def _load_config() -> dict[str, Any]:
+def _load_local_config() -> dict[str, Any]:
     cfg_path = _briefings_dir() / "config.json"
     if cfg_path.is_file():
         try:
@@ -111,35 +126,49 @@ def _load_config() -> dict[str, Any]:
                 return data
         except Exception:
             pass
-    ts = int(datetime.datetime.now(TZ_CN).timestamp() * 1000)
-    return {
-        "version": 1,
-        "updated_at": ts,
-        "settings": {"default_city": "上海", "default_deliver_chat_card": True, "default_deliver_banner": True},
-        "streams": [
-            {
-                "id": "daily",
-                "name": "每日简报",
-                "cadence": "daily",
-                "enabled": True,
-                "schedule_time": "08:30",
-                "weekday": 0,
-                "monthday": 1,
-                "month": 12,
-                "cron_expr": "30 8 * * *",
-                "sections": [{"id": s, "enabled": s in ("focus", "ledger", "pomodoro", "weather")} for s in VALID_SECTIONS],
-                "weather_city": "",
-                "news_topics": [],
-                "custom_prompt": "",
-                "tone": "warm",
-                "length": "concise",
-                "deliver_chat_card": True,
-                "deliver_banner": True,
-                "created_at": ts,
-                "updated_at": ts,
-            }
-        ],
-    }
+    return {"settings": {"default_city": "上海"}, "streams": []}
+
+
+def _parse_capsules_arg(raw_json: str, raw_short: str, max_count: int) -> dict[str, Any] | None:
+    slots: list[dict[str, str]] = []
+    if raw_json:
+        parsed = json.loads(raw_json)
+        if not isinstance(parsed, list):
+            raise SystemExit("--capsules-json must be a JSON array")
+        if len(parsed) > MAX_CAPSULES:
+            raise SystemExit(f"At most {MAX_CAPSULES} capsules are allowed per stream")
+        for idx, item in enumerate(parsed):
+            if not isinstance(item, dict):
+                continue
+            src = str(item.get("source") or "ai").strip().lower()
+            if src not in VALID_CAPSULE_SOURCES:
+                src = "ai"
+            lbl = str(item.get("label") or "").strip()[:16]
+            if not lbl:
+                continue
+            slots.append(
+                {
+                    "id": str(item.get("id") or f"{src}-{idx + 1}")[:24],
+                    "label": lbl,
+                    "source": src,
+                    "hint": str(item.get("hint") or "").strip()[:80],
+                }
+            )
+    elif raw_short:
+        # Shorthand format: "focus:今日焦点,ledger:昨日消费,ai:上海天气:晴 11~18°C"
+        parts = [p.strip() for p in raw_short.split(",") if p.strip()]
+        if len(parts) > MAX_CAPSULES:
+            raise SystemExit(f"At most {MAX_CAPSULES} capsules are allowed per stream")
+        for idx, part in enumerate(parts):
+            segs = [s.strip() for s in part.split(":", 2)]
+            src = segs[0].lower() if segs[0].lower() in VALID_CAPSULE_SOURCES else "ai"
+            lbl = segs[1] if len(segs) >= 2 and segs[1] else (segs[0] if src == "ai" else src)
+            hint = segs[2] if len(segs) >= 3 else ""
+            slots.append({"id": f"{src}-{idx + 1}", "label": lbl[:16], "source": src, "hint": hint[:80]})
+    else:
+        return None
+    cap = max(1, min(MAX_CAPSULES, int(max_count or MAX_CAPSULES)))
+    return {"max_count": cap, "slots": slots[:cap]}
 
 
 def _collect_local(stream: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]:
@@ -151,11 +180,15 @@ def _collect_local(stream: dict[str, Any], settings: dict[str, Any]) -> dict[str
     start_day = (today - datetime.timedelta(days=days_back)).isoformat() if cadence != "yearly" else f"{today.year}-01-01"
     end_day = today.isoformat()
     enabled = [s["id"] for s in (stream.get("sections") or []) if s.get("enabled")]
+    mcfg = stream.get("metrics_config") if isinstance(stream.get("metrics_config"), dict) else {}
+    slots = mcfg.get("slots") if isinstance(mcfg.get("slots"), list) else []
+    max_cap = max(1, min(MAX_CAPSULES, int(mcfg.get("max_count") or MAX_CAPSULES)))
+    needed_local = {str(sl.get("source") or "") for sl in slots if isinstance(sl, dict)}
 
     blocks: list[str] = []
-    metrics: list[dict[str, str]] = []
+    local_values: dict[str, str] = {}
 
-    if "focus" in enabled:
+    if "focus" in enabled or "focus" in needed_local:
         fp = vault / "workbench" / "focus.json"
         if fp.is_file():
             try:
@@ -163,15 +196,16 @@ def _collect_local(stream: dict[str, Any], settings: dict[str, Any]) -> dict[str
                 items = fd.get("items") or []
                 pending = [x for x in items if not x.get("done")]
                 must = sum(1 for x in pending if x.get("urgency") == "must")
-                lines = [f"- 待办 {len(pending)} 项（紧急 {must}），已完成 {len(items) - len(pending)} 项"]
-                for x in pending[:8]:
-                    lines.append(f"  - [{x.get('urgency', 'plan')}] {x.get('title', '')}")
-                blocks.append("## 今日焦点\n" + "\n".join(lines))
-                metrics.append({"label": "今日焦点", "value": f"{len(pending)} 待办 · {must} 紧急"})
+                if "focus" in enabled:
+                    lines = [f"- 待办 {len(pending)} 项（紧急 {must}），已完成 {len(items) - len(pending)} 项"]
+                    for x in pending[:8]:
+                        lines.append(f"  - [{x.get('urgency', 'plan')}] {x.get('title', '')}")
+                    blocks.append("## 今日焦点\n" + "\n".join(lines))
+                local_values["focus"] = f"{len(pending)} 待办 · {must} 紧急"
             except Exception:
                 pass
 
-    if "ledger" in enabled:
+    if "ledger" in enabled or "ledger" in needed_local:
         lp = vault / "workbench" / "ledger.db"
         if lp.is_file():
             try:
@@ -188,20 +222,22 @@ def _collect_local(stream: dict[str, Any], settings: dict[str, Any]) -> dict[str
                         or 0.0
                     )
                 tot = round(sum(float(r[0]) for r in rows), 2)
-                blocks.append(f"## 随手记账\n- 区间消费 ¥{tot:.2f}（{len(rows)} 笔），本月累计 ¥{month_tot:.2f}")
-                metrics.append({"label": "近期消费" if cadence == "daily" else "周期消费", "value": f"¥{tot:.0f}"})
+                if "ledger" in enabled:
+                    blocks.append(f"## 随手记账\n- 区间消费 ¥{tot:.2f}（{len(rows)} 笔），本月累计 ¥{month_tot:.2f}")
+                local_values["ledger"] = f"¥{tot:.0f}"
             except Exception:
                 pass
 
-    if "pomodoro" in enabled:
+    if "pomodoro" in enabled or "pomodoro" in needed_local:
         pp = vault / "workbench" / "pomodoro.json"
         if pp.is_file():
             try:
                 pd = json.loads(pp.read_text(encoding="utf-8"))
                 sess = [s for s in (pd.get("sessions") or []) if start_day <= str(s.get("date") or "") <= end_day]
                 mins = sum(int(s.get("duration_minutes") or 0) for s in sess)
-                blocks.append(f"## 番茄专注\n- 区间收获 {len(sess)} 颗番茄（{mins} 分钟）")
-                metrics.append({"label": "番茄专注", "value": f"{len(sess)} 颗 · {mins}m"})
+                if "pomodoro" in enabled:
+                    blocks.append(f"## 番茄专注\n- 区间收获 {len(sess)} 颗番茄（{mins} 分钟）")
+                local_values["pomodoro"] = f"{len(sess)} 颗 · {mins}m"
             except Exception:
                 pass
 
@@ -212,18 +248,35 @@ def _collect_local(stream: dict[str, Any], settings: dict[str, Any]) -> dict[str
             if txt:
                 blocks.append("## 近期长期记忆\n" + txt[-1600:])
 
-    if "prev_briefings" in enabled:
+    if "prev_briefings" in enabled or "prev_briefings" in needed_local:
         idx_p = _briefings_dir() / "index.json"
+        prev_cnt = 0
         if idx_p.is_file():
             try:
                 all_issues = json.loads(idx_p.read_text(encoding="utf-8"))
                 target_cad = {"weekly": "daily", "monthly": "weekly", "yearly": "monthly"}.get(cadence)
                 picked = [x for x in all_issues if (not target_cad or x.get("cadence") == target_cad)][:7]
-                if picked:
+                prev_cnt = len(picked)
+                if picked and "prev_briefings" in enabled:
                     parts = [f"### {x.get('title')}（{x.get('period_label')}）\n{x.get('summary', '')}" for x in picked]
                     blocks.append("## 往期简报素材\n" + "\n\n".join(parts))
             except Exception:
                 pass
+        local_values["prev_briefings"] = f"{prev_cnt} 期"
+
+    metrics: list[dict[str, str]] = []
+    ai_slots: list[dict[str, str]] = []
+    for sl in slots[:max_cap]:
+        if not isinstance(sl, dict):
+            continue
+        src = str(sl.get("source") or "ai")
+        lbl = str(sl.get("label") or "").strip()[:16]
+        if not lbl:
+            continue
+        if src == "ai":
+            ai_slots.append({"label": lbl, "hint": str(sl.get("hint") or "").strip()[:80]})
+        elif src in local_values:
+            metrics.append({"label": lbl, "value": local_values[src]})
 
     city = (stream.get("weather_city") or settings.get("default_city") or "上海").strip()
     return {
@@ -233,51 +286,50 @@ def _collect_local(stream: dict[str, Any], settings: dict[str, Any]) -> dict[str
         "enabled_sections": enabled,
         "weather_city": city,
         "news_topics": stream.get("news_topics") or [],
-        "metrics": metrics[:4],
+        "metrics": metrics[:max_cap],
+        "ai_metric_slots": ai_slots,
+        "max_metrics": max_cap,
         "local_markdown": "\n\n".join(blocks) if blocks else "（暂无站内数据）",
     }
 
 
-def _build_cron_expr(cadence: str, sched_time: str, weekday: int, monthday: int, month: int, custom: str) -> str:
-    if cadence == "custom" and custom:
-        return " ".join(custom.split())
-    m = TIME_RE.match(sched_time or "08:30")
-    hh, mm = (int(m.group(1)), int(m.group(2))) if m else (8, 30)
-    if cadence == "weekly":
-        return f"{mm} {hh} * * {max(0, min(6, weekday))}"
-    if cadence == "monthly":
-        return f"{mm} {hh} {max(1, min(28, monthday))} * *"
-    if cadence == "yearly":
-        return f"{mm} {hh} {max(1, min(31, monthday))} {max(1, min(12, month))} *"
-    return f"{mm} {hh} * * *"
-
-
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Donut 时光简报 CLI")
+    parser = argparse.ArgumentParser(description="Donut 时光简报 Official Agent CLI")
     parser.add_argument("--portal-url", default=DEFAULT_PORTAL_URL)
     parser.add_argument("--agent-id", default=_infer_agent_id())
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("list-streams")
 
+    p_set = sub.add_parser("set-settings")
+    p_set.add_argument("--default-city", default=None)
+    p_set.add_argument("--chat-card", choices=("true", "false"), default=None)
+    p_set.add_argument("--banner", choices=("true", "false"), default=None)
+
     p_up = sub.add_parser("upsert-stream")
     p_up.add_argument("--id", required=True)
-    p_up.add_argument("--name", required=True)
-    p_up.add_argument("--cadence", choices=("daily", "weekly", "monthly", "yearly", "custom"), default="weekly")
-    p_up.add_argument("--time", default="08:30")
-    p_up.add_argument("--weekday", type=int, default=0)
-    p_up.add_argument("--monthday", type=int, default=1)
-    p_up.add_argument("--month", type=int, default=12)
-    p_up.add_argument("--cron-expr", default="")
+    p_up.add_argument("--name", default=None)
+    p_up.add_argument("--cadence", choices=("daily", "weekly", "monthly", "yearly", "custom"), default=None)
+    p_up.add_argument("--time", default=None)
+    p_up.add_argument("--weekday", type=int, default=None)
+    p_up.add_argument("--monthday", type=int, default=None)
+    p_up.add_argument("--month", type=int, default=None)
+    p_up.add_argument("--cron-expr", default=None)
     p_up.add_argument("--sections", default="", help="Comma-separated enabled section ids")
-    p_up.add_argument("--weather-city", default="")
-    p_up.add_argument("--topics", default="", help="Comma-separated news topics")
-    p_up.add_argument("--custom-prompt", default="")
-    p_up.add_argument("--tone", choices=("warm", "crisp", "editorial"), default="warm")
-    p_up.add_argument("--length", choices=("concise", "detailed"), default="concise")
-    p_up.add_argument("--enabled", choices=("true", "false"), default="true")
-    p_up.add_argument("--chat-card", choices=("true", "false"), default="true")
-    p_up.add_argument("--banner", choices=("true", "false"), default="true")
+    p_up.add_argument("--capsules-json", default="", help="JSON array of up to 4 capsule slots")
+    p_up.add_argument("--capsules", default="", help="Shorthand: source:label[:hint],... (max 4)")
+    p_up.add_argument("--max-capsules", type=int, default=MAX_CAPSULES)
+    p_up.add_argument("--weather-city", default=None)
+    p_up.add_argument("--topics", default=None, help="Comma-separated news topics")
+    p_up.add_argument("--custom-prompt", default=None)
+    p_up.add_argument("--tone", choices=("warm", "crisp", "editorial"), default=None)
+    p_up.add_argument("--length", choices=("concise", "detailed"), default=None)
+    p_up.add_argument("--enabled", choices=("true", "false"), default=None)
+    p_up.add_argument("--chat-card", choices=("true", "false"), default=None)
+    p_up.add_argument("--banner", choices=("true", "false"), default=None)
+
+    p_del = sub.add_parser("delete-stream")
+    p_del.add_argument("--id", required=True)
 
     p_col = sub.add_parser("collect")
     p_col.add_argument("--stream", default="daily")
@@ -293,66 +345,80 @@ def main() -> None:
     p_pub.add_argument("--dedupe-key", default=None)
 
     args = parser.parse_args()
-    cfg = _load_config()
+    portal_url = args.portal_url.rstrip("/")
+    agent_id = args.agent_id
 
     if args.cmd == "list-streams":
-        print(json.dumps(cfg, ensure_ascii=False, indent=2))
+        res = _call_portal("GET", "/portal-api/agent/briefings/state", portal_url=portal_url, agent_id=agent_id)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return
+
+    if args.cmd == "set-settings":
+        payload: dict[str, Any] = {}
+        if args.default_city is not None:
+            payload["default_city"] = args.default_city
+        if args.chat_card is not None:
+            payload["default_deliver_chat_card"] = args.chat_card == "true"
+        if args.banner is not None:
+            payload["default_deliver_banner"] = args.banner == "true"
+        res = _call_portal("PUT", "/portal-api/agent/briefings/settings", payload, portal_url=portal_url, agent_id=agent_id)
+        print(json.dumps(res, ensure_ascii=False))
+        return
+
+    if args.cmd == "delete-stream":
+        res = _call_portal("DELETE", f"/portal-api/agent/briefings/streams/{args.id}", portal_url=portal_url, agent_id=agent_id)
+        print(json.dumps(res, ensure_ascii=False))
         return
 
     if args.cmd == "upsert-stream":
-        ts = int(datetime.datetime.now(TZ_CN).timestamp() * 1000)
-        streams = list(cfg.get("streams") or [])
-        existing = next((s for s in streams if s.get("id") == args.id), None)
-        sec_ids = [s.strip() for s in args.sections.split(",") if s.strip() in VALID_SECTIONS]
-        if sec_ids:
-            sections = [{"id": sid, "enabled": sid in sec_ids} for sid in VALID_SECTIONS]
-        elif existing:
-            sections = existing.get("sections") or []
-        else:
-            default_on = {"focus", "ledger", "pomodoro", "weather"} if args.cadence == "daily" else {"prev_briefings", "focus", "ledger", "pomodoro"}
-            sections = [{"id": sid, "enabled": sid in default_on} for sid in VALID_SECTIONS]
-        topics = [t.strip() for t in re.split(r"[,，、]+", args.topics) if t.strip()][:8] if args.topics else (existing.get("news_topics") if existing else [])
-        stream = {
-            **(existing or {}),
-            "id": args.id,
-            "name": args.name,
-            "cadence": args.cadence,
-            "enabled": args.enabled == "true",
-            "schedule_time": args.time,
-            "weekday": args.weekday,
-            "monthday": args.monthday,
-            "month": args.month,
-            "cron_expr": _build_cron_expr(args.cadence, args.time, args.weekday, args.monthday, args.month, args.cron_expr),
-            "sections": sections,
-            "weather_city": args.weather_city or (existing.get("weather_city", "") if existing else ""),
-            "news_topics": topics,
-            "custom_prompt": args.custom_prompt or (existing.get("custom_prompt", "") if existing else ""),
-            "tone": args.tone,
-            "length": args.length,
-            "deliver_chat_card": args.chat_card == "true",
-            "deliver_banner": args.banner == "true",
-            "created_at": int((existing or {}).get("created_at") or ts),
-            "updated_at": ts,
-        }
-        streams = [stream if s.get("id") == args.id else s for s in streams] if existing else [*streams, stream]
-        cfg["streams"] = streams
-        cfg["updated_at"] = ts
-        _atomic_write_json(_briefings_dir() / "config.json", cfg)
-        sync_res: dict[str, Any] = {"cron_synced": False}
-        try:
-            sync_res = _post_portal(
-                "/portal-api/notify/briefing/sync-cron",
-                {"stream_id": args.id},
-                portal_url=args.portal_url.rstrip("/"),
-                agent_id=args.agent_id,
-            )
-        except Exception as exc:
-            sync_res["warning"] = str(exc)
-        print(json.dumps({"ok": True, "stream": stream, **sync_res}, ensure_ascii=False))
+        payload = {"id": args.id}
+        if args.name is not None:
+            payload["name"] = args.name
+        if args.cadence is not None:
+            payload["cadence"] = args.cadence
+        if args.time is not None:
+            payload["schedule_time"] = args.time
+        if args.weekday is not None:
+            payload["weekday"] = args.weekday
+        if args.monthday is not None:
+            payload["monthday"] = args.monthday
+        if args.month is not None:
+            payload["month"] = args.month
+        if args.cron_expr is not None:
+            payload["cron_expr"] = args.cron_expr
+        if args.sections:
+            sec_ids = [s.strip() for s in args.sections.split(",") if s.strip() in VALID_SECTIONS]
+            payload["sections"] = [{"id": sid, "enabled": sid in sec_ids} for sid in VALID_SECTIONS]
+        mcfg = _parse_capsules_arg(args.capsules_json, args.capsules, args.max_capsules)
+        if mcfg is not None:
+            payload["metrics_config"] = mcfg
+        if args.weather_city is not None:
+            payload["weather_city"] = args.weather_city
+        if args.topics is not None:
+            payload["news_topics"] = [t.strip() for t in re.split(r"[,，、]+", args.topics) if t.strip()][:8]
+        if args.custom_prompt is not None:
+            payload["custom_prompt"] = args.custom_prompt
+        if args.tone is not None:
+            payload["tone"] = args.tone
+        if args.length is not None:
+            payload["length"] = args.length
+        if args.enabled is not None:
+            payload["enabled"] = args.enabled == "true"
+        if args.chat_card is not None:
+            payload["deliver_chat_card"] = args.chat_card == "true"
+        if args.banner is not None:
+            payload["deliver_banner"] = args.banner == "true"
+        res = _call_portal("POST", "/portal-api/agent/briefings/streams", payload, portal_url=portal_url, agent_id=agent_id)
+        print(json.dumps(res, ensure_ascii=False))
         return
 
     if args.cmd == "collect":
+        cfg = _load_local_config()
         stream = next((s for s in (cfg.get("streams") or []) if s.get("id") == args.stream), None)
+        if not stream:
+            state = _call_portal("GET", "/portal-api/agent/briefings/state", portal_url=portal_url, agent_id=agent_id)
+            cfg = {"settings": state.get("settings") or {}, "streams": state.get("streams") or []}
+            stream = next((s for s in cfg["streams"] if s.get("id") == args.stream), None)
         if not stream:
             raise SystemExit(f"Stream not found: {args.stream}")
         print(json.dumps(_collect_local(stream, cfg.get("settings") or {}), ensure_ascii=False, indent=2))
@@ -367,33 +433,47 @@ def main() -> None:
         content = content.strip()
         if not content:
             raise SystemExit("Empty briefing content")
+
+        cfg = _load_local_config()
+        stream = next((s for s in (cfg.get("streams") or []) if s.get("id") == args.stream), None)
+        max_cap = int(((stream or {}).get("metrics_config") or {}).get("max_count") or MAX_CAPSULES)
+        max_cap = max(1, min(MAX_CAPSULES, max_cap))
+
         metrics: list[dict[str, str]] = []
         if args.metrics_json:
+            parsed = json.loads(args.metrics_json)
+            if isinstance(parsed, list):
+                metrics = parsed
+        elif stream:
+            metrics = _collect_local(stream, cfg.get("settings") or {}).get("metrics") or []
+
+        # Also harvest any trailing `<!-- briefing-metrics: [...] -->` from markdown and strip it
+        m_ai = AI_METRICS_RE.search(content)
+        if m_ai:
+            content = AI_METRICS_RE.sub("", content).strip()
             try:
-                parsed = json.loads(args.metrics_json)
-                if isinstance(parsed, list):
-                    metrics = parsed
+                extra = json.loads(m_ai.group(1))
+                seen = {str(x.get("label") or "") for x in metrics if isinstance(x, dict)}
+                if isinstance(extra, list):
+                    for item in extra:
+                        if isinstance(item, dict) and item.get("label") and item.get("value"):
+                            lbl = str(item["label"]).strip()
+                            if lbl not in seen:
+                                seen.add(lbl)
+                                metrics.append({"label": lbl[:16], "value": str(item["value"]).strip()[:28]})
             except Exception:
                 pass
-        else:
-            stream = next((s for s in (cfg.get("streams") or []) if s.get("id") == args.stream), None)
-            if stream:
-                metrics = _collect_local(stream, cfg.get("settings") or {}).get("metrics") or []
+
         payload = {
             "stream_id": args.stream,
             "title": args.title,
             "summary": args.summary,
             "content": content,
-            "metrics": metrics,
+            "metrics": metrics[:max_cap],
             "period_label": args.period_label,
             "dedupe_key": args.dedupe_key or f"cli:{args.stream}:{datetime.datetime.now(TZ_CN).strftime('%Y-%m-%d')}:{uuid.uuid4().hex[:6]}",
         }
-        res = _post_portal(
-            "/portal-api/notify/briefing",
-            payload,
-            portal_url=args.portal_url.rstrip("/"),
-            agent_id=args.agent_id,
-        )
+        res = _call_portal("POST", "/portal-api/notify/briefing", payload, portal_url=portal_url, agent_id=agent_id)
         print(json.dumps(res, ensure_ascii=False))
 
 

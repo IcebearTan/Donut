@@ -270,6 +270,7 @@ export function BriefingsTab({ userId, initialIssueId, onToast, onChatWithBriefi
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {streams.map((s) => {
             const onCount = s.sections.filter((x) => x.enabled).length
+            const capCount = s.metrics_config?.slots?.length ?? 0
             const isGen = generatingId === s.id
             return (
               <div
@@ -300,6 +301,8 @@ export function BriefingsTab({ userId, initialIssueId, onToast, onChatWithBriefi
                       </span>
                       <span>·</span>
                       <span>{onCount} 个板块</span>
+                      <span>·</span>
+                      <span>{capCount} 颗胶囊</span>
                     </div>
                   </div>
                   <button

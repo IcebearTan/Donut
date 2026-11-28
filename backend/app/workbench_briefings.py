@@ -23,10 +23,20 @@ STREAM_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 MAX_STREAMS = 16
 MAX_STORED_ISSUES = 1000
+MAX_STREAM_CAPSULES = 4
 
 VALID_CADENCES = ("daily", "weekly", "monthly", "yearly", "custom")
 VALID_TONES = ("warm", "crisp", "editorial")
 VALID_LENGTHS = ("concise", "detailed")
+VALID_CAPSULE_SOURCES = ("focus", "ledger", "pomodoro", "prev_briefings", "ai")
+
+CAPSULE_SOURCE_LABELS = {
+    "focus": "今日焦点",
+    "ledger": "近期消费",
+    "pomodoro": "番茄专注",
+    "prev_briefings": "汇总期数",
+    "ai": "AI 提炼",
+}
 
 SECTION_CATALOG: list[dict[str, Any]] = [
     {"id": "focus", "label": "今日焦点", "desc": "待办优先级、倒计时与近期完成进展", "kind": "local"},
@@ -64,6 +74,15 @@ STREAM_TEMPLATES: list[dict[str, Any]] = [
         "sections": _make_sections({"focus", "ledger", "pomodoro", "weather"}),
         "tone": "warm",
         "length": "concise",
+        "metrics_config": {
+            "max_count": 4,
+            "slots": [
+                {"id": "focus", "label": "今日焦点", "source": "focus", "hint": ""},
+                {"id": "ledger", "label": "近期消费", "source": "ledger", "hint": ""},
+                {"id": "pomodoro", "label": "番茄专注", "source": "pomodoro", "hint": ""},
+                {"id": "weather", "label": "天气出行", "source": "ai", "hint": "简短天气与温度，如 晴 11~18°C"},
+            ],
+        },
         "deliver_chat_card": True,
         "deliver_banner": True,
     },
@@ -79,6 +98,15 @@ STREAM_TEMPLATES: list[dict[str, Any]] = [
         "sections": _make_sections({"prev_briefings", "focus", "ledger", "pomodoro"}),
         "tone": "editorial",
         "length": "detailed",
+        "metrics_config": {
+            "max_count": 4,
+            "slots": [
+                {"id": "ledger", "label": "本周消费", "source": "ledger", "hint": ""},
+                {"id": "pomodoro", "label": "本周番茄", "source": "pomodoro", "hint": ""},
+                {"id": "prev", "label": "汇总日报", "source": "prev_briefings", "hint": ""},
+                {"id": "keyword", "label": "本周关键词", "source": "ai", "hint": "提炼 1 个 2~6 字的本周核心主题"},
+            ],
+        },
         "deliver_chat_card": True,
         "deliver_banner": True,
     },
@@ -94,6 +122,15 @@ STREAM_TEMPLATES: list[dict[str, Any]] = [
         "sections": _make_sections({"prev_briefings", "ledger", "pomodoro", "memory"}),
         "tone": "editorial",
         "length": "detailed",
+        "metrics_config": {
+            "max_count": 4,
+            "slots": [
+                {"id": "ledger", "label": "月度消费", "source": "ledger", "hint": ""},
+                {"id": "pomodoro", "label": "月度专注", "source": "pomodoro", "hint": ""},
+                {"id": "prev", "label": "汇总简报", "source": "prev_briefings", "hint": ""},
+                {"id": "highlight", "label": "本月高光", "source": "ai", "hint": "用 4~8 字概括本月最值得记住的进展"},
+            ],
+        },
         "deliver_chat_card": True,
         "deliver_banner": True,
     },
@@ -109,6 +146,15 @@ STREAM_TEMPLATES: list[dict[str, Any]] = [
         "sections": _make_sections({"prev_briefings", "ledger", "pomodoro", "memory"}),
         "tone": "editorial",
         "length": "detailed",
+        "metrics_config": {
+            "max_count": 4,
+            "slots": [
+                {"id": "ledger", "label": "年度消费", "source": "ledger", "hint": ""},
+                {"id": "pomodoro", "label": "年度专注", "source": "pomodoro", "hint": ""},
+                {"id": "prev", "label": "年度刊数", "source": "prev_briefings", "hint": ""},
+                {"id": "word", "label": "年度关键词", "source": "ai", "hint": "提炼 1 个代表全年的关键词"},
+            ],
+        },
         "deliver_chat_card": True,
         "deliver_banner": True,
     },
@@ -185,7 +231,66 @@ def _normalize_sections(raw: Any, fallback_ids: set[str]) -> list[dict[str, Any]
     return ordered
 
 
-def _normalize_stream(raw: dict[str, Any], ts: int, base: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+def _default_metrics_config(sections: list[dict[str, Any]], cadence: str) -> dict[str, Any]:
+    enabled = {s["id"] for s in sections if s.get("enabled")}
+    slots: list[dict[str, str]] = []
+    if "focus" in enabled:
+        slots.append({"id": "focus", "label": "今日焦点", "source": "focus", "hint": ""})
+    if "ledger" in enabled:
+        lbl = "近期消费" if cadence == "daily" else "周期消费"
+        slots.append({"id": "ledger", "label": lbl, "source": "ledger", "hint": ""})
+    if "pomodoro" in enabled:
+        slots.append({"id": "pomodoro", "label": "番茄专注", "source": "pomodoro", "hint": ""})
+    if "prev_briefings" in enabled and len(slots) < MAX_STREAM_CAPSULES:
+        slots.append({"id": "prev", "label": "汇总期数", "source": "prev_briefings", "hint": ""})
+    if "weather" in enabled and len(slots) < MAX_STREAM_CAPSULES:
+        slots.append({"id": "weather", "label": "天气出行", "source": "ai", "hint": "简短天气与温度，如 晴 11~18°C"})
+    return {"max_count": MAX_STREAM_CAPSULES, "slots": slots[:MAX_STREAM_CAPSULES]}
+
+
+def _normalize_metrics_config(
+    raw: Any,
+    sections: list[dict[str, Any]],
+    cadence: str,
+    *,
+    strict: bool = False,
+) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        return _default_metrics_config(sections, cadence)
+    raw_slots = raw.get("slots")
+    if not isinstance(raw_slots, list):
+        return _default_metrics_config(sections, cadence)
+    if strict and len(raw_slots) > MAX_STREAM_CAPSULES:
+        raise HTTPException(400, f"每份刊物最多配置 {MAX_STREAM_CAPSULES} 颗速览胶囊，保持卡片清爽")
+    try:
+        max_count = int(raw.get("max_count", MAX_STREAM_CAPSULES))
+    except (TypeError, ValueError):
+        max_count = MAX_STREAM_CAPSULES
+    max_count = max(1, min(MAX_STREAM_CAPSULES, max_count))
+
+    slots: list[dict[str, str]] = []
+    seen_ids: set[str] = set()
+    for idx, item in enumerate(raw_slots[:MAX_STREAM_CAPSULES]):
+        if not isinstance(item, dict):
+            continue
+        source = str(item.get("source") or "ai").strip().lower()
+        if source not in VALID_CAPSULE_SOURCES:
+            source = "ai"
+        label = str(item.get("label") or CAPSULE_SOURCE_LABELS.get(source, "速览")).strip()[:16]
+        if not label:
+            continue
+        sid = re.sub(r"[^a-z0-9_-]+", "", str(item.get("id") or f"{source}-{idx + 1}").strip().lower())[:24]
+        if not sid or sid in seen_ids:
+            sid = f"{source}-{idx + 1}"
+        seen_ids.add(sid)
+        hint = str(item.get("hint") or "").strip()[:80]
+        slots.append({"id": sid, "label": label, "source": source, "hint": hint})
+    return {"max_count": max_count, "slots": slots[:max_count]}
+
+
+def _normalize_stream(
+    raw: dict[str, Any], ts: int, base: Optional[dict[str, Any]] = None, *, strict: bool = False
+) -> dict[str, Any]:
     cur = dict(base or {})
     sid = str(raw.get("id") or cur.get("id") or "").strip().lower()
     if not sid:
@@ -228,6 +333,12 @@ def _normalize_stream(raw: dict[str, Any], ts: int, base: Optional[dict[str, Any
 
     fallback_secs = {"focus", "ledger", "pomodoro", "weather"} if cadence == "daily" else {"prev_briefings", "focus", "ledger", "pomodoro"}
     sections = _normalize_sections(raw.get("sections", cur.get("sections")), fallback_secs)
+    metrics_config = _normalize_metrics_config(
+        raw.get("metrics_config", cur.get("metrics_config")),
+        sections,
+        cadence,
+        strict=strict,
+    )
 
     return {
         "id": sid,
@@ -241,6 +352,7 @@ def _normalize_stream(raw: dict[str, Any], ts: int, base: Optional[dict[str, Any
         "cron_expr": cron_expr,
         "cron_job_id": str(raw.get("cron_job_id", cur.get("cron_job_id", "")) or "").strip()[:64],
         "sections": sections,
+        "metrics_config": metrics_config,
         "weather_city": str(raw.get("weather_city", cur.get("weather_city", "")) or "").strip()[:24],
         "news_topics": topics,
         "custom_prompt": str(raw.get("custom_prompt", cur.get("custom_prompt", "")) or "").strip()[:600],
@@ -330,7 +442,12 @@ def upsert_briefing_stream(
     existing_idx = next((i for i, s in enumerate(streams) if s["id"] == target_id), -1) if target_id else -1
 
     if existing_idx >= 0:
-        merged = _normalize_stream({**payload, "id": streams[existing_idx]["id"]}, ts, base=streams[existing_idx])
+        merged = _normalize_stream(
+            {**payload, "id": streams[existing_idx]["id"]},
+            ts,
+            base=streams[existing_idx],
+            strict=True,
+        )
         streams[existing_idx] = merged
         cfg["streams"] = streams
         save_briefings_config(user_id, cfg)
@@ -338,7 +455,11 @@ def upsert_briefing_stream(
 
     if len(streams) >= MAX_STREAMS:
         raise HTTPException(400, f"最多支持创建 {MAX_STREAMS} 个简报刊物")
-    created = _normalize_stream({**payload, **({"id": target_id} if target_id else {})}, ts)
+    created = _normalize_stream(
+        {**payload, **({"id": target_id} if target_id else {})},
+        ts,
+        strict=True,
+    )
     if any(s["id"] == created["id"] for s in streams):
         created["id"] = f"{created['id'][:24]}-{uuid.uuid4().hex[:4]}"
     streams.append(created)
@@ -434,9 +555,11 @@ def publish_briefing_issue(
     full_path = briefings_root(user_id) / file_rel
     _atomic_write_text(full_path, clean_content + "\n")
 
+    max_cap = int(((stream or {}).get("metrics_config") or {}).get("max_count") or MAX_STREAM_CAPSULES)
+    max_cap = max(1, min(MAX_STREAM_CAPSULES, max_cap))
     norm_metrics = [
         {"label": str(m.get("label") or "")[:16], "value": str(m.get("value") or "")[:28]}
-        for m in (metrics or [])[:6]
+        for m in (metrics or [])[:max_cap]
         if isinstance(m, dict) and m.get("label") and m.get("value")
     ]
     entry: dict[str, Any] = {
@@ -535,4 +658,5 @@ def get_briefings_state(user_id: str) -> dict[str, Any]:
         "issues": issues,
         "section_catalog": SECTION_CATALOG,
         "templates": STREAM_TEMPLATES,
+        "max_stream_capsules": MAX_STREAM_CAPSULES,
     }

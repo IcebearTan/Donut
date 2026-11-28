@@ -7,15 +7,24 @@ and weekly/monthly/yearly reports cleanly synthesize earlier periods.
 from __future__ import annotations
 
 import datetime
+import json
+import re
 import sqlite3
 from contextlib import closing
 from typing import Any
 
 from .config import VAULT_DIR
 from .persona import get_agent_workspace
-from .workbench_briefings import TZ_CN, get_briefing_issue, list_briefing_issues
+from .workbench_briefings import (
+    MAX_STREAM_CAPSULES,
+    TZ_CN,
+    get_briefing_issue,
+    list_briefing_issues,
+)
 from .workbench_focus import get_focus_state
 from .workbench_pomodoro import get_pomodoro_state
+
+AI_METRICS_COMMENT_RE = re.compile(r"<!--\s*briefing-metrics:\s*(\[[\s\S]*?\])\s*-->", re.IGNORECASE)
 
 TONE_HINTS = {
     "warm": "温柔陪伴、自然克制，像贴心老友在书桌旁轻声汇报，不官僚不夸张",
@@ -145,14 +154,14 @@ def _collect_memory(user_id: str) -> str:
         return ""
 
 
-def _collect_prev_briefings(user_id: str, cadence: str) -> str:
+def _collect_prev_briefings(user_id: str, cadence: str) -> tuple[str, int]:
     target_cadence = {"weekly": "daily", "monthly": "weekly", "yearly": "monthly"}.get(cadence)
     limit = {"weekly": 7, "monthly": 5, "yearly": 12}.get(cadence, 5)
     issues = list_briefing_issues(user_id, cadence=target_cadence, limit=limit)
     if not issues and target_cadence:
         issues = list_briefing_issues(user_id, limit=limit)
     if not issues:
-        return "- 暂无可汇总的往期简报"
+        return "- 暂无可汇总的往期简报", 0
     blocks: list[str] = []
     for meta in issues:
         try:
@@ -161,7 +170,7 @@ def _collect_prev_briefings(user_id: str, cadence: str) -> str:
         except Exception:
             snippet = str(meta.get("summary") or "")
         blocks.append(f"### {meta['title']}（{meta['period_label']}）\n{snippet}")
-    return "\n\n".join(blocks)
+    return "\n\n".join(blocks), len(issues)
 
 
 def collect_local_briefing_context(
@@ -173,31 +182,55 @@ def collect_local_briefing_context(
     enabled_secs = [s["id"] for s in (stream.get("sections") or []) if s.get("enabled")]
 
     blocks: list[str] = []
-    metrics: list[dict[str, str]] = []
+    local_values: dict[str, str] = {}
 
-    if "focus" in enabled_secs:
+    mcfg = stream.get("metrics_config") if isinstance(stream.get("metrics_config"), dict) else {}
+    slots = mcfg.get("slots") if isinstance(mcfg.get("slots"), list) else []
+    max_count = max(1, min(MAX_STREAM_CAPSULES, int(mcfg.get("max_count") or MAX_STREAM_CAPSULES)))
+    needed_local = {str(sl.get("source") or "") for sl in slots if isinstance(sl, dict)}
+
+    if "focus" in enabled_secs or "focus" in needed_local:
         txt, m = _collect_focus(user_id)
-        if txt:
+        if txt and "focus" in enabled_secs:
             blocks.append(f"## 站内数据 · 今日焦点\n{txt}")
-            metrics.extend(m)
-    if "ledger" in enabled_secs:
+        if m:
+            local_values["focus"] = m[0]["value"]
+    if "ledger" in enabled_secs or "ledger" in needed_local:
         txt, m = _collect_ledger(user_id, start_day, end_day, cadence)
-        if txt:
+        if txt and "ledger" in enabled_secs:
             blocks.append(f"## 站内数据 · 随手记账\n{txt}")
-            metrics.extend(m)
-    if "pomodoro" in enabled_secs:
+        if m:
+            local_values["ledger"] = m[0]["value"]
+    if "pomodoro" in enabled_secs or "pomodoro" in needed_local:
         txt, m = _collect_pomodoro(user_id, start_day, end_day, cadence)
-        if txt:
+        if txt and "pomodoro" in enabled_secs:
             blocks.append(f"## 站内数据 · 番茄专注\n{txt}")
-            metrics.extend(m)
+        if m:
+            local_values["pomodoro"] = m[0]["value"]
     if "memory" in enabled_secs:
         txt = _collect_memory(user_id)
         if txt:
             blocks.append(f"## 站内数据 · 近期长期记忆\n{txt}")
-    if "prev_briefings" in enabled_secs:
-        txt = _collect_prev_briefings(user_id, cadence)
-        if txt:
+    if "prev_briefings" in enabled_secs or "prev_briefings" in needed_local:
+        txt, prev_cnt = _collect_prev_briefings(user_id, cadence)
+        if txt and "prev_briefings" in enabled_secs:
             blocks.append(f"## 往期简报汇总素材\n{txt}")
+        local_values["prev_briefings"] = f"{prev_cnt} 期"
+
+    # Assemble metrics strictly following stream.metrics_config (capped at max_count <= 4)
+    metrics: list[dict[str, str]] = []
+    ai_metric_slots: list[dict[str, str]] = []
+    for sl in slots[:max_count]:
+        if not isinstance(sl, dict):
+            continue
+        src = str(sl.get("source") or "ai")
+        lbl = str(sl.get("label") or "").strip()[:16]
+        if not lbl:
+            continue
+        if src == "ai":
+            ai_metric_slots.append({"label": lbl, "hint": str(sl.get("hint") or "").strip()[:80]})
+        elif src in local_values:
+            metrics.append({"label": lbl, "value": local_values[src]})
 
     city = (stream.get("weather_city") or settings.get("default_city") or "上海").strip()
     return {
@@ -207,9 +240,42 @@ def collect_local_briefing_context(
         "enabled_sections": enabled_secs,
         "weather_city": city,
         "news_topics": stream.get("news_topics") or [],
-        "metrics": metrics[:4],
+        "metrics": metrics[:max_count],
+        "ai_metric_slots": ai_metric_slots,
+        "max_metrics": max_count,
         "local_markdown": "\n\n".join(blocks) if blocks else "（本期未启用或暂无站内数据板块）",
     }
+
+
+def extract_ai_metrics_from_markdown(
+    content: str,
+    base_metrics: list[dict[str, str]],
+    max_count: int = MAX_STREAM_CAPSULES,
+) -> tuple[str, list[dict[str, str]]]:
+    """Parse optional trailing `<!-- briefing-metrics: [...] -->` emitted by LLM and merge cleanly."""
+    cap = max(1, min(MAX_STREAM_CAPSULES, int(max_count or MAX_STREAM_CAPSULES)))
+    merged = list(base_metrics)
+    seen_labels = {m["label"] for m in merged}
+    match = AI_METRICS_COMMENT_RE.search(content or "")
+    cleaned = content
+    if match:
+        cleaned = AI_METRICS_COMMENT_RE.sub("", content).strip()
+        try:
+            parsed = json.loads(match.group(1))
+            if isinstance(parsed, list):
+                for item in parsed:
+                    if len(merged) >= cap:
+                        break
+                    if not isinstance(item, dict):
+                        continue
+                    lbl = str(item.get("label") or "").strip()[:16]
+                    val = str(item.get("value") or "").strip()[:28]
+                    if lbl and val and lbl not in seen_labels:
+                        seen_labels.add(lbl)
+                        merged.append({"label": lbl, "value": val})
+        except Exception:
+            pass
+    return cleaned, merged[:cap]
 
 
 def build_briefing_prompt(stream: dict[str, Any], collected: dict[str, Any]) -> str:
@@ -230,6 +296,17 @@ def build_briefing_prompt(stream: dict[str, Any], collected: dict[str, Any]) -> 
             extra_reqs.append("- **关注话题**：提炼 2–3 条值得关注的科技/生活精选动态。")
     if stream.get("custom_prompt"):
         extra_reqs.append(f"- **用户定制要求**：{stream['custom_prompt']}")
+
+    ai_slots = collected.get("ai_metric_slots") or []
+    if ai_slots:
+        desc = "；".join(
+            f"「{s['label']}」" + (f"（{s['hint']}）" if s.get("hint") else "")
+            for s in ai_slots
+        )
+        extra_reqs.append(
+            f"- **速览胶囊提炼**：请在正文最后另起一行输出 HTML 注释 `<!-- briefing-metrics: [{{\"label\":\"...\",\"value\":\"...\"}}] -->`，"
+            f"仅填入以下 {len(ai_slots)} 项简短指标（每项 value 不超过 14 字）：{desc}。"
+        )
 
     extra_block = "\n".join(extra_reqs) if extra_reqs else "- 仅基于上方站内真实数据撰写，严禁编造未提供的数字。"
     return (

@@ -8,6 +8,7 @@ import type {
   BriefingTemplate,
   BriefingTone,
 } from '../../../api/client'
+import { BriefingCapsulesEditor } from './BriefingCapsulesEditor'
 import { CADENCE_LABELS, LENGTH_OPTIONS, TONE_OPTIONS, WEEKDAY_NAMES } from './briefingsMeta'
 
 export type BriefingStreamDraft = Omit<
@@ -50,6 +51,14 @@ function buildInitialDraft(
     month: src?.month ?? 12,
     cron_expr: initial?.cron_expr || '',
     sections,
+    metrics_config: src?.metrics_config || {
+      max_count: 4,
+      slots: [
+        { id: 'focus', label: '今日焦点', source: 'focus', hint: '' },
+        { id: 'ledger', label: '近期消费', source: 'ledger', hint: '' },
+        { id: 'pomodoro', label: '番茄专注', source: 'pomodoro', hint: '' },
+      ],
+    },
     weather_city: initial?.weather_city || '',
     news_topics: initial?.news_topics || [],
     custom_prompt: initial?.custom_prompt || '',
@@ -394,6 +403,17 @@ export function BriefingStreamModal({
               </select>
             </label>
           </div>
+
+          <BriefingCapsulesEditor
+            slots={draft.metrics_config?.slots || []}
+            maxCapsules={draft.metrics_config?.max_count || 4}
+            onChange={(slots) =>
+              setDraft((p) => ({
+                ...p,
+                metrics_config: { max_count: p.metrics_config?.max_count || 4, slots },
+              }))
+            }
+          />
 
           <label className="space-y-1 block">
             <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>

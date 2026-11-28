@@ -523,6 +523,20 @@ export interface BriefingSettings {
   default_deliver_banner: boolean
 }
 
+export type BriefingCapsuleSource = 'focus' | 'ledger' | 'pomodoro' | 'prev_briefings' | 'ai'
+
+export interface BriefingCapsuleSlot {
+  id: string
+  label: string
+  source: BriefingCapsuleSource
+  hint: string
+}
+
+export interface BriefingMetricsConfig {
+  max_count: number
+  slots: BriefingCapsuleSlot[]
+}
+
 export interface BriefingStream {
   id: string
   name: string
@@ -535,6 +549,7 @@ export interface BriefingStream {
   cron_expr: string
   cron_job_id?: string
   sections: BriefingSectionToggle[]
+  metrics_config?: BriefingMetricsConfig
   weather_city: string
   news_topics: string[]
   custom_prompt: string
@@ -556,6 +571,7 @@ export interface BriefingTemplate {
   monthday: number
   month: number
   sections: BriefingSectionToggle[]
+  metrics_config?: BriefingMetricsConfig
   tone: BriefingTone
   length: BriefingLength
   deliver_chat_card: boolean
@@ -587,6 +603,7 @@ export interface BriefingsState {
   issues: BriefingIssueMeta[]
   section_catalog: BriefingSectionCatalogItem[]
   templates: BriefingTemplate[]
+  max_stream_capsules?: number
 }
 
 export type StreamEvent =
