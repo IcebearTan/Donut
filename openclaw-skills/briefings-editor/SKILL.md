@@ -70,3 +70,7 @@ python3 tools/briefing_tool.py publish \
   --content-file /tmp/briefing_daily.md
 ```
 3. **如果是定时任务触发的出刊**：调用 `publish` 成功后请直接输出 `NO_REPLY`，避免定时任务桥接重复发送纯文本。
+
+<!-- USER-RULES-START -->
+<!-- 在此区块内补充个人细化规则、习惯口径或偏好；官方技能升级会自动保留本区块，也可将长篇规则写入同目录 LOCAL.md。 -->
+<!-- USER-RULES-END -->

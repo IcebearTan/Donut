@@ -45,6 +45,14 @@ cp -r "$PORTAL_DIR/backend" "$STAGE/backend"
 rm -rf "$STAGE/backend/data" "$STAGE/backend/__pycache__" "$STAGE/backend/app/__pycache__"
 if [ -d "$PORTAL_DIR/openclaw-skills" ]; then
   cp -r "$PORTAL_DIR/openclaw-skills" "$STAGE/openclaw-skills"
+  find "$STAGE/openclaw-skills" -type d -name '__pycache__' -exec rm -rf {} +
+  find "$STAGE/openclaw-skills" -type f -name '*.pyc' -delete
+  find "$STAGE/openclaw-skills" -type f \( -name '*.py' -o -name '*.md' \) -exec sed -i 's/\r$//' {} +
+fi
+if [ -f "$PORTAL_DIR/scripts/sync_openclaw_skills.py" ]; then
+  mkdir -p "$STAGE/scripts"
+  cp "$PORTAL_DIR/scripts/sync_openclaw_skills.py" "$STAGE/scripts/sync_openclaw_skills.py"
+  sed -i 's/\r$//' "$STAGE/scripts/sync_openclaw_skills.py"
 fi
 cp -r "$PORTAL_DIR/frontend/dist" "$STAGE/frontend/dist"
 tar -czf "$BUNDLE" -C "$STAGE" .

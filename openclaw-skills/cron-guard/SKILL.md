@@ -21,3 +21,7 @@ description: 定时任务安全与省额规范。当用户要求「创建/修改
    - 如需在脚本或任务执行中主动单独调用网页端通知接口，也可使用官方 CLI：
      - 侧向弹出气泡：`python3 tools/portal_notify.py banner --title "提醒标题" --body "简短提醒内容"`
      - 回推主对话气泡：`python3 tools/portal_notify.py chat --title "每日早报" --content "完整 Markdown 内容"`
+
+<!-- USER-RULES-START -->
+<!-- 在此区块内补充个人细化规则、习惯口径或偏好；官方技能升级会自动保留本区块，也可将长篇规则写入同目录 LOCAL.md。 -->
+<!-- USER-RULES-END -->

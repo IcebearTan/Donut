@@ -34,26 +34,9 @@ tar -xzf /tmp/portal-release.tar.gz -C /opt/couple-space/portal
 rm -f /tmp/portal-release.tar.gz
 chown -R donut:donut /opt/couple-space/portal
 
-# Sync all official OpenClaw skills & CLI tools to both user workspaces (isolated & non-destructive)
-if [ -d /opt/couple-space/portal/openclaw-skills ]; then
-  for ws in /home/donut/.openclaw/workspace /home/donut/.openclaw/workspace-her; do
-    if [ -d "$ws" ]; then
-      mkdir -p "$ws/skills" "$ws/tools"
-      for sdir in /opt/couple-space/portal/openclaw-skills/*; do
-        [ -d "$sdir" ] || continue
-        sname="$(basename "$sdir")"
-        if [ -f "$sdir/SKILL.md" ]; then
-          mkdir -p "$ws/skills/$sname"
-          cp -f "$sdir/SKILL.md" "$ws/skills/$sname/SKILL.md"
-        fi
-        if [ -d "$sdir/tools" ]; then
-          cp -f "$sdir/tools/"*.py "$ws/tools/" 2>/dev/null || true
-        fi
-      done
-      chmod +x "$ws/tools/"*.py 2>/dev/null || true
-      chown -R donut:donut "$ws/skills" "$ws/tools"
-    fi
-  done
+# Sync official OpenClaw skills & CLI tools non-destructively (preserves user/agent customizations)
+if [ -d /opt/couple-space/portal/openclaw-skills ] && [ -f /opt/couple-space/portal/scripts/sync_openclaw_skills.py ]; then
+  su - donut -c 'python3 /opt/couple-space/portal/scripts/sync_openclaw_skills.py --source /opt/couple-space/portal/openclaw-skills --source-tag portal --workspace /home/donut/.openclaw/workspace --workspace /home/donut/.openclaw/workspace-her'
 fi
 
 su - donut -c '/opt/couple-space/portal-venv/bin/pip install --quiet -i https://pypi.tuna.tsinghua.edu.cn/simple -r /opt/couple-space/portal/backend/requirements.txt'

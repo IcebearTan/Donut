@@ -77,3 +77,7 @@ python3 tools/source_fetch.py mark-seen \
    > 挂载进简报后，定时出刊时 `briefing_tool.py collect` 会自动抓取未读条目，`publish` 成功后会自动推进 `seen.db` 水位，无需手动调用 `mark-seen`。
 2. **独立定时差量巡检**：若用户只想「有更新就弹窗提醒我」，定时任务执行 `source_fetch.py fetch` 后若 `"new_count": 0` 直接回复 `NO_REPLY`；有新条目时精炼汇报，随后 `mark-seen`。
 3. **零幻觉硬约束**：向用户总结文献或动态时，标题、作者、摘要与原文/PDF 链接**必须严格来自** `source_fetch.py` 返回的真实字段，严禁编造论文编号或 URL。
+
+<!-- USER-RULES-START -->
+<!-- 在此区块内补充个人细化规则、习惯口径或偏好；官方技能升级会自动保留本区块，也可将长篇规则写入同目录 LOCAL.md。 -->
+<!-- USER-RULES-END -->
