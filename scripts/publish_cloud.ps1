@@ -31,7 +31,6 @@ tar -tzf /tmp/portal-release.tar.gz >/dev/null
 rm -rf /opt/couple-space/portal
 mkdir -p /opt/couple-space/portal
 tar -xzf /tmp/portal-release.tar.gz -C /opt/couple-space/portal
-rm -f /tmp/portal-release.tar.gz
 chown -R donut:donut /opt/couple-space/portal
 
 # Sync official OpenClaw skills & CLI tools non-destructively (preserves user/agent customizations)
@@ -45,6 +44,7 @@ sleep 2
 systemctl is-active couple-portal.service
 curl -sS http://127.0.0.1:8081/portal-api/health
 echo ""
+rm -f /tmp/portal-release.tar.gz
 '@ -replace "`r", ""
 $remoteB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($remoteScript))
 
