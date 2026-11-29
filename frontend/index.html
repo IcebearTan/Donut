@@ -17,9 +17,120 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Donut</title>
+    <script>
+      !(function () {
+        try {
+          var pref = localStorage.getItem('portal_theme')
+          var dark =
+            pref === 'dark' ||
+            (pref !== 'light' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches)
+          if (dark) {
+            document.documentElement.setAttribute('data-theme', 'dark')
+            document.documentElement.style.colorScheme = 'dark'
+            var tc = document.querySelector('meta[name="theme-color"]')
+            if (tc) tc.setAttribute('content', '#212121')
+          }
+        } catch (e) {}
+      })()
+    </script>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      #root {
+        height: 100%;
+        height: 100dvh;
+      }
+      #boot-splash {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        padding: 0 16px;
+        background: #ffffff;
+        color: #8c8c8c;
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', sans-serif;
+      }
+      html[data-theme='dark'] #boot-splash {
+        background: #212121;
+        color: #7e7e7e;
+      }
+      #boot-splash .boot-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid #ecece8;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+        animation: boot-soft-breathe 1.6s ease-in-out infinite;
+      }
+      html[data-theme='dark'] #boot-splash .boot-icon {
+        border-color: #2e2e2e;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+      }
+      #boot-splash .boot-label {
+        font-size: 12px;
+        line-height: 16px;
+        letter-spacing: 0.025em;
+      }
+      @keyframes boot-soft-breathe {
+        0%,
+        100% {
+          opacity: 0.45;
+          transform: scale(0.9);
+        }
+        50% {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot-splash .boot-icon {
+          animation: none;
+          opacity: 1;
+          transform: none;
+        }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot-splash">
+        <div class="boot-icon">
+          <svg
+            viewBox="0 0 192 192"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            role="img"
+            aria-label="Donut"
+            style="display: block; width: 100%; height: 100%"
+          >
+            <rect width="192" height="192" fill="#f9f7f2" />
+            <circle cx="96" cy="96" r="70" fill="#f2ece2" />
+            <circle cx="96" cy="96" r="58" fill="#d79e6d" />
+            <circle cx="96" cy="96" r="54.5" fill="#221e1c" />
+            <path
+              d="M 61.8 76.2 A 39.5 39.5 0 0 1 93.2 56.6"
+              stroke="#4f4945"
+              stroke-width="4.8"
+              stroke-linecap="round"
+            />
+            <circle cx="96" cy="96" r="20.5" fill="#f2ece2" />
+            <circle cx="83" cy="59" r="4.2" fill="#f6d992" />
+            <circle cx="131" cy="73" r="4.2" fill="#f2b88c" />
+            <circle cx="59" cy="109" r="4" fill="#eea9b8" />
+            <circle cx="118" cy="129" r="4" fill="#a9ceb6" />
+          </svg>
+        </div>
+        <span class="boot-label">正在进入空间…</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

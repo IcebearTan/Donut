@@ -1,4 +1,5 @@
 import { Download, Share, Smartphone, X } from 'lucide-react'
+import { DonutLogo } from './DonutLogo'
 
 interface Props {
   canNativeInstall: boolean
@@ -29,10 +30,8 @@ export function PwaInstallModal({
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <img
-              src="/icons/icon-192.png"
-              alt="Donut"
-              className="w-9 h-9 rounded-xl"
+            <DonutLogo
+              className="w-9 h-9 rounded-xl shrink-0"
               style={{ border: '1px solid var(--border-subtle)' }}
             />
             <div>

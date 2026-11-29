@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { api, type LoginHintUser, type UserProfile } from '../api/client'
 import type { ThemePreference } from '../utils/theme'
+import { DonutLogo } from './DonutLogo'
 
 interface Props {
   themePreference: ThemePreference
@@ -145,10 +146,8 @@ export function LoginView({ themePreference, onSetTheme, onLoggedIn }: Props) {
         style={{ borderRight: '1px solid var(--border-subtle)' }}
       >
         <div className="flex items-center gap-3">
-          <img
-            src="/icons/icon-192.png"
-            alt="Donut"
-            className="w-9 h-9 rounded-xl object-cover"
+          <DonutLogo
+            className="w-9 h-9 rounded-xl shrink-0"
             style={{
               border: '1px solid var(--border-subtle)',
               boxShadow: 'var(--shadow-sm)',
@@ -225,10 +224,8 @@ export function LoginView({ themePreference, onSetTheme, onLoggedIn }: Props) {
         {/* Top bar: Mobile Brand + Theme Segmented Switch */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex lg:hidden items-center gap-2.5">
-            <img
-              src="/icons/icon-192.png"
-              alt="Donut"
-              className="w-8 h-8 rounded-xl object-cover"
+            <DonutLogo
+              className="w-8 h-8 rounded-xl shrink-0"
               style={{ border: '1px solid var(--border-subtle)' }}
             />
             <span className="text-[15px] font-semibold tracking-tight">Donut</span>

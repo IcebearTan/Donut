@@ -1485,5 +1485,7 @@ if FRONTEND_DIST.exists():
             headers = {}
             if full_path in ("sw.js", "manifest.webmanifest"):
                 headers["Cache-Control"] = "no-cache"
+            elif full_path.startswith("icons/"):
+                headers["Cache-Control"] = "public, max-age=604800"
             return FileResponse(candidate, headers=headers)
         return FileResponse(FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-cache"})

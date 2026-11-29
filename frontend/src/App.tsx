@@ -16,6 +16,7 @@ import {
   type UserProfile,
   type WorkbenchModuleItem,
 } from './api/client'
+import { DonutLogo } from './components/DonutLogo'
 import { LoginView } from './components/LoginView'
 import { SessionSidebar } from './components/SessionSidebar'
 import { ChatView } from './components/ChatView'
@@ -1282,7 +1283,7 @@ export function App() {
             boxShadow: 'var(--shadow-sm)',
           }}
         >
-          <img src="/icons/icon-192.png" alt="Donut" className="w-full h-full object-cover" />
+          <DonutLogo className="w-full h-full block" />
         </div>
         <span className="text-xs tracking-wide">正在进入空间…</span>
       </div>
