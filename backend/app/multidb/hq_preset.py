@@ -260,10 +260,25 @@ def ensure_hq_preset(conn: sqlite3.Connection, *, actor: str = "system") -> dict
     if ensure_reimbursements_preset(conn, actor=actor):
         created.append("reimbursements")
 
+    ensure_bridge_columns(conn, actor=actor)
+
     return {
         "created": created,
         "data_sources": ["projects", "tasks", "supplements", "reimbursements", "knowledge"],
     }
+
+
+def ensure_bridge_columns(conn: sqlite3.Connection, *, actor: str = "system") -> None:
+    """Idempotently ensure metadata columns used by Cockpit & Briefings plugins exist."""
+    specs = (
+        ("projects", "cockpit_meta", "驾驶舱扩展元数据", "text"),
+        ("tasks", "completed_time", "完成时刻", "text"),
+        ("knowledge", "briefing_meta", "简报元数据", "text"),
+    )
+    for ds_slug, key, name, ptype in specs:
+        ds = get_data_source(conn, ds_slug)
+        if not any(p["key"] == key for p in ds["properties"]):
+            add_property(conn, ds["id"], name=name, key=key, prop_type=ptype, actor=actor)
 
 
 def _seed_task_views(conn: sqlite3.Connection, task_ds_id: str) -> None:

@@ -17,6 +17,10 @@ from fastapi import HTTPException
 
 from .config import VAULT_DIR
 from .db import now_ms
+from .multidb.cockpit_bridge import (
+    load_cockpit_doc_from_multidb,
+    sync_cockpit_doc_to_multidb,
+)
 
 TZ_CN = datetime.timezone(datetime.timedelta(hours=8))
 VALID_TASK_STATUSES = ("待办", "进行中", "等待中", "已完成")
@@ -198,30 +202,28 @@ def _normalize_project(raw: Any, fallback_ts: int) -> dict[str, Any] | None:
 
 
 def _load_doc(user_id: str) -> dict[str, Any]:
-    path = get_cockpit_path(user_id)
+    legacy_path = VAULT_DIR / user_id / "workbench" / "cockpit.json"
+    doc = load_cockpit_doc_from_multidb(user_id, vault_dir=VAULT_DIR, legacy_path=legacy_path)
     ts = now_ms()
-    if not path.exists():
-        return {"version": 1, "updated_at": ts, "projects": []}
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(raw, dict):
-            raise ValueError("root must be dict")
-    except Exception:
-        return {"version": 1, "updated_at": ts, "projects": []}
     projects: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for item in (raw.get("projects") or []):
+    for item in (doc.get("projects") or []):
         norm = _normalize_project(item, ts)
         if norm and norm["id"] not in seen:
             seen.add(norm["id"])
             projects.append(norm)
-    return {"version": 1, "updated_at": int(raw.get("updated_at") or ts), "projects": projects}
+    return {
+        "version": 2,
+        "storage": "multidb",
+        "updated_at": int(doc.get("updated_at") or ts),
+        "projects": projects,
+    }
 
 
-def _save_doc(user_id: str, doc: dict[str, Any]) -> None:
-    doc["version"] = 1
+def _save_doc(user_id: str, doc: dict[str, Any], *, delete_missing: bool = False) -> None:
+    doc["version"] = 2
     doc["updated_at"] = now_ms()
-    _atomic_write_json(get_cockpit_path(user_id), doc)
+    sync_cockpit_doc_to_multidb(user_id, doc, vault_dir=VAULT_DIR, delete_missing=delete_missing)
 
 
 def _enrich_project(p: dict[str, Any], ref_today: str) -> dict[str, Any]:
@@ -350,7 +352,7 @@ def delete_cockpit_project(user_id: str, project_id: str) -> dict[str, Any]:
     doc["projects"] = [p for p in doc["projects"] if p["id"] != project_id]
     if len(doc["projects"]) == before:
         raise HTTPException(status_code=404, detail="项目不存在")
-    _save_doc(user_id, doc)
+    _save_doc(user_id, doc, delete_missing=True)
     return {"ok": True, "deleted": project_id, "state": build_cockpit_response(doc)}
 
 
@@ -453,7 +455,7 @@ def delete_cockpit_task(user_id: str, project_id: str, task_id: str) -> dict[str
     if len(proj["tasks"]) == before:
         raise HTTPException(status_code=404, detail="事项不存在")
     proj["updated_at"] = now_ms()
-    _save_doc(user_id, doc)
+    _save_doc(user_id, doc, delete_missing=True)
     return {"ok": True, "deleted": task_id, "state": build_cockpit_response(doc)}
 
 
@@ -508,6 +510,6 @@ def replace_cockpit_state(user_id: str, projects_raw: list[dict[str, Any]]) -> d
         if norm and norm["id"] not in seen:
             seen.add(norm["id"])
             projects.append(norm)
-    doc = {"version": 1, "updated_at": ts, "projects": projects}
-    _save_doc(user_id, doc)
+    doc = {"version": 2, "updated_at": ts, "projects": projects}
+    _save_doc(user_id, doc, delete_missing=True)
     return {"ok": True, **build_cockpit_response(doc)}
