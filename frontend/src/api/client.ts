@@ -830,6 +830,84 @@ export interface LedgerBillImportResult extends LedgerBillImportStats {
   skipped_duplicates: number
 }
 
+export interface CockpitPhase {
+  name: string
+  state: 'done' | 'active' | 'next'
+}
+
+export interface CockpitTask {
+  id: string
+  group: string
+  title: string
+  status: '待办' | '进行中' | '等待中' | '已完成'
+  deadline: string
+  deadline_nature: '已确认硬截止' | '个人计划' | '待确认'
+  parked: boolean
+  note: string
+  completed_at: string
+  completed_time: string
+  created_at: number
+  updated_at: number
+}
+
+export interface CockpitProject {
+  id: string
+  name: string
+  domain: string
+  north_star: string
+  ddl: { label: string; date: string; days_left: number | null } | null
+  next_node: { date: string; label: string }
+  phases: CockpitPhase[]
+  archived_wins: number
+  snapshot: {
+    facts: string[]
+    blockers: string[]
+    decisions: string[]
+  }
+  tasks: CockpitTask[]
+  groups: Array<{ name: string; items: CockpitTask[] }>
+  history: Array<{ date: string; text: string }>
+  counts: {
+    active: number
+    doing: number
+    waiting: number
+    parked: number
+    resolved_total: number
+  }
+  sort_order: number
+  created_at: number
+  updated_at: number
+}
+
+export interface CockpitTodayResolved {
+  task_id: string
+  project_id: string
+  project_name: string
+  title: string
+  time: string
+  updated_at: number
+}
+
+export interface CockpitState {
+  today: string
+  updated_at: number
+  domains: string[]
+  summary: {
+    today_resolved_count: number
+    active_projects_count: number
+    active_todos_count: number
+    nearest_ddl: {
+      project_id: string
+      project_name: string
+      label: string
+      date: string
+      days_left: number
+    } | null
+  }
+  today_resolved: CockpitTodayResolved[]
+  projects: CockpitProject[]
+}
+
 /** FastAPI 422 emits `detail` as a list of {loc, msg, type}; turn it into a readable sentence. */
 function formatErrorDetail(detail: unknown): string {
   if (Array.isArray(detail)) {
@@ -1386,6 +1464,13 @@ export const api = {
 
   // 时光简报 (Briefings)
   getBriefingsState: () => request<BriefingsState>('/portal-api/workbench/briefings/state'),
+
+  // 项目驾驶舱 (Project Cockpit)
+  getCockpitState: () => request<CockpitState>('/portal-api/workbench/cockpit/state'),
+  getCockpitProject: (projectId: string) =>
+    request<{ today: string; project: CockpitProject }>(
+      `/portal-api/workbench/cockpit/projects/${encodeURIComponent(projectId)}`,
+    ),
   updateBriefingsSettings: (patch: Partial<BriefingSettings>) =>
     request<{ ok: boolean; settings: BriefingSettings }>('/portal-api/workbench/briefings/settings', {
       method: 'PUT',

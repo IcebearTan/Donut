@@ -3,6 +3,7 @@ import { api, type ChatBriefingMeta, type UserProfile, type WorkbenchModuleItem 
 import { CronView } from './CronView'
 import { ReimbursementTab } from './ReimbursementTab'
 import { BriefingsTab } from './workbench/briefings/BriefingsTab'
+import { CockpitTab } from './workbench/cockpit/CockpitTab'
 import { FocusTab } from './workbench/FocusTab'
 import { LedgerTab } from './workbench/ledger/LedgerTab'
 import { PomodoroTab } from './workbench/pomodoro/PomodoroTab'
@@ -140,6 +141,7 @@ export function WorkbenchView({
         />
       )
     }
+    if (id === 'cockpit' && extension) return <CockpitTab userId={user.id} onToast={onToast} />
     return extension ? <MicroAppHost module={extension} onToast={onToast} /> : null
   }
 
