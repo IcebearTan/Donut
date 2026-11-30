@@ -296,6 +296,16 @@ def evaluate_formula(
                 ds, de = _extract_date_str(ev[0], "start"), _extract_date_str(ev[0], "end")
                 ref = _extract_date_str(ev[1]) if len(ev) > 1 else today
                 return bool(ds and de and ref and ds <= ref <= de)
+            if fn == "formatDate":
+                d1 = _extract_date_str(ev[0]) if ev else None
+                if not d1:
+                    return ""
+                fmt = str(ev[1]) if len(ev) > 1 else "YYYY-MM-DD"
+                return (
+                    fmt.replace("YYYY", d1[0:4])
+                    .replace("MM", d1[5:7])
+                    .replace("DD", d1[8:10])
+                )
             if fn == "length":
                 return len(ev[0]) if isinstance(ev[0], (str, list, dict)) else 0
             if fn == "concat":

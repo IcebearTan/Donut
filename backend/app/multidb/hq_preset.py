@@ -9,6 +9,7 @@ import sqlite3
 from typing import Any
 
 from .automations_revisions import create_automation
+from .hq_preset_extra import ensure_reimbursements_preset
 from .query_service import create_view
 from .schema_service import (
     add_property,
@@ -144,6 +145,7 @@ def ensure_hq_preset(conn: sqlite3.Connection, *, actor: str = "system") -> dict
                 {"key": "do_date", "name": "执行日期", "type": "date", "description": "原生支持单日或跨日执行窗口"},
                 {"key": "must_do_date", "name": "本人指定必做日", "type": "date"},
                 {"key": "parked", "name": "日程停放", "type": "checkbox", "description": "仅按用户点名停放，不删不伪装完成"},
+                {"key": "archived", "name": "已归档", "type": "checkbox", "description": "周归档后勾选，日常任务视图默认隐藏"},
                 {"key": "completed_at", "name": "完成日期", "type": "date"},
                 {"key": "progress_note", "name": "当前进展", "type": "text"},
                 {"key": "verification", "name": "核验态", "type": "verification"},
@@ -202,9 +204,9 @@ def ensure_hq_preset(conn: sqlite3.Connection, *, actor: str = "system") -> dict
                 {"key": "log_date", "name": "日期", "type": "date", "is_unique": True},
                 {"key": "ps_dha_1", "name": "PS+DHA ①", "type": "checkbox"},
                 {"key": "ps_dha_2", "name": "PS+DHA ②", "type": "checkbox"},
-                {"key": "item_3", "name": "保健品 ③", "type": "checkbox"},
-                {"key": "item_4", "name": "保健品 ④", "type": "checkbox"},
-                {"key": "item_5", "name": "保健品 ⑤", "type": "checkbox"},
+                {"key": "vit_b", "name": "复合维生素 B", "type": "checkbox"},
+                {"key": "liver_care", "name": "护肝片", "type": "checkbox"},
+                {"key": "vit_c", "name": "维生素 C", "type": "checkbox"},
                 {"key": "note", "name": "备注", "type": "text"},
             ],
             actor=actor,
@@ -228,8 +230,21 @@ def ensure_hq_preset(conn: sqlite3.Connection, *, actor: str = "system") -> dict
                 {"key": "title", "name": "标题", "type": "title", "is_system": True},
                 {
                     "key": "category", "name": "类别", "type": "select",
-                    "config": {"options": ["个人 SOP", "工作规范", "项目笔记", "周归档"], "strict_options": False},
+                    "config": {
+                        "options": [
+                            "个人 SOP",
+                            "工作规范",
+                            "使用说明",
+                            "日报",
+                            "工作周报",
+                            "周归档",
+                            "近况记录",
+                            "项目笔记",
+                        ],
+                        "strict_options": False,
+                    },
                 },
+                {"key": "doc_date", "name": "日期", "type": "date"},
                 {"key": "tags", "name": "标签", "type": "multi_select", "config": {"strict_options": False}},
                 {"key": "files", "name": "附件", "type": "files"},
             ],
@@ -241,13 +256,21 @@ def ensure_hq_preset(conn: sqlite3.Connection, *, actor: str = "system") -> dict
         )
         created.append("knowledge")
 
-    return {"created": created, "data_sources": ["projects", "tasks", "supplements", "knowledge"]}
+    # 5. Reimbursements ledger (报销台账)
+    if ensure_reimbursements_preset(conn, actor=actor):
+        created.append("reimbursements")
+
+    return {
+        "created": created,
+        "data_sources": ["projects", "tasks", "supplements", "reimbursements", "knowledge"],
+    }
 
 
 def _seed_task_views(conn: sqlite3.Connection, task_ds_id: str) -> None:
     active_unparked = [
         {"property": "status", "op": "status_group_is_not", "value": "complete"},
         {"property": "parked", "op": "checkbox_is", "value": False},
+        {"property": "archived", "op": "checkbox_is", "value": False},
     ]
     create_view(
         conn, task_ds_id, name="今日必须", slug="today_must", view_type="list",
@@ -282,6 +305,7 @@ def _seed_task_views(conn: sqlite3.Connection, task_ds_id: str) -> None:
             "operator": "and",
             "filters": [
                 {"property": "status", "op": "status_group_is_not", "value": "complete"},
+                {"property": "archived", "op": "checkbox_is", "value": False},
                 {"property": "deadline", "op": "date_before", "value": "$today"},
                 {"property": "deadline_nature", "op": "enum_is", "value": "已确认硬截止"},
             ],
@@ -294,6 +318,7 @@ def _seed_task_views(conn: sqlite3.Connection, task_ds_id: str) -> None:
             "operator": "and",
             "filters": [
                 {"property": "status", "op": "status_group_is_not", "value": "complete"},
+                {"property": "archived", "op": "checkbox_is", "value": False},
                 {"property": "project", "op": "relation_is_empty"},
             ],
         },
@@ -301,10 +326,16 @@ def _seed_task_views(conn: sqlite3.Connection, task_ds_id: str) -> None:
     create_view(
         conn, task_ds_id, name="等待与停放", slug="waiting_parked", view_type="list",
         filter_ast={
-            "operator": "or",
+            "operator": "and",
             "filters": [
-                {"property": "parked", "op": "checkbox_is", "value": True},
-                {"property": "status", "op": "enum_is", "value": "等待中"},
+                {"property": "archived", "op": "checkbox_is", "value": False},
+                {
+                    "operator": "or",
+                    "filters": [
+                        {"property": "parked", "op": "checkbox_is", "value": True},
+                        {"property": "status", "op": "enum_is", "value": "等待中"},
+                    ],
+                },
             ],
         },
     )

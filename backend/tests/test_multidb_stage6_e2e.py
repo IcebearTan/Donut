@@ -68,7 +68,7 @@ class MultiDbStage6E2ETest(unittest.TestCase):
         # 2) Initialize HQ preset for bear via agent API (idempotent!)
         r_init = self.client.post("/portal-api/agent/multidb/preset/hq", headers=self._agent("main"))
         self.assertEqual(r_init.status_code, 200, r_init.text)
-        self.assertEqual(len(r_init.json()["created"]), 4)
+        self.assertEqual(len(r_init.json()["created"]), 5)
         self.assertEqual(
             self.client.post("/portal-api/agent/multidb/preset/hq", headers=self._agent("main")).json()["created"],
             [],
