@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from .auth import get_current_user
 from .reimbursement_routes import router as reimbursement_router
 from .workbench_briefings_routes import router as briefings_router
+from .workbench_cockpit_routes import router as cockpit_router
 from .workbench_ledger_routes import router as ledger_router
 from .workbench_pomodoro_routes import router as pomodoro_router
 from .workbench_apps import (
@@ -33,6 +34,7 @@ router.include_router(reimbursement_router)
 router.include_router(ledger_router)
 router.include_router(pomodoro_router)
 router.include_router(briefings_router)
+router.include_router(cockpit_router)
 
 
 class FocusExternalLinkPayload(BaseModel):

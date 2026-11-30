@@ -18,6 +18,7 @@ RESERVED_MODULE_IDS = {
     "ledger",
     "pomodoro",
     "briefings",
+    "cockpit",
     "apps",
     "schedule",
 }
@@ -78,6 +79,15 @@ BUILTIN_PLUGINS = [
         "name": "时光简报",
         "description": "默认每日简报，可按需配置板块并扩展周报/月报/年报，主对话轻量卡片直达",
         "icon": "newspaper",
+        "default_users": {"bear", "her"},
+        "removable": False,
+    },
+    {
+        "id": "cockpit",
+        "kind": "builtin",
+        "name": "项目驾驶舱",
+        "description": "分项目追踪硬截止、关键节点、推进阶段与思路快照，全程由 Donut 副驾驶通过 API 维护",
+        "icon": "layout-grid",
         "default_users": {"bear", "her"},
         "removable": False,
     },
