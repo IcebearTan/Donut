@@ -75,6 +75,8 @@ from .source_routes import router as source_router
 from .status import get_companion_status
 from .titler import generate_smart_title
 from .workbench_cockpit_routes import agent_router as cockpit_agent_router
+from .multidb_routes import agent_router as multidb_agent_router
+from .multidb_routes import user_router as multidb_user_router
 from .workbench_routes import router as workbench_router
 from .vault import (
     browse_user_vault,
@@ -111,6 +113,8 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Donut API", lifespan=lifespan)
 app.include_router(workbench_router)
 app.include_router(cockpit_agent_router)
+app.include_router(multidb_user_router)
+app.include_router(multidb_agent_router)
 app.include_router(notify_router)
 app.include_router(source_router)
 # CSRF origin check on mutating /portal-api/* calls + nosniff / no-referrer response headers.
