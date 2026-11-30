@@ -141,8 +141,16 @@ def start_detached_run(
             run.broadcast({"type": "error", "message": run.error})
         finally:
             final_content = "".join(run.content_parts)
+            if run.error:
+                notice = f"> 本次执行意外中断：{run.error}"
+                final_content = f"{final_content.rstrip()}\n\n{notice}" if final_content.strip() else notice
             final_thinking = "".join(run.thinking_parts)
-            final_tools = list(run.tools_map.values())
+            # Never leave stale "running" spinners persisted after a run ends or aborts
+            terminal_status = "error" if (run.error or cancelled) else "done"
+            final_tools = [
+                {**t, "status": terminal_status} if t.get("status") == "running" else t
+                for t in run.tools_map.values()
+            ]
             if not run.usage:
                 run.usage = {"elapsed_ms": int((time.monotonic() - run.started_mono) * 1000)}
 

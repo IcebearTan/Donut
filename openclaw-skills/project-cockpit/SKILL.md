@@ -61,9 +61,66 @@ python3 tools/cockpit_tool.py update-snapshot \
   --decisions-json '["新板加 ADC、0Ω 隔离电阻与 BNC 转接头"]' \
   --append-history "确认前端拖尾不影响探头激励"
 
-# 8) 整库同步（例如从 Notion HQ 一次性导入/刷新全部项目）
+# 8) 整库同步（例如从 Notion HQ 一次性导入/刷新全部项目，支持文件或 --file - 读 stdin）
 python3 tools/cockpit_tool.py sync-json --file /tmp/cockpit_projects.json
 ```
+
+## 三、`sync-json` 完整 JSON Schema（直接按此结构生成，无需翻找 Portal 源码）
+
+`--file` 可传 `{"projects": [...]}` 或直接传项目数组 `[...]`。所有缺失字段由后端自动补齐规范化：
+
+```json
+{
+  "projects": [
+    {
+      "id": "ultrasound",
+      "name": "可穿戴柔性超声",
+      "domain": "科研",
+      "north_star": "定位收发链路衰减根因，推进含 ADC 新板联调",
+      "ddl": {"label": "中期检查", "date": "2026-12-15"},
+      "next_node": {"date": "12-01", "label": "实测前端拖尾对探头激励的影响"},
+      "phases": [
+        {"name": "供电与增益", "state": "done"},
+        {"name": "信号排查", "state": "active"},
+        {"name": "新板联调", "state": "next"}
+      ],
+      "tasks": [
+        {
+          "id": "u1",
+          "group": "信号链路排查",
+          "title": "测试接收前端拖尾对探头激励的影响",
+          "status": "进行中",
+          "deadline": "",
+          "deadline_nature": "待确认",
+          "parked": false,
+          "completed_at": "",
+          "note": "实测波形"
+        }
+      ],
+      "snapshot": {
+        "facts": ["电池供电底噪下降"],
+        "blockers": ["MD0101 与 C701 两级小信号衰减"],
+        "decisions": ["新板加 ADC 与 BNC 转接头"]
+      },
+      "history": [
+        {"date": "11-29", "text": "完成供电降噪验证"}
+      ],
+      "archived_wins": 3
+    }
+  ]
+}
+```
+
+- `ddl`：仅当存在外部已确认硬截止时填写 `{"label": "...", "date": "YYYY-MM-DD"}`，否则传 `null`。
+- `phases[].state`：`done` | `active` | `next`。
+- `tasks[].status`：`待办` | `进行中` | `等待中` | `已完成`；`deadline_nature`：`已确认硬截止` | `个人计划` | `待确认`；`completed_at` 为 UTC+8 `YYYY-MM-DD`（未完成或历史无日期留空 `""`）。
+- `archived_wins`：非负整数，代表已归档/历史完成数，后端会自动与未归档已完成任务相加得到项目累计已解决数。
+
+## 四、从 Notion 批量同步快路径
+
+1. 用 `notion-query-data-sources`（SQL 模式）分 2 次轻量查询拉取「项目与领域」全部行与「任务与随手记」关键列（按需分批筛选，避免单次拉取过大正文或逐页串行慢拉）。
+2. 仅对核心活跃项目按需抓取少量页面正文提炼 `snapshot`（`facts`/`blockers`/`decisions`），无需搜索本地 Portal 源码或遍历全部历史归档页。
+3. 直接写出 `/tmp/cockpit_projects.json` 并调用 `python3 tools/cockpit_tool.py sync-json --file /tmp/cockpit_projects.json` 一次落盘完成。
 
 <!-- USER-RULES-START -->
 <!-- 在此区块内补充个人细化规则、习惯口径或偏好；官方技能升级会自动保留本区块，也可将长篇规则写入同目录 LOCAL.md。 -->

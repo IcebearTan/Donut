@@ -289,7 +289,10 @@ async def stream_openclaw_response(
 
     async def _http_reader() -> None:
         splitter = _InlineThinkSplitter()
-        timeout = httpx.Timeout(connect=15.0, read=180.0, write=30.0, pool=15.0)
+        # OpenClaw's HTTP /v1/responses stream stays silent while internal tools run (tool
+        # progress flows via the WS sidecar above), so keep read timeout generous (15 min)
+        # to avoid aborting long multi-tool workflows like Notion bulk syncs.
+        timeout = httpx.Timeout(connect=15.0, read=900.0, write=30.0, pool=15.0)
         try:
             async with httpx.AsyncClient(timeout=timeout) as client:
                 async with client.stream(
@@ -418,8 +421,16 @@ async def stream_openclaw_response(
                     {"type": "error", "message": "无法连接到 OpenClaw Gateway，请确认后台服务已启动。"},
                 )
             )
+        except httpx.ReadTimeout:
+            await queue.put(
+                (
+                    "http_event",
+                    {"type": "error", "message": "等待助手响应超时（超过 15 分钟无输出），已中止本次连接。"},
+                )
+            )
         except Exception as exc:
-            await queue.put(("http_event", {"type": "error", "message": f"流式连接中断: {exc}"}))
+            detail = str(exc).strip() or type(exc).__name__
+            await queue.put(("http_event", {"type": "error", "message": f"流式连接中断: {detail}"}))
         finally:
             await queue.put(("http_eof", None))
 

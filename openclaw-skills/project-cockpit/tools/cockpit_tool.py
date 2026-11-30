@@ -245,10 +245,22 @@ def main() -> int:
             payload["archived_wins"] = args.archived_wins
         out = _call_portal("PATCH", f"/portal-api/agent/cockpit/projects/{_q(args.project)}/snapshot", payload)
     elif args.cmd == "sync-json":
-        raw_text = Path(args.file).read_text(encoding="utf-8") if args.file else (args.json or "[]")
+        if args.file == "-":
+            raw_text = sys.stdin.read()
+        elif args.file:
+            raw_text = Path(args.file).read_text(encoding="utf-8")
+        else:
+            raw_text = args.json or "[]"
         parsed = json.loads(raw_text)
         projects = parsed["projects"] if isinstance(parsed, dict) and "projects" in parsed else parsed
-        out = _call_portal("PUT", "/portal-api/agent/cockpit/state", {"projects": projects})
+        res = _call_portal("PUT", "/portal-api/agent/cockpit/state", {"projects": projects})
+        st = res.get("state") or {}
+        out = {
+            "ok": bool(res.get("ok", True)),
+            "project_count": len(st.get("projects") or []),
+            "project_ids": [p.get("id") for p in (st.get("projects") or [])],
+            "summary": st.get("summary") or {},
+        }
     else:
         raise SystemExit(f"Unknown command: {args.cmd}")
 
