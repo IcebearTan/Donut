@@ -40,19 +40,18 @@ export function CockpitProjectFocus({ projects, selectedId, onSelectProject }: P
                 onSelectProject(item.id)
                 setShowHistory(false)
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs pressable cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs pressable cursor-pointer"
               style={
                 active
                   ? {
                       background: itemTone.bg,
                       color: itemTone.text,
-                      border: `1px solid ${itemTone.border}`,
-                      fontWeight: 600,
+                      fontWeight: 500,
                     }
                   : {
                       background: 'var(--bg-surface)',
                       color: 'var(--text-secondary)',
-                      border: '1px solid var(--border-subtle)',
+                      boxShadow: 'var(--shadow-sm)',
                       fontWeight: 400,
                     }
               }
@@ -68,7 +67,7 @@ export function CockpitProjectFocus({ projects, selectedId, onSelectProject }: P
       </div>
 
       {/* Project Focus Hero Card */}
-      <section className="cockpit-card rounded-2xl overflow-hidden animate-stagger-in">
+      <section className="cockpit-card rounded-3xl overflow-hidden animate-stagger-in">
         <div className="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
@@ -78,7 +77,7 @@ export function CockpitProjectFocus({ projects, selectedId, onSelectProject }: P
               />
               <h2 className="text-xl font-semibold tracking-tight">{project.name}</h2>
               <span
-                className="px-2 py-0.5 rounded-md text-xs font-medium"
+                className="px-2.5 py-0.5 rounded-full text-xs font-medium"
                 style={{
                   background: projectTone.bg,
                   color: projectTone.text,

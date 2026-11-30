@@ -41,12 +41,12 @@ export function CockpitProjectCard({ project: p, index, onOpenProject }: Props) 
   return (
     <article
       onClick={() => onOpenProject(p.id)}
-      className="group cockpit-card cockpit-card-interactive rounded-2xl p-5 flex flex-col justify-between gap-4 animate-stagger-in cursor-pointer"
+      className="group cockpit-card cockpit-card-interactive rounded-3xl p-5 flex flex-col justify-between gap-5 animate-stagger-in cursor-pointer"
       style={{ animationDelay: `${Math.min(index * 35, 210)}ms` }}
     >
-      {/* Top: Title + Notion Color Category Pill */}
-      <div className="space-y-2">
-        <div className="flex items-start justify-between gap-3">
+      {/* Top: Title + Soft Morandi Category Pill */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span
               className="w-2 h-2 rounded-full shrink-0"
@@ -57,7 +57,7 @@ export function CockpitProjectCard({ project: p, index, onOpenProject }: Props) 
 
           <div className="flex items-center gap-1.5 shrink-0">
             <span
-              className="px-2 py-0.5 rounded-md text-xs font-medium"
+              className="px-2.5 py-0.5 rounded-full text-xs font-medium"
               style={{
                 background: tone.bg,
                 color: tone.text,
@@ -83,18 +83,15 @@ export function CockpitProjectCard({ project: p, index, onOpenProject }: Props) 
         )}
       </div>
 
-      {/* Middle: Flat Notion-style Property Rows (Zero nested card boxes) */}
-      <div
-        className="space-y-2.5 pt-3 text-xs"
-        style={{ borderTop: '1px solid var(--border-subtle)' }}
-      >
+      {/* Middle: Clean Borderless Property Rows */}
+      <div className="space-y-2.5 text-xs">
         {/* Row 1: DDL or Continuous Cadence */}
         <div className="flex items-center justify-between gap-3 min-h-[22px]">
           <span
             className="inline-flex items-center gap-1.5 shrink-0"
             style={{ color: 'var(--text-muted)' }}
           >
-            <CalendarClock size={13} strokeWidth={1.8} />
+            <CalendarClock size={13} strokeWidth={1.75} />
             <span>{p.ddl ? '截止节点' : '推进节奏'}</span>
           </span>
 
@@ -116,7 +113,7 @@ export function CockpitProjectCard({ project: p, index, onOpenProject }: Props) 
           ) : (
             <div className="flex items-center gap-2 min-w-0">
               <span
-                className="px-2 py-0.5 rounded-md text-[11px] font-medium shrink-0"
+                className="px-2.5 py-0.5 rounded-full text-[11px] font-medium shrink-0"
                 style={{
                   background: 'var(--bg-elevated)',
                   color: 'var(--text-secondary)',
@@ -139,7 +136,7 @@ export function CockpitProjectCard({ project: p, index, onOpenProject }: Props) 
             className="inline-flex items-center gap-1.5 shrink-0"
             style={{ color: 'var(--text-muted)' }}
           >
-            <ListTodo size={13} strokeWidth={1.8} />
+            <ListTodo size={13} strokeWidth={1.75} />
             <span>当前待办</span>
           </span>
 
@@ -150,7 +147,7 @@ export function CockpitProjectCard({ project: p, index, onOpenProject }: Props) 
             {statusChips.map((chip) => (
               <span
                 key={chip.label}
-                className="px-1.5 py-0.5 rounded text-[11px] font-medium leading-none"
+                className="px-2 py-0.5 rounded-full text-[11px] font-medium leading-none"
                 style={{ background: chip.bg, color: chip.text }}
               >
                 {chip.label}
@@ -158,7 +155,7 @@ export function CockpitProjectCard({ project: p, index, onOpenProject }: Props) 
             ))}
             {p.counts.active === 0 && (
               <span
-                className="px-1.5 py-0.5 rounded text-[11px] font-medium leading-none"
+                className="px-2 py-0.5 rounded-full text-[11px] font-medium leading-none"
                 style={{
                   background: 'var(--notion-emerald-bg)',
                   color: 'var(--notion-emerald-text)',
@@ -176,7 +173,7 @@ export function CockpitProjectCard({ project: p, index, onOpenProject }: Props) 
             className="inline-flex items-center gap-1.5 shrink-0"
             style={{ color: 'var(--text-muted)' }}
           >
-            <Compass size={13} strokeWidth={1.8} />
+            <Compass size={13} strokeWidth={1.75} />
             <span>下一步</span>
           </span>
 
@@ -204,11 +201,8 @@ export function CockpitProjectCard({ project: p, index, onOpenProject }: Props) 
         </div>
       </div>
 
-      {/* Footer: Phase Rail + Resolved Count */}
-      <div
-        className="pt-3 flex items-center justify-between gap-3"
-        style={{ borderTop: '1px solid var(--border-subtle)' }}
-      >
+      {/* Footer: Phase Rail + Resolved Count (Borderless breathing space) */}
+      <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           {p.phases.length > 0 ? (
             <CockpitPhaseRail phases={p.phases} accentColor={tone.accent} />

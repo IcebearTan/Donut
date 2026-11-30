@@ -63,50 +63,50 @@ html[data-theme="light"] {
   --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.08);
   --radius-card: 16px;
 
-  /* Notion-inspired Semantic Palette (Light) */
-  --notion-blue-bg: #eef5fc;
-  --notion-blue-text: #1d5fa7;
-  --notion-blue-border: #d0e3f7;
-  --notion-blue-accent: #2e7dd1;
+  /* Soft Muted Morandi Palette (Light — Zero Neon) */
+  --notion-blue-bg: #eef2f6;
+  --notion-blue-text: #476078;
+  --notion-blue-border: transparent;
+  --notion-blue-accent: #6f8ba6;
 
-  --notion-purple-bg: #f4effa;
-  --notion-purple-text: #6940a5;
-  --notion-purple-border: #e1d4f4;
-  --notion-purple-accent: #8256c7;
+  --notion-purple-bg: #f3f0f6;
+  --notion-purple-text: #635275;
+  --notion-purple-border: transparent;
+  --notion-purple-accent: #8b78a1;
 
-  --notion-emerald-bg: #edf7f1;
-  --notion-emerald-text: #1f6f4a;
-  --notion-emerald-border: #cbe8d7;
-  --notion-emerald-accent: #289462;
+  --notion-emerald-bg: #eef4f0;
+  --notion-emerald-text: #436652;
+  --notion-emerald-border: transparent;
+  --notion-emerald-accent: #6b917b;
 
-  --notion-amber-bg: #fdf4e7;
-  --notion-amber-text: #a1550b;
-  --notion-amber-border: #f4dcb8;
-  --notion-amber-accent: #d97706;
+  --notion-amber-bg: #f6f2ea;
+  --notion-amber-text: #7c613d;
+  --notion-amber-border: transparent;
+  --notion-amber-accent: #a8895c;
 
-  --notion-rose-bg: #fceff2;
-  --notion-rose-text: #b42d53;
-  --notion-rose-border: #f5cfd9;
-  --notion-rose-accent: #e04671;
+  --notion-rose-bg: #f7f0f1;
+  --notion-rose-text: #875059;
+  --notion-rose-border: transparent;
+  --notion-rose-accent: #b0757f;
 
-  --notion-cyan-bg: #ebf7f9;
-  --notion-cyan-text: #166c7c;
-  --notion-cyan-border: #c6e6ec;
-  --notion-cyan-accent: #1e96ab;
+  --notion-cyan-bg: #eef4f5;
+  --notion-cyan-text: #44676e;
+  --notion-cyan-border: transparent;
+  --notion-cyan-accent: #6d9299;
 
-  --notion-indigo-bg: #eff1fd;
-  --notion-indigo-text: #3d4db7;
-  --notion-indigo-border: #d5dbf8;
-  --notion-indigo-accent: #5465d6;
+  --notion-indigo-bg: #f0f1f7;
+  --notion-indigo-text: #51587a;
+  --notion-indigo-border: transparent;
+  --notion-indigo-accent: #7880a6;
 
-  --notion-stone-bg: #f3f1ed;
-  --notion-stone-text: #645546;
-  --notion-stone-border: #e2dcd3;
-  --notion-stone-accent: #8c7864;
+  --notion-stone-bg: #f3f2ef;
+  --notion-stone-text: #66615a;
+  --notion-stone-border: transparent;
+  --notion-stone-accent: #918b82;
 
   --cockpit-canvas: #f7f7f5;
-  --cockpit-card-hover-border: #d6d6ce;
-  --cockpit-card-hover-shadow: 0 12px 28px rgba(15, 23, 42, 0.075);
+  --cockpit-card-hover-border: transparent;
+  --cockpit-card-hover-shadow: var(--shadow-md);
 }
 
 html[data-theme="dark"] {
@@ -163,50 +163,50 @@ html[data-theme="dark"] {
   --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.45);
   --radius-card: 16px;
 
-  /* Notion-inspired Semantic Palette (Dark) */
-  --notion-blue-bg: rgba(56, 139, 253, 0.16);
-  --notion-blue-text: #79b8ff;
-  --notion-blue-border: rgba(56, 139, 253, 0.30);
-  --notion-blue-accent: #58a6ff;
+  /* Soft Muted Morandi Palette (Dark — Zero Neon) */
+  --notion-blue-bg: rgba(125, 152, 178, 0.14);
+  --notion-blue-text: #a5bdd4;
+  --notion-blue-border: transparent;
+  --notion-blue-accent: #7d98b2;
 
-  --notion-purple-bg: rgba(163, 113, 247, 0.16);
-  --notion-purple-text: #c9a7ff;
-  --notion-purple-border: rgba(163, 113, 247, 0.30);
-  --notion-purple-accent: #b388ff;
+  --notion-purple-bg: rgba(155, 138, 178, 0.14);
+  --notion-purple-text: #c0b1d4;
+  --notion-purple-border: transparent;
+  --notion-purple-accent: #9b8ab2;
 
-  --notion-emerald-bg: rgba(63, 185, 80, 0.15);
-  --notion-emerald-text: #6ee7a8;
-  --notion-emerald-border: rgba(63, 185, 80, 0.30);
-  --notion-emerald-accent: #4ade80;
+  --notion-emerald-bg: rgba(122, 160, 138, 0.14);
+  --notion-emerald-text: #a1c2ae;
+  --notion-emerald-border: transparent;
+  --notion-emerald-accent: #7aa08a;
 
-  --notion-amber-bg: rgba(245, 158, 11, 0.16);
-  --notion-amber-text: #fbbf24;
-  --notion-amber-border: rgba(245, 158, 11, 0.30);
-  --notion-amber-accent: #f59e0b;
+  --notion-amber-bg: rgba(180, 150, 108, 0.14);
+  --notion-amber-text: #cfb691;
+  --notion-amber-border: transparent;
+  --notion-amber-accent: #b4966c;
 
-  --notion-rose-bg: rgba(244, 63, 94, 0.16);
-  --notion-rose-text: #fda4af;
-  --notion-rose-border: rgba(244, 63, 94, 0.30);
-  --notion-rose-accent: #fb7185;
+  --notion-rose-bg: rgba(182, 128, 136, 0.14);
+  --notion-rose-text: #d1a1a8;
+  --notion-rose-border: transparent;
+  --notion-rose-accent: #b68088;
 
-  --notion-cyan-bg: rgba(34, 211, 238, 0.15);
-  --notion-cyan-text: #67e8f9;
-  --notion-cyan-border: rgba(34, 211, 238, 0.28);
-  --notion-cyan-accent: #22d3ee;
+  --notion-cyan-bg: rgba(120, 158, 166, 0.14);
+  --notion-cyan-text: #9ec0c7;
+  --notion-cyan-border: transparent;
+  --notion-cyan-accent: #789ea6;
 
-  --notion-indigo-bg: rgba(129, 140, 248, 0.16);
-  --notion-indigo-text: #a5b4fc;
-  --notion-indigo-border: rgba(129, 140, 248, 0.30);
-  --notion-indigo-accent: #818cf8;
+  --notion-indigo-bg: rgba(134, 142, 180, 0.14);
+  --notion-indigo-text: #aeb5d6;
+  --notion-indigo-border: transparent;
+  --notion-indigo-accent: #868eb4;
 
-  --notion-stone-bg: rgba(168, 162, 158, 0.16);
-  --notion-stone-text: #d6d3d1;
-  --notion-stone-border: rgba(168, 162, 158, 0.28);
-  --notion-stone-accent: #a8a29e;
+  --notion-stone-bg: rgba(158, 152, 144, 0.14);
+  --notion-stone-text: #bab5ae;
+  --notion-stone-border: transparent;
+  --notion-stone-accent: #9e9890;
 
   --cockpit-canvas: #242424;
-  --cockpit-card-hover-border: #484848;
-  --cockpit-card-hover-shadow: 0 14px 32px rgba(0, 0, 0, 0.48);
+  --cockpit-card-hover-border: transparent;
+  --cockpit-card-hover-shadow: var(--shadow-md);
 }
 
 .sidebar-row {
@@ -823,16 +823,15 @@ body {
 
 .cockpit-card {
   background: var(--bg-surface);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-sm);
+  border: none;
+  box-shadow: var(--shadow-card);
   transition:
     transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 180ms ease,
-    border-color 180ms ease;
+    background-color 180ms ease;
 }
 .cockpit-card-interactive:hover {
   transform: translateY(-2px);
-  border-color: var(--cockpit-card-hover-border);
   box-shadow: var(--cockpit-card-hover-shadow);
 }
 .cockpit-card-interactive:active {

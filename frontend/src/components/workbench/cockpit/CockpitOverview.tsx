@@ -50,7 +50,7 @@ export function CockpitOverview({
 
       {/* 2. Today Resolved Strip */}
       <section
-        className="cockpit-card rounded-2xl px-5 py-3.5 animate-stagger-in"
+        className="cockpit-card rounded-3xl px-5 py-3.5 animate-stagger-in"
         style={{ animationDelay: '130ms' }}
       >
         {todayResolved.length === 0 ? (
@@ -63,7 +63,7 @@ export function CockpitOverview({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium"
                   style={{
                     background: 'var(--notion-emerald-bg)',
                     color: 'var(--notion-emerald-text)',
@@ -88,7 +88,7 @@ export function CockpitOverview({
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <span
-                      className="w-4 h-4 rounded-md flex items-center justify-center shrink-0"
+                      className="w-4 h-4 rounded-full flex items-center justify-center shrink-0"
                       style={{
                         background: 'var(--notion-emerald-bg)',
                         color: 'var(--notion-emerald-text)',
@@ -101,7 +101,7 @@ export function CockpitOverview({
                     </span>
                   </div>
                   <span
-                    className="px-2 py-0.5 rounded text-[11px] shrink-0"
+                    className="px-2 py-0.5 rounded-full text-[11px] shrink-0"
                     style={{
                       background: 'var(--bg-elevated)',
                       color: 'var(--text-secondary)',
@@ -116,7 +116,7 @@ export function CockpitOverview({
         )}
       </section>
 
-      {/* 3. Notion-Style Color-Coded Domain Filter + Sort */}
+      {/* 3. Soft Borderless Domain Filter + Sort */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
         <div className="flex flex-wrap gap-1.5">
           {domainOptions.map((domain) => {
@@ -129,26 +129,24 @@ export function CockpitOverview({
                 key={domain}
                 type="button"
                 onClick={() => onChangeDomain(domain)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs pressable cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs pressable cursor-pointer"
                 style={
                   active
                     ? isAll
                       ? {
                           background: 'var(--accent)',
                           color: 'var(--accent-contrast)',
-                          border: '1px solid transparent',
-                          fontWeight: 600,
+                          fontWeight: 500,
                         }
                       : {
                           background: tone.bg,
                           color: tone.text,
-                          border: `1px solid ${tone.border}`,
-                          fontWeight: 600,
+                          fontWeight: 500,
                         }
                     : {
                         background: 'var(--bg-surface)',
                         color: 'var(--text-secondary)',
-                        border: '1px solid var(--border-subtle)',
+                        boxShadow: 'var(--shadow-sm)',
                         fontWeight: 400,
                       }
                 }
@@ -161,7 +159,7 @@ export function CockpitOverview({
                 )}
                 <span>{domain}</span>
                 <span
-                  className="text-[11px] tabular-nums opacity-70"
+                  className="text-[11px] tabular-nums opacity-65"
                   style={{ color: active && !isAll ? tone.text : undefined }}
                 >
                   {count}
@@ -172,8 +170,8 @@ export function CockpitOverview({
         </div>
 
         <div
-          className="inline-flex p-0.5 rounded-lg text-xs"
-          style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
+          className="inline-flex p-0.5 rounded-full text-xs"
+          style={{ background: 'var(--bg-elevated)' }}
         >
           {(['urgency', 'default'] as const).map((mode) => {
             const active = sortMode === mode
@@ -182,7 +180,7 @@ export function CockpitOverview({
                 key={mode}
                 type="button"
                 onClick={() => onChangeSort(mode)}
-                className="px-3 py-1 rounded-md pressable cursor-pointer"
+                className="px-3 py-1 rounded-full pressable cursor-pointer"
                 style={{
                   background: active ? 'var(--bg-surface)' : 'transparent',
                   color: active ? 'var(--text-primary)' : 'var(--text-muted)',

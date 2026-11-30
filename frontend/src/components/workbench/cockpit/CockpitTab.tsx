@@ -89,14 +89,11 @@ export function CockpitTab({ userId, onToast }: Props) {
   return (
     <div data-testid="cockpit-tab" className="space-y-5">
       {/* Header */}
-      <header
-        className="flex items-center justify-between gap-4 pb-4"
-        style={{ borderBottom: '1px solid var(--border-subtle)' }}
-      >
+      <header className="flex items-center justify-between gap-4 pb-1">
         <div className="flex items-center gap-3 min-w-0">
           <div
             className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
-            style={COCKPIT_CARD_STYLE}
+            style={{ background: 'var(--bg-surface)', boxShadow: 'var(--shadow-sm)' }}
           >
             <LayoutGrid size={17} style={{ color: 'var(--text-primary)' }} />
           </div>
@@ -106,7 +103,7 @@ export function CockpitTab({ userId, onToast }: Props) {
         <div className="flex items-center gap-2 shrink-0">
           <div
             className="inline-flex p-1 rounded-full"
-            style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
+            style={{ background: 'var(--bg-elevated)' }}
           >
             {(['overview', 'detail'] as const).map((tab) => {
               const active = activeTab === tab

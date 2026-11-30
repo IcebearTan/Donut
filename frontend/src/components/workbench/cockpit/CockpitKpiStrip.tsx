@@ -32,21 +32,17 @@ export function CockpitKpiStrip({ state, replayKey, onOpenProject }: Props) {
   )
 
   return (
-    <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+    <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
       {/* 1. Today Resolved */}
       <div
-        className="cockpit-card rounded-2xl px-5 py-4 flex flex-col justify-between gap-2.5 animate-stagger-in"
+        className="cockpit-card rounded-3xl px-5 py-4 flex flex-col justify-between gap-2.5 animate-stagger-in"
         style={{ animationDelay: '0ms' }}
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
             今日已解决
           </span>
-          <CheckCircle2
-            size={15}
-            strokeWidth={1.8}
-            style={{ color: 'var(--notion-emerald-accent)' }}
-          />
+          <CheckCircle2 size={15} strokeWidth={1.75} style={{ color: 'var(--text-muted)' }} />
         </div>
         <div className="flex items-baseline gap-1.5">
           <span
@@ -71,18 +67,14 @@ export function CockpitKpiStrip({ state, replayKey, onOpenProject }: Props) {
 
       {/* 2. Active Projects */}
       <div
-        className="cockpit-card rounded-2xl px-5 py-4 flex flex-col justify-between gap-2.5 animate-stagger-in"
+        className="cockpit-card rounded-3xl px-5 py-4 flex flex-col justify-between gap-2.5 animate-stagger-in"
         style={{ animationDelay: '35ms' }}
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
             活跃项目
           </span>
-          <FolderKanban
-            size={15}
-            strokeWidth={1.8}
-            style={{ color: 'var(--notion-blue-accent)' }}
-          />
+          <FolderKanban size={15} strokeWidth={1.75} style={{ color: 'var(--text-muted)' }} />
         </div>
         <div className="flex items-baseline gap-1.5">
           <span className="text-[32px] font-bold tracking-tight tabular-nums leading-none">
@@ -99,18 +91,14 @@ export function CockpitKpiStrip({ state, replayKey, onOpenProject }: Props) {
 
       {/* 3. Active Todos */}
       <div
-        className="cockpit-card rounded-2xl px-5 py-4 flex flex-col justify-between gap-2.5 animate-stagger-in"
+        className="cockpit-card rounded-3xl px-5 py-4 flex flex-col justify-between gap-2.5 animate-stagger-in"
         style={{ animationDelay: '70ms' }}
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-[13px] font-medium" style={{ color: 'var(--text-secondary)' }}>
             当前待办
           </span>
-          <ListTodo
-            size={15}
-            strokeWidth={1.8}
-            style={{ color: 'var(--notion-amber-accent)' }}
-          />
+          <ListTodo size={15} strokeWidth={1.75} style={{ color: 'var(--text-muted)' }} />
         </div>
         <div className="flex items-baseline gap-1.5">
           <span className="text-[32px] font-bold tracking-tight tabular-nums leading-none">
@@ -130,7 +118,7 @@ export function CockpitKpiStrip({ state, replayKey, onOpenProject }: Props) {
         type="button"
         disabled={!nearest}
         onClick={() => nearest && onOpenProject(nearest.project_id)}
-        className={`cockpit-card ${nearest ? 'cockpit-card-interactive cursor-pointer' : 'cursor-default'} rounded-2xl px-5 py-4 flex flex-col justify-between gap-2.5 text-left animate-stagger-in`}
+        className={`cockpit-card ${nearest ? 'cockpit-card-interactive cursor-pointer' : 'cursor-default'} rounded-3xl px-5 py-4 flex flex-col justify-between gap-2.5 text-left animate-stagger-in`}
         style={{ animationDelay: '105ms' }}
       >
         <div className="flex items-center justify-between gap-2">
@@ -139,7 +127,7 @@ export function CockpitKpiStrip({ state, replayKey, onOpenProject }: Props) {
           </span>
           <CalendarClock
             size={15}
-            strokeWidth={1.8}
+            strokeWidth={1.75}
             style={{
               color: urgent ? 'var(--notion-rose-accent)' : 'var(--text-muted)',
             }}
