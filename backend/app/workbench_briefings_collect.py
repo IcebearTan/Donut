@@ -14,6 +14,7 @@ from contextlib import closing
 from typing import Any
 
 from .config import VAULT_DIR
+from .multidb.briefings_bridge import collect_multidb_hq_summary
 from .persona import get_agent_workspace
 from .source_fetcher import fetch_sources
 from .workbench_briefings import (
@@ -233,6 +234,12 @@ def collect_local_briefing_context(
             blocks.append(f"## 站内数据 · 今日焦点\n{txt}")
         if m:
             local_values["focus"] = m[0]["value"]
+    if "hq_multidb" in enabled_secs or "hq_multidb" in needed_local or "focus" in enabled_secs:
+        txt, m = collect_multidb_hq_summary(user_id, start_day, end_day, cadence, vault_dir=VAULT_DIR)
+        if txt and ("hq_multidb" in enabled_secs or "focus" in enabled_secs):
+            blocks.append(f"## 站内数据 · HQ 多维库\n{txt}")
+        if m:
+            local_values["hq_multidb"] = m[0]["value"]
     if "ledger" in enabled_secs or "ledger" in needed_local:
         txt, m = _collect_ledger(user_id, start_day, end_day, cadence)
         if txt and "ledger" in enabled_secs:

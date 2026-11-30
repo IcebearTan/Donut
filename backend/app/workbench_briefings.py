@@ -17,6 +17,13 @@ from fastapi import HTTPException
 
 from .config import VAULT_DIR
 from .db import now_ms
+from .multidb.briefings_bridge import (
+    delete_issue_in_multidb,
+    get_issue_from_multidb,
+    list_issues_from_multidb,
+    patch_issue_in_multidb,
+    publish_issue_to_multidb,
+)
 
 TZ_CN = datetime.timezone(datetime.timedelta(hours=8))
 STREAM_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
@@ -29,10 +36,11 @@ MAX_STREAM_SOURCES = 6
 VALID_CADENCES = ("daily", "weekly", "monthly", "yearly", "custom")
 VALID_TONES = ("warm", "crisp", "editorial")
 VALID_LENGTHS = ("concise", "detailed")
-VALID_CAPSULE_SOURCES = ("focus", "ledger", "pomodoro", "prev_briefings", "sources", "ai")
+VALID_CAPSULE_SOURCES = ("focus", "hq_multidb", "ledger", "pomodoro", "prev_briefings", "sources", "ai")
 
 CAPSULE_SOURCE_LABELS = {
     "focus": "今日焦点",
+    "hq_multidb": "HQ 多维库",
     "ledger": "近期消费",
     "pomodoro": "番茄专注",
     "prev_briefings": "汇总期数",
@@ -42,6 +50,7 @@ CAPSULE_SOURCE_LABELS = {
 
 SECTION_CATALOG: list[dict[str, Any]] = [
     {"id": "focus", "label": "今日焦点", "desc": "待办优先级、倒计时与近期完成进展", "kind": "local"},
+    {"id": "hq_multidb", "label": "HQ 多维库", "desc": "MultiDB 项目任务、报销台账与保健品打卡实时汇总", "kind": "local"},
     {"id": "ledger", "label": "随手记账", "desc": "昨日/周期消费速览、预算进度与小额高频提醒", "kind": "local"},
     {"id": "pomodoro", "label": "番茄专注", "desc": "收获番茄数、专注时长与学习/工作标签分布", "kind": "local"},
     {"id": "calendar_cron", "label": "日程提醒", "desc": "今天或本周期即将触发的定时提醒与安排", "kind": "local"},
@@ -562,20 +571,12 @@ def publish_briefing_issue(
     stream_name = stream["name"] if stream else stream_id
     cadence = stream["cadence"] if stream else "custom"
 
-    items = _load_issues_index(user_id)
-    if dedupe_key:
-        hit = next((x for x in items if x.get("dedupe_key") == dedupe_key), None)
-        if hit:
-            return hit, False
-
     now_dt = datetime.datetime.now(TZ_CN)
     ts = now_ms()
     date_part = now_dt.strftime("%Y-%m-%d")
     year_part = now_dt.strftime("%Y")
     issue_id = f"{date_part}_{stream_id}_{uuid.uuid4().hex[:6]}"
     file_rel = f"issues/{year_part}/{issue_id}.md"
-    full_path = briefings_root(user_id) / file_rel
-    _atomic_write_text(full_path, clean_content + "\n")
 
     max_cap = int(((stream or {}).get("metrics_config") or {}).get("max_count") or MAX_STREAM_CAPSULES)
     max_cap = max(1, min(MAX_STREAM_CAPSULES, max_cap))
@@ -598,9 +599,10 @@ def publish_briefing_issue(
         "dedupe_key": (dedupe_key or "").strip()[:180] or None,
         "created_at": ts,
     }
-    items.insert(0, entry)
-    _save_issues_index(user_id, items)
-    return entry, True
+    return publish_issue_to_multidb(
+        user_id, entry=entry, content=clean_content,
+        vault_dir=VAULT_DIR, legacy_root=briefings_root(user_id),
+    )
 
 
 def list_briefing_issues(
@@ -612,62 +614,34 @@ def list_briefing_issues(
     q: str = "",
     limit: int = 50,
 ) -> list[dict[str, Any]]:
-    items = _load_issues_index(user_id)
-    ql = (q or "").strip().lower()
-    out: list[dict[str, Any]] = []
-    for item in items:
-        if stream_id and item.get("stream_id") != stream_id:
-            continue
-        if cadence and item.get("cadence") != cadence:
-            continue
-        if starred is True and not item.get("starred"):
-            continue
-        if ql:
-            hay = f"{item.get('title', '')} {item.get('summary', '')} {item.get('stream_name', '')}".lower()
-            if ql not in hay:
-                continue
-        out.append(item)
-        if len(out) >= max(1, min(200, int(limit))):
-            break
-    return out
+    return list_issues_from_multidb(
+        user_id,
+        stream_id=stream_id,
+        cadence=cadence,
+        starred=starred,
+        q=q,
+        limit=limit,
+        vault_dir=VAULT_DIR,
+        legacy_root=briefings_root(user_id),
+    )
 
 
 def get_briefing_issue(user_id: str, issue_id: str) -> dict[str, Any]:
-    items = _load_issues_index(user_id)
-    meta = next((x for x in items if x.get("id") == issue_id), None)
-    if not meta:
-        raise HTTPException(404, "未找到该期简报")
-    root = briefings_root(user_id).resolve()
-    target = (root / str(meta.get("file_rel") or "")).resolve()
-    if root not in target.parents or not target.is_file():
-        content = meta.get("summary") or ""
-    else:
-        content = target.read_text(encoding="utf-8")
-    return {**meta, "content": content}
+    return get_issue_from_multidb(
+        user_id, issue_id, vault_dir=VAULT_DIR, legacy_root=briefings_root(user_id)
+    )
 
 
 def patch_briefing_issue(user_id: str, issue_id: str, *, starred: Optional[bool] = None) -> dict[str, Any]:
-    items = _load_issues_index(user_id)
-    for item in items:
-        if item.get("id") == issue_id:
-            if starred is not None:
-                item["starred"] = bool(starred)
-            _save_issues_index(user_id, items)
-            return item
-    raise HTTPException(404, "未找到该期简报")
+    return patch_issue_in_multidb(
+        user_id, issue_id, starred=starred, vault_dir=VAULT_DIR, legacy_root=briefings_root(user_id)
+    )
 
 
 def delete_briefing_issue(user_id: str, issue_id: str) -> bool:
-    items = _load_issues_index(user_id)
-    target = next((x for x in items if x.get("id") == issue_id), None)
-    if not target:
-        raise HTTPException(404, "未找到该期简报")
-    root = briefings_root(user_id).resolve()
-    md_path = (root / str(target.get("file_rel") or "")).resolve()
-    if root in md_path.parents and md_path.is_file():
-        md_path.unlink(missing_ok=True)
-    _save_issues_index(user_id, [x for x in items if x.get("id") != issue_id])
-    return True
+    return delete_issue_in_multidb(
+        user_id, issue_id, vault_dir=VAULT_DIR, legacy_root=briefings_root(user_id)
+    )
 
 
 def get_briefings_state(user_id: str) -> dict[str, Any]:

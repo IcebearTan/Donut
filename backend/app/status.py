@@ -413,9 +413,10 @@ def _collect_user_outputs(
 ) -> list[dict[str, Any]]:
     outputs: list[dict[str, Any]] = []
 
-    # 1. Published briefing issues (strictly per-user)
+    # 1. Published briefing issues (strictly per-user; backed by MultiDB or legacy index.json)
     issues_index = VAULT_DIR / uid / "workbench" / "briefings" / "index.json"
-    if issues_index.exists():
+    multidb_repo = VAULT_DIR / uid / "multidb" / "repo.sqlite"
+    if issues_index.exists() or multidb_repo.exists():
         try:
             for issue in list_briefing_issues(uid, limit=8):
                 outputs.append(

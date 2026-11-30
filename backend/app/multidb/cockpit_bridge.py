@@ -68,7 +68,23 @@ def _cockpit_id_of(rec: dict[str, Any]) -> str:
     return str(rec["id"])
 
 
-def _project_record_to_cockpit(rec: dict[str, Any], tasks: list[dict[str, Any]]) -> dict[str, Any]:
+def _build_opt_map(ds: dict[str, Any]) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for prop in ds.get("properties") or []:
+        for opt in (prop.get("config") or {}).get("options") or []:
+            if isinstance(opt, dict) and opt.get("id") and opt.get("name"):
+                out[str(opt["id"])] = str(opt["name"])
+    return out
+
+
+def _opt_name(val: Any, opt_map: dict[str, str], default: str = "") -> str:
+    s = str(val or "")
+    return opt_map.get(s, s) or default
+
+
+def _project_record_to_cockpit(
+    rec: dict[str, Any], tasks: list[dict[str, Any]], opt_map: dict[str, str]
+) -> dict[str, Any]:
     p = rec.get("props_by_key") or {}
     meta = _parse_meta(p.get("cockpit_meta"))
     ddl_date = _date_str(p.get("ddl_date"))
@@ -78,7 +94,7 @@ def _project_record_to_cockpit(rec: dict[str, Any], tasks: list[dict[str, Any]])
         "id": _cockpit_id_of(rec),
         "record_id": rec["id"],
         "name": rec["title"],
-        "domain": str(meta.get("domain_display") or p.get("domain") or "项目"),
+        "domain": str(meta.get("domain_display") or _opt_name(p.get("domain"), opt_map, "项目")),
         "north_star": str(p.get("north_star") or ""),
         "ddl": ddl,
         "next_node": {
@@ -100,9 +116,9 @@ def _project_record_to_cockpit(rec: dict[str, Any], tasks: list[dict[str, Any]])
     }
 
 
-def _task_record_to_cockpit(rec: dict[str, Any]) -> dict[str, Any]:
+def _task_record_to_cockpit(rec: dict[str, Any], opt_map: dict[str, str]) -> dict[str, Any]:
     p = rec.get("props_by_key") or {}
-    status = str(p.get("status") or "待办")
+    status = _opt_name(p.get("status"), opt_map, "待办")
     if status == "待整理":
         status = "待办"
     completed_at = _date_str(p.get("completed_at")) if status == "已完成" else ""
@@ -114,7 +130,7 @@ def _task_record_to_cockpit(rec: dict[str, Any]) -> dict[str, Any]:
         "title": rec["title"],
         "status": status,
         "deadline": _date_str(p.get("deadline")),
-        "deadline_nature": str(p.get("deadline_nature") or "待确认"),
+        "deadline_nature": _opt_name(p.get("deadline_nature"), opt_map, "待确认"),
         "parked": bool(p.get("parked", False)) and status != "已完成",
         "note": str(p.get("progress_note") or ""),
         "completed_at": completed_at,
@@ -237,6 +253,8 @@ def load_cockpit_doc_from_multidb(
             _maybe_migrate_legacy_json(conn, user_id, legacy_path)
             proj_ds = get_data_source(conn, "projects")
             task_ds = get_data_source(conn, "tasks")
+            proj_opts = _build_opt_map(proj_ds)
+            task_opts = _build_opt_map(task_ds)
 
             proj_rows = conn.execute(
                 "SELECT id FROM records WHERE data_source_id = ? AND lifecycle = 'active' ORDER BY sort_key, created_at",
@@ -255,7 +273,7 @@ def load_cockpit_doc_from_multidb(
                 if bool(p.get("archived")):
                     continue
                 max_ts = max(max_ts, int(trec.get("updated_at") or 0))
-                ctask = _task_record_to_cockpit(trec)
+                ctask = _task_record_to_cockpit(trec, task_opts)
                 for pid in (p.get("project") or []):
                     tasks_by_proj.setdefault(str(pid), []).append(ctask)
 
@@ -263,7 +281,7 @@ def load_cockpit_doc_from_multidb(
             for pr in proj_rows:
                 prec = get_record(conn, pr["id"])
                 max_ts = max(max_ts, int(prec.get("updated_at") or 0))
-                projects.append(_project_record_to_cockpit(prec, tasks_by_proj.get(prec["id"], [])))
+                projects.append(_project_record_to_cockpit(prec, tasks_by_proj.get(prec["id"], []), proj_opts))
 
             return {"version": 2, "storage": "multidb", "updated_at": max_ts, "projects": projects}
     finally:
