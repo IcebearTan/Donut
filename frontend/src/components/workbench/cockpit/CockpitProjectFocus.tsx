@@ -24,7 +24,6 @@ export function CockpitProjectFocus({ projects, selectedId, onSelectProject }: P
 
   const urgent = isDdlUrgent(project.ddl?.days_left)
   const projectTone = getDomainTone(project.domain)
-  const ProjectIcon = projectTone.Icon
 
   return (
     <div className="space-y-4 animate-slide-from-right">
@@ -70,47 +69,29 @@ export function CockpitProjectFocus({ projects, selectedId, onSelectProject }: P
 
       {/* Project Focus Hero Card */}
       <section className="cockpit-card rounded-2xl overflow-hidden animate-stagger-in">
-        <div
-          className="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
-          style={{
-            background: `linear-gradient(180deg, color-mix(in srgb, ${projectTone.bg} 70%, var(--bg-surface)) 0%, var(--bg-surface) 100%)`,
-          }}
-        >
-          <div className="flex items-start gap-3 min-w-0">
-            <span
-              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
-              style={{
-                background: projectTone.bg,
-                color: projectTone.text,
-                border: `1px solid ${projectTone.border}`,
-              }}
-            >
-              <ProjectIcon size={18} strokeWidth={2} />
-            </span>
-            <div className="space-y-1.5 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-xl font-semibold tracking-tight">{project.name}</h2>
-                <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium"
-                  style={{
-                    background: projectTone.bg,
-                    color: projectTone.text,
-                    border: `1px solid ${projectTone.border}`,
-                  }}
-                >
-                  <span
-                    className="w-1.5 h-1.5 rounded-full"
-                    style={{ background: projectTone.accent }}
-                  />
-                  {project.domain}
-                </span>
-              </div>
-              {project.north_star && (
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  {project.north_star}
-                </p>
-              )}
+        <div className="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div className="space-y-1.5 min-w-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{ background: projectTone.accent }}
+              />
+              <h2 className="text-xl font-semibold tracking-tight">{project.name}</h2>
+              <span
+                className="px-2 py-0.5 rounded-md text-xs font-medium"
+                style={{
+                  background: projectTone.bg,
+                  color: projectTone.text,
+                }}
+              >
+                {project.domain}
+              </span>
             </div>
+            {project.north_star && (
+              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                {project.north_star}
+              </p>
+            )}
           </div>
 
           <div className="flex items-center gap-5 shrink-0">

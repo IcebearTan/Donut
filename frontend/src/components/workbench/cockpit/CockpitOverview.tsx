@@ -51,13 +51,7 @@ export function CockpitOverview({
       {/* 2. Today Resolved Strip */}
       <section
         className="cockpit-card rounded-2xl px-5 py-3.5 animate-stagger-in"
-        style={{
-          animationDelay: '130ms',
-          background:
-            todayResolved.length > 0
-              ? 'linear-gradient(90deg, color-mix(in srgb, var(--notion-emerald-bg) 42%, var(--bg-surface)) 0%, var(--bg-surface) 55%)'
-              : 'var(--cockpit-canvas)',
-        }}
+        style={{ animationDelay: '130ms' }}
       >
         {todayResolved.length === 0 ? (
           <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>

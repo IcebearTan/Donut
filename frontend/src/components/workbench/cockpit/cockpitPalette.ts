@@ -58,13 +58,13 @@ function makeTone(key: NotionColorKey, Icon: LucideIcon): NotionTone {
 
 const DOMAIN_RULES: Array<{ test: RegExp; key: NotionColorKey; Icon: LucideIcon }> = [
   { test: /科研|学术|论文|实验|课题|研|硕|博/i, key: 'purple', Icon: FlaskConical },
-  { test: /竞赛|比赛|挑战|职规|答辩|奖项/i, key: 'amber', Icon: Trophy },
-  { test: /开发|工程|产品|技术|代码|donut|系统|工具|ai|agent/i, key: 'blue', Icon: Code2 },
+  { test: /辅导员|竞赛|比赛|挑战|职规|答辩|奖项/i, key: 'amber', Icon: Trophy },
+  { test: /项目|开发|工程|产品|技术|代码|donut|系统|工具|ai|agent/i, key: 'blue', Icon: Code2 },
   { test: /健康|习惯|运动|饮食|保健|作息|生活|日常/i, key: 'emerald', Icon: Sprout },
-  { test: /情感|恋爱|小岛|两人|旅行|纪念|关系|她/i, key: 'rose', Icon: HeartHandshake },
-  { test: /学习|课程|阅读|知识|英语|考|笔记/i, key: 'cyan', Icon: BookOpen },
+  { test: /恋爱|情感|小岛|两人|旅行|纪念|关系|她/i, key: 'rose', Icon: HeartHandshake },
+  { test: /课程|学习|阅读|知识|英语|考|笔记/i, key: 'cyan', Icon: BookOpen },
   { test: /工作|实习|求职|职业|事业|规划|管理/i, key: 'indigo', Icon: Briefcase },
-  { test: /财务|报销|预算|账单|理财/i, key: 'stone', Icon: Wallet },
+  { test: /杂项|财务|报销|预算|账单|理财/i, key: 'stone', Icon: Wallet },
 ]
 
 function hashString(input: string): number {
