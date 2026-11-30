@@ -14,6 +14,7 @@ from .automations_revisions import (
     resolve_dynamic_token,
     save_revision,
 )
+from .compute_service import get_computed_values, recompute_record
 from .fractional import key_between
 from .schema_service import _load_ds_properties, _next_sort_key, get_data_source
 from .types import (
@@ -237,9 +238,11 @@ def _hydrate_record(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any
     d = dict(row)
     props_by_id = {p["id"]: p for p in _load_ds_properties(conn, d["data_source_id"], include_archived=True)}
     raw_props = json.loads(d.pop("props_json") or "{}")
-    d["props"] = raw_props
+    computed = get_computed_values(conn, d["id"])
+    merged = {**raw_props, **computed}
+    d["props"] = merged
     d["props_by_key"] = {
-        props_by_id[pid]["key"]: val for pid, val in raw_props.items() if pid in props_by_id
+        props_by_id[pid]["key"]: val for pid, val in merged.items() if pid in props_by_id
     }
     return d
 
@@ -330,6 +333,7 @@ def create_record(
     _sync_prop_index_and_fts(conn, rec_id, ds_id, resolved_title, body_str, merged, props_by_id)
     _sync_relations_for_record(conn, rec_id, {}, merged, props_by_id)
     _sync_backlinks(conn, rec_id, body_str)
+    recompute_record(conn, rec_id, propagate_related=True)
 
     saved_row = conn.execute("SELECT * FROM records WHERE id = ?", (rec_id,)).fetchone()
     save_revision(conn, dict(saved_row), actor=actor, reason="created")
@@ -418,6 +422,7 @@ def update_record(
     _sync_relations_for_record(conn, record_id, old_props, merged, props_by_id)
     if body_md is not None:
         _sync_backlinks(conn, record_id, new_body)
+    recompute_record(conn, record_id, propagate_related=True)
 
     updated_row = conn.execute("SELECT * FROM records WHERE id = ?", (record_id,)).fetchone()
     save_revision(conn, dict(updated_row), actor=actor, reason=reason or "updated")
@@ -460,6 +465,7 @@ def restore_record_revision(
     _sync_prop_index_and_fts(conn, record_id, ds_id, snap["title"], snap["body_md"], restored_props, props_by_id)
     _sync_relations_for_record(conn, record_id, old_props, restored_props, props_by_id)
     _sync_backlinks(conn, record_id, snap["body_md"])
+    recompute_record(conn, record_id, propagate_related=True)
     updated_row = conn.execute("SELECT * FROM records WHERE id = ?", (record_id,)).fetchone()
     save_revision(conn, dict(updated_row), actor=actor, reason=f"restored_from_rev_{target_revision}")
     return _hydrate_record(conn, updated_row)
