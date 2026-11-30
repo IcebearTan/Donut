@@ -9,6 +9,7 @@ import {
   formatShortDate,
   isDdlUrgent,
 } from './cockpitMeta'
+import { getDomainTone } from './cockpitPalette'
 
 interface Props {
   projects: CockpitProject[]
@@ -22,6 +23,8 @@ export function CockpitProjectFocus({ projects, selectedId, onSelectProject }: P
   if (!project) return null
 
   const urgent = isDdlUrgent(project.ddl?.days_left)
+  const projectTone = getDomainTone(project.domain)
+  const ProjectIcon = projectTone.Icon
 
   return (
     <div className="space-y-4 animate-slide-from-right">
@@ -29,6 +32,7 @@ export function CockpitProjectFocus({ projects, selectedId, onSelectProject }: P
       <div className="flex flex-wrap items-center gap-1.5">
         {projects.map((item) => {
           const active = item.id === project.id
+          const itemTone = getDomainTone(item.domain)
           return (
             <button
               key={item.id}
@@ -37,38 +41,76 @@ export function CockpitProjectFocus({ projects, selectedId, onSelectProject }: P
                 onSelectProject(item.id)
                 setShowHistory(false)
               }}
-              className="px-3.5 py-1.5 rounded-full text-xs pressable cursor-pointer"
-              style={{
-                background: active ? 'var(--accent)' : 'var(--bg-surface)',
-                color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
-                border: active ? '1px solid transparent' : '1px solid var(--border-subtle)',
-                fontWeight: active ? 500 : 400,
-              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs pressable cursor-pointer"
+              style={
+                active
+                  ? {
+                      background: itemTone.bg,
+                      color: itemTone.text,
+                      border: `1px solid ${itemTone.border}`,
+                      fontWeight: 600,
+                    }
+                  : {
+                      background: 'var(--bg-surface)',
+                      color: 'var(--text-secondary)',
+                      border: '1px solid var(--border-subtle)',
+                      fontWeight: 400,
+                    }
+              }
             >
-              {item.name}
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ background: itemTone.accent }}
+              />
+              <span>{item.name}</span>
             </button>
           )
         })}
       </div>
 
       {/* Project Focus Hero Card */}
-      <section className="rounded-3xl p-5 space-y-4 animate-stagger-in" style={COCKPIT_CARD_STYLE}>
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h2 className="text-xl font-semibold tracking-tight">{project.name}</h2>
-              <span
-                className="px-2.5 py-0.5 rounded-full text-xs"
-                style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
-              >
-                {project.domain}
-              </span>
+      <section className="cockpit-card rounded-2xl overflow-hidden animate-stagger-in">
+        <div
+          className="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+          style={{
+            background: `linear-gradient(180deg, color-mix(in srgb, ${projectTone.bg} 70%, var(--bg-surface)) 0%, var(--bg-surface) 100%)`,
+          }}
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <span
+              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5"
+              style={{
+                background: projectTone.bg,
+                color: projectTone.text,
+                border: `1px solid ${projectTone.border}`,
+              }}
+            >
+              <ProjectIcon size={18} strokeWidth={2} />
+            </span>
+            <div className="space-y-1.5 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-xl font-semibold tracking-tight">{project.name}</h2>
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium"
+                  style={{
+                    background: projectTone.bg,
+                    color: projectTone.text,
+                    border: `1px solid ${projectTone.border}`,
+                  }}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full"
+                    style={{ background: projectTone.accent }}
+                  />
+                  {project.domain}
+                </span>
+              </div>
+              {project.north_star && (
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                  {project.north_star}
+                </p>
+              )}
             </div>
-            {project.north_star && (
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                {project.north_star}
-              </p>
-            )}
           </div>
 
           <div className="flex items-center gap-5 shrink-0">
@@ -79,29 +121,31 @@ export function CockpitProjectFocus({ projects, selectedId, onSelectProject }: P
                     {project.ddl.date}
                   </div>
                   <div
-                    className="text-xl font-semibold tabular-nums"
-                    style={{ color: urgent ? 'var(--danger)' : 'var(--text-primary)' }}
+                    className="text-2xl font-bold tabular-nums leading-tight"
+                    style={{ color: urgent ? 'var(--notion-rose-text)' : 'var(--text-primary)' }}
                   >
                     {formatDaysLeft(project.ddl.days_left)}
                   </div>
                 </div>
-                <div className="w-px h-8" style={{ background: 'var(--border-subtle)' }} />
+                <div className="w-px h-9" style={{ background: 'var(--border-subtle)' }} />
               </>
             )}
             <div className="text-right">
               <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
                 待办
               </div>
-              <div className="text-xl font-semibold tabular-nums">{project.counts.active}</div>
+              <div className="text-2xl font-bold tabular-nums leading-tight">
+                {project.counts.active}
+              </div>
             </div>
-            <div className="w-px h-8" style={{ background: 'var(--border-subtle)' }} />
+            <div className="w-px h-9" style={{ background: 'var(--border-subtle)' }} />
             <div className="text-right">
               <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
                 已解决
               </div>
               <div
-                className="text-xl font-semibold tabular-nums"
-                style={{ color: 'var(--success)' }}
+                className="text-2xl font-bold tabular-nums leading-tight"
+                style={{ color: 'var(--notion-emerald-text)' }}
               >
                 {project.counts.resolved_total}
               </div>
@@ -110,12 +154,12 @@ export function CockpitProjectFocus({ projects, selectedId, onSelectProject }: P
         </div>
 
         <div
-          className="pt-3.5 flex flex-wrap items-center justify-between gap-3"
-          style={{ borderTop: '1px solid var(--border-subtle)' }}
+          className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3"
+          style={{ borderTop: '1px solid var(--border-subtle)', background: 'var(--bg-surface)' }}
         >
-          <CockpitPhaseRail phases={project.phases} />
+          <CockpitPhaseRail phases={project.phases} accentColor={projectTone.accent} />
           <div
-            className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs max-w-full"
+            className="inline-flex items-center gap-2 px-3 py-1 rounded-lg text-xs max-w-full"
             style={COCKPIT_WELL_STYLE}
           >
             <span className="font-mono shrink-0" style={{ color: 'var(--text-muted)' }}>

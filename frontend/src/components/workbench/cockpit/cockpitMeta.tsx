@@ -44,7 +44,13 @@ export function sortCockpitProjects(
   return copy
 }
 
-export function CockpitPhaseRail({ phases }: { phases: CockpitPhase[] }) {
+export function CockpitPhaseRail({
+  phases,
+  accentColor,
+}: {
+  phases: CockpitPhase[]
+  accentColor?: string
+}) {
   if (phases.length === 0) return null
   return (
     <div className="flex items-center gap-1.5 flex-wrap text-xs">
@@ -54,20 +60,20 @@ export function CockpitPhaseRail({ phases }: { phases: CockpitPhase[] }) {
             className="inline-flex items-center gap-1"
             style={{
               color: ph.state === 'active' ? 'var(--text-primary)' : 'var(--text-muted)',
-              fontWeight: ph.state === 'active' ? 500 : 400,
+              fontWeight: ph.state === 'active' ? 600 : 400,
             }}
           >
             {ph.state === 'done' ? (
-              <Check size={12} strokeWidth={2.5} style={{ color: 'var(--success)' }} />
+              <Check size={12} strokeWidth={2.5} style={{ color: 'var(--notion-emerald-accent)' }} />
             ) : ph.state === 'active' ? (
               <span
-                className="w-1.5 h-1.5 rounded-full shrink-0"
-                style={{ background: 'var(--text-primary)' }}
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ background: accentColor || 'var(--text-primary)' }}
               />
             ) : (
               <span
                 className="w-1.5 h-1.5 rounded-full shrink-0"
-                style={{ border: '1px solid var(--text-muted)' }}
+                style={{ border: '1.5px solid var(--border-strong)' }}
               />
             )}
             <span>{ph.name}</span>
