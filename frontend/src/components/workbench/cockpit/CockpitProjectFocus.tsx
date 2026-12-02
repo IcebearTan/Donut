@@ -26,12 +26,14 @@ export function CockpitProjectFocus({ projects, selectedId, onSelectProject }: P
   const projectTone = getDomainTone(project.domain)
 
   return (
-    <div className="space-y-4 animate-slide-from-right">
+    <div
+      className="rounded-[28px] p-4 sm:p-6 space-y-5 animate-slide-from-right"
+      style={{ background: 'var(--cockpit-stage)' }}
+    >
       {/* Project Switcher Pills */}
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1">
         {projects.map((item) => {
           const active = item.id === project.id
-          const itemTone = getDomainTone(item.domain)
           return (
             <button
               key={item.id}
@@ -40,27 +42,22 @@ export function CockpitProjectFocus({ projects, selectedId, onSelectProject }: P
                 onSelectProject(item.id)
                 setShowHistory(false)
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs pressable cursor-pointer"
+              className="px-3.5 py-1.5 rounded-full text-xs pressable cursor-pointer"
               style={
                 active
                   ? {
-                      background: itemTone.bg,
-                      color: itemTone.text,
+                      background: 'var(--accent)',
+                      color: 'var(--accent-contrast)',
                       fontWeight: 500,
                     }
                   : {
-                      background: 'var(--bg-surface)',
+                      background: 'transparent',
                       color: 'var(--text-secondary)',
-                      boxShadow: 'var(--shadow-sm)',
                       fontWeight: 400,
                     }
               }
             >
-              <span
-                className="w-2 h-2 rounded-full shrink-0"
-                style={{ background: itemTone.accent }}
-              />
-              <span>{item.name}</span>
+              {item.name}
             </button>
           )
         })}
@@ -68,21 +65,15 @@ export function CockpitProjectFocus({ projects, selectedId, onSelectProject }: P
 
       {/* Project Focus Hero Card */}
       <section className="cockpit-card rounded-3xl overflow-hidden animate-stagger-in">
-        <div className="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+        <div className="p-6 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
               <span
-                className="w-2.5 h-2.5 rounded-full shrink-0"
+                className="w-2 h-2 rounded-full shrink-0"
                 style={{ background: projectTone.accent }}
               />
               <h2 className="text-xl font-semibold tracking-tight">{project.name}</h2>
-              <span
-                className="px-2.5 py-0.5 rounded-full text-xs font-medium"
-                style={{
-                  background: projectTone.bg,
-                  color: projectTone.text,
-                }}
-              >
+              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                 {project.domain}
               </span>
             </div>

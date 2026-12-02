@@ -104,9 +104,15 @@ html[data-theme="light"] {
   --notion-stone-border: transparent;
   --notion-stone-accent: #918b82;
 
-  --cockpit-canvas: #f7f7f5;
-  --cockpit-card-hover-border: transparent;
-  --cockpit-card-hover-shadow: var(--shadow-md);
+  --cockpit-stage: #f5f5f3;
+  --cockpit-card: #ffffff;
+  --cockpit-hero-bg: #171717;
+  --cockpit-hero-fg: #ffffff;
+  --cockpit-hero-muted: rgba(255, 255, 255, 0.64);
+  --cockpit-hero-subtle: rgba(255, 255, 255, 0.12);
+  --cockpit-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(0, 0, 0, 0.04);
+  --cockpit-shadow-hover: 0 2px 6px rgba(0, 0, 0, 0.04), 0 14px 32px rgba(0, 0, 0, 0.075);
+  --cockpit-urgent: #b5454b;
 }
 
 html[data-theme="dark"] {
@@ -204,9 +210,15 @@ html[data-theme="dark"] {
   --notion-stone-border: transparent;
   --notion-stone-accent: #9e9890;
 
-  --cockpit-canvas: #242424;
-  --cockpit-card-hover-border: transparent;
-  --cockpit-card-hover-shadow: var(--shadow-md);
+  --cockpit-stage: #1a1a1c;
+  --cockpit-card: #242427;
+  --cockpit-hero-bg: #f2f2ee;
+  --cockpit-hero-fg: #141414;
+  --cockpit-hero-muted: rgba(20, 20, 20, 0.62);
+  --cockpit-hero-subtle: rgba(20, 20, 20, 0.10);
+  --cockpit-shadow: 0 1px 2px rgba(0, 0, 0, 0.24), 0 10px 26px rgba(0, 0, 0, 0.30);
+  --cockpit-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.30), 0 16px 36px rgba(0, 0, 0, 0.42);
+  --cockpit-urgent: #e07a80;
 }
 
 .sidebar-row {
@@ -822,18 +834,35 @@ body {
 }
 
 .cockpit-card {
-  background: var(--bg-surface);
+  background: var(--cockpit-card);
   border: none;
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--cockpit-shadow);
   transition:
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 180ms ease,
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease,
     background-color 180ms ease;
 }
 .cockpit-card-interactive:hover {
   transform: translateY(-2px);
-  box-shadow: var(--cockpit-card-hover-shadow);
+  box-shadow: var(--cockpit-shadow-hover);
 }
 .cockpit-card-interactive:active {
+  transform: translateY(0) scale(0.99);
+}
+.cockpit-hero-card {
+  background: var(--cockpit-hero-bg);
+  color: var(--cockpit-hero-fg);
+  border: none;
+  box-shadow: var(--cockpit-shadow);
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 200ms ease,
+    opacity 180ms ease;
+}
+.cockpit-hero-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: var(--cockpit-shadow-hover);
+}
+.cockpit-hero-card:active:not(:disabled) {
   transform: translateY(0) scale(0.99);
 }

@@ -1,6 +1,6 @@
-import { ArrowRight, CalendarClock, Compass, ListTodo } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import type { CockpitProject } from '../../../api/client'
-import { CockpitPhaseRail, formatDaysLeft, isDdlUrgent } from './cockpitMeta'
+import { CockpitPhaseRail, formatDaysLeft } from './cockpitMeta'
 import { getDomainTone, getProjectProgress } from './cockpitPalette'
 
 interface Props {
@@ -11,176 +11,118 @@ interface Props {
 
 export function CockpitProjectCard({ project: p, index, onOpenProject }: Props) {
   const tone = getDomainTone(p.domain)
-  const urgent = isDdlUrgent(p.ddl?.days_left)
   const progress = getProjectProgress(p)
+  const isCriticalDdl = typeof p.ddl?.days_left === 'number' && p.ddl.days_left <= 7
 
-  const todoSubParts = [
+  const primaryLine =
+    progress.focusKind !== 'empty' ? progress.focusLine : p.north_star || '点击查看项目详情'
+
+  const subStatus = [
     p.counts.doing > 0 ? `${p.counts.doing} 进行中` : '',
     p.counts.waiting > 0 ? `${p.counts.waiting} 等待` : '',
-    p.counts.parked > 0 ? `${p.counts.parked} 停放` : '',
-  ].filter(Boolean)
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <article
       onClick={() => onOpenProject(p.id)}
-      className="group cockpit-card cockpit-card-interactive rounded-3xl p-5 flex flex-col justify-between gap-4 animate-stagger-in cursor-pointer"
-      style={{ animationDelay: `${Math.min(index * 35, 210)}ms` }}
+      className="group cockpit-card cockpit-card-interactive rounded-3xl p-6 sm:p-7 flex flex-col justify-between gap-6 animate-stagger-in cursor-pointer"
+      style={{ animationDelay: `${Math.min(index * 40, 200)}ms` }}
     >
-      {/* Top: Title + Single Soft Category Pill */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base font-semibold tracking-tight truncate">{p.name}</h2>
+      {/* Layer 1: Quiet Domain Eyebrow + Single Focal Metric */}
+      <div className="flex items-start justify-between gap-4">
+        <span
+          className="inline-flex items-center gap-2 text-xs font-medium"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <span
+            className="w-1.5 h-1.5 rounded-full shrink-0"
+            style={{ background: tone.accent }}
+          />
+          <span>{p.domain}</span>
+        </span>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span
-              className="px-2.5 py-0.5 rounded-full text-xs font-medium"
-              style={{ background: tone.bg, color: tone.text }}
+        {p.ddl ? (
+          <div className="text-right shrink-0">
+            <div
+              className="text-lg font-semibold tracking-tight tabular-nums leading-none"
+              style={{ color: isCriticalDdl ? 'var(--cockpit-urgent)' : 'var(--text-primary)' }}
             >
-              {p.domain}
-            </span>
-            <ArrowRight
-              size={14}
-              className="opacity-0 group-hover:opacity-100 transition-opacity"
-              style={{ color: 'var(--text-muted)' }}
-            />
+              {formatDaysLeft(p.ddl.days_left)}
+            </div>
+            <div className="mt-1 text-[11px] font-mono" style={{ color: 'var(--text-muted)' }}>
+              {p.ddl.date.slice(5)}
+            </div>
           </div>
-        </div>
-
-        {p.north_star && (
-          <p
-            className="text-xs leading-relaxed line-clamp-1"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            {p.north_star}
-          </p>
+        ) : (
+          <div className="text-right shrink-0">
+            <div className="text-lg font-semibold tracking-tight tabular-nums leading-none">
+              {p.counts.active}
+              <span
+                className="text-xs font-normal ml-1"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                待办
+              </span>
+            </div>
+            {subStatus && (
+              <div className="mt-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                {subStatus}
+              </div>
+            )}
+          </div>
         )}
       </div>
 
-      {/* Middle: Strict Left-Aligned 2-Column Property Grid (Zero extra pills) */}
-      <div className="space-y-2 text-xs">
-        {/* Row 1: DDL / Cadence */}
-        <div className="grid grid-cols-[76px_1fr] items-center gap-2 min-h-[20px]">
-          <span
-            className="inline-flex items-center gap-1.5"
-            style={{ color: 'var(--text-muted)' }}
+      {/* Layer 2: Generous Whitespace Hero Title + Next Action */}
+      <div className="space-y-2.5 min-w-0">
+        <h2 className="text-xl font-semibold tracking-tight leading-snug truncate">{p.name}</h2>
+
+        <div className="flex items-baseline justify-between gap-3 min-w-0">
+          <p
+            className="text-[13px] leading-relaxed line-clamp-2"
+            style={{ color: 'var(--text-secondary)' }}
           >
-            <CalendarClock size={13} strokeWidth={1.75} className="shrink-0" />
-            <span>{p.ddl ? '截止' : '节奏'}</span>
-          </span>
-
-          {p.ddl ? (
-            <div className="flex items-baseline gap-2 min-w-0">
-              <span
-                className="font-semibold tabular-nums shrink-0"
-                style={{ color: urgent ? 'var(--notion-rose-text)' : 'var(--text-primary)' }}
-              >
-                {formatDaysLeft(p.ddl.days_left)}
-              </span>
-              <span className="font-mono shrink-0" style={{ color: 'var(--text-muted)' }}>
-                {p.ddl.date}
-              </span>
-              {p.ddl.label && (
-                <span className="truncate" style={{ color: 'var(--text-secondary)' }}>
-                  {p.ddl.label}
-                </span>
-              )}
-            </div>
-          ) : (
-            <div className="flex items-baseline gap-2 min-w-0">
-              <span className="font-medium shrink-0" style={{ color: 'var(--text-secondary)' }}>
-                长期推进
-              </span>
-              {progress.activePhaseName !== '持续推进' && (
-                <span className="truncate" style={{ color: 'var(--text-muted)' }}>
-                  · {progress.activePhaseName}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Row 2: Active Todos */}
-        <div className="grid grid-cols-[76px_1fr] items-center gap-2 min-h-[20px]">
-          <span
-            className="inline-flex items-center gap-1.5"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <ListTodo size={13} strokeWidth={1.75} className="shrink-0" />
-            <span>待办</span>
-          </span>
-
-          <div className="flex items-baseline gap-2 min-w-0">
-            {p.counts.active > 0 ? (
-              <>
-                <span
-                  className="font-semibold tabular-nums shrink-0"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  {p.counts.active} 项
-                </span>
-                {todoSubParts.length > 0 && (
-                  <span className="truncate" style={{ color: 'var(--text-muted)' }}>
-                    {todoSubParts.join(' · ')}
-                  </span>
-                )}
-              </>
-            ) : (
-              <span style={{ color: 'var(--notion-emerald-text)' }}>已清空</span>
-            )}
-          </div>
-        </div>
-
-        {/* Row 3: Next Action */}
-        <div className="grid grid-cols-[76px_1fr] items-center gap-2 min-h-[20px]">
-          <span
-            className="inline-flex items-center gap-1.5"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <Compass size={13} strokeWidth={1.75} className="shrink-0" />
-            <span>下一步</span>
-          </span>
-
-          <div className="flex items-baseline justify-between gap-2 min-w-0">
+            {primaryLine}
+          </p>
+          {progress.focusDate && progress.focusKind === 'next_node' && (
             <span
-              className="truncate"
-              style={{
-                color:
-                  progress.focusKind === 'empty'
-                    ? 'var(--text-muted)'
-                    : 'var(--text-primary)',
-              }}
+              className="text-[11px] font-mono shrink-0"
+              style={{ color: 'var(--text-muted)' }}
             >
-              {progress.focusLine}
+              {progress.focusDate}
             </span>
-            {progress.focusDate && (
-              <span
-                className="font-mono text-[11px] shrink-0"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                {progress.focusDate}
-              </span>
-            )}
-          </div>
+          )}
         </div>
       </div>
 
-      {/* Footer: Phase Rail + Resolved Count */}
-      <div className="pt-1 flex items-center justify-between gap-3">
+      {/* Layer 3: Quiet Breathing Footer */}
+      <div className="flex items-center justify-between gap-4 pt-1">
         <div className="min-w-0">
           {p.phases.length > 0 ? (
-            <CockpitPhaseRail phases={p.phases} accentColor={tone.accent} />
+            <CockpitPhaseRail phases={p.phases} />
+          ) : p.ddl && p.counts.active > 0 ? (
+            <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+              当前 {p.counts.active} 项待办{subStatus ? ` · ${subStatus}` : ''}
+            </span>
           ) : (
             <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              按事项流推进
+              {p.north_star ? '持续推进中' : '按事项流推进'}
             </span>
           )}
         </div>
-        <span
-          className="text-xs tabular-nums font-medium shrink-0"
-          style={{ color: 'var(--notion-emerald-text)' }}
-        >
-          已解决 {p.counts.resolved_total}
-        </span>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+            已解决 {p.counts.resolved_total}
+          </span>
+          <ArrowUpRight
+            size={14}
+            className="opacity-0 group-hover:opacity-100 transition-opacity"
+            style={{ color: 'var(--text-primary)' }}
+          />
+        </div>
       </div>
     </article>
   )

@@ -1,10 +1,9 @@
 import { useMemo } from 'react'
-import { Check, CheckCircle2 } from 'lucide-react'
-import type { CockpitState } from '../../../api/client'
+import type { CockpitProject, CockpitState } from '../../../api/client'
 import { CockpitKpiStrip } from './CockpitKpiStrip'
 import { CockpitProjectCard } from './CockpitProjectCard'
+import { CockpitQuietList } from './CockpitQuietList'
 import { sortCockpitProjects } from './cockpitMeta'
-import { getDomainTone } from './cockpitPalette'
 
 interface Props {
   state: CockpitState
@@ -16,6 +15,10 @@ interface Props {
   onOpenProject: (projectId: string) => void
 }
 
+function isFocusedProject(p: CockpitProject): boolean {
+  return Boolean(p.ddl) || p.counts.active > 0
+}
+
 export function CockpitOverview({
   state,
   activeDomain,
@@ -25,7 +28,7 @@ export function CockpitOverview({
   onChangeSort,
   onOpenProject,
 }: Props) {
-  const { today_resolved: todayResolved, domains, projects } = state
+  const { domains, projects } = state
 
   const domainOptions = useMemo(() => ['全部', ...domains], [domains])
 
@@ -37,92 +40,38 @@ export function CockpitOverview({
     return map
   }, [projects])
 
-  const visibleProjects = useMemo(() => {
+  const totalFocusCount = useMemo(
+    () => projects.filter(isFocusedProject).length,
+    [projects],
+  )
+
+  const { focusedProjects, quietProjects } = useMemo(() => {
     const filtered =
       activeDomain === '全部' ? projects : projects.filter((p) => p.domain === activeDomain)
-    return sortCockpitProjects(filtered, sortMode)
+    const sorted = sortCockpitProjects(filtered, sortMode)
+    const focused = sorted.filter(isFocusedProject)
+    const quiet = sorted.filter((p) => !isFocusedProject(p))
+    return { focusedProjects: focused, quietProjects: quiet }
   }, [projects, activeDomain, sortMode])
 
   return (
-    <div className="space-y-5 animate-slide-from-left">
-      {/* 1. Upgraded Notion-Style KPI Strip */}
-      <CockpitKpiStrip state={state} replayKey={replayKey} onOpenProject={onOpenProject} />
+    <div
+      className="rounded-[28px] p-4 sm:p-6 space-y-7 animate-slide-from-left"
+      style={{ background: 'var(--cockpit-stage)' }}
+    >
+      {/* 1. Asymmetric 5:7 Hero Contrast Center + Unified Metrics */}
+      <CockpitKpiStrip
+        state={state}
+        replayKey={replayKey}
+        focusProjectCount={totalFocusCount}
+        onOpenProject={onOpenProject}
+      />
 
-      {/* 2. Today Resolved Strip */}
-      <section
-        className="cockpit-card rounded-3xl px-5 py-3.5 animate-stagger-in"
-        style={{ animationDelay: '130ms' }}
-      >
-        {todayResolved.length === 0 ? (
-          <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-            <CheckCircle2 size={14} style={{ color: 'var(--text-muted)' }} />
-            <span>今日暂未记入已解决事项</span>
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium"
-                  style={{
-                    background: 'var(--notion-emerald-bg)',
-                    color: 'var(--notion-emerald-text)',
-                  }}
-                >
-                  <CheckCircle2 size={11} />
-                  今日推进记录
-                </span>
-                <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                  共完成 {todayResolved.length} 项
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
-              {todayResolved.map((item) => (
-                <button
-                  key={`${item.project_id}-${item.task_id}`}
-                  type="button"
-                  onClick={() => onOpenProject(item.project_id)}
-                  className="flex items-center justify-between gap-2 text-xs min-w-0 text-left hover:opacity-80 transition cursor-pointer"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-4 h-4 rounded-full flex items-center justify-center shrink-0"
-                      style={{
-                        background: 'var(--notion-emerald-bg)',
-                        color: 'var(--notion-emerald-text)',
-                      }}
-                    >
-                      <Check size={10} strokeWidth={3} />
-                    </span>
-                    <span className="truncate font-medium" style={{ color: 'var(--text-primary)' }}>
-                      {item.title}
-                    </span>
-                  </div>
-                  <span
-                    className="px-2 py-0.5 rounded-full text-[11px] shrink-0"
-                    style={{
-                      background: 'var(--bg-elevated)',
-                      color: 'var(--text-secondary)',
-                    }}
-                  >
-                    {item.project_name}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* 3. Soft Borderless Domain Filter + Sort */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-0.5">
-        <div className="flex flex-wrap gap-1.5">
+      {/* 2. Restrained Monochrome Domain Filter + Sort */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1">
           {domainOptions.map((domain) => {
             const active = activeDomain === domain
-            const isAll = domain === '全部'
-            const tone = getDomainTone(domain)
             const count = domainCounts[domain] ?? 0
             return (
               <button
@@ -132,38 +81,20 @@ export function CockpitOverview({
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs pressable cursor-pointer"
                 style={
                   active
-                    ? isAll
-                      ? {
-                          background: 'var(--accent)',
-                          color: 'var(--accent-contrast)',
-                          fontWeight: 500,
-                        }
-                      : {
-                          background: tone.bg,
-                          color: tone.text,
-                          fontWeight: 500,
-                        }
+                    ? {
+                        background: 'var(--accent)',
+                        color: 'var(--accent-contrast)',
+                        fontWeight: 500,
+                      }
                     : {
-                        background: 'var(--bg-surface)',
+                        background: 'transparent',
                         color: 'var(--text-secondary)',
-                        boxShadow: 'var(--shadow-sm)',
                         fontWeight: 400,
                       }
                 }
               >
-                {!isAll && (
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ background: tone.accent }}
-                  />
-                )}
                 <span>{domain}</span>
-                <span
-                  className="text-[11px] tabular-nums opacity-65"
-                  style={{ color: active && !isAll ? tone.text : undefined }}
-                >
-                  {count}
-                </span>
+                <span className="text-[11px] tabular-nums opacity-60">{count}</span>
               </button>
             )
           })}
@@ -182,7 +113,7 @@ export function CockpitOverview({
                 onClick={() => onChangeSort(mode)}
                 className="px-3 py-1 rounded-full pressable cursor-pointer"
                 style={{
-                  background: active ? 'var(--bg-surface)' : 'transparent',
+                  background: active ? 'var(--cockpit-card)' : 'transparent',
                   color: active ? 'var(--text-primary)' : 'var(--text-muted)',
                   fontWeight: active ? 500 : 400,
                   boxShadow: active ? 'var(--shadow-sm)' : 'none',
@@ -195,17 +126,36 @@ export function CockpitOverview({
         </div>
       </div>
 
-      {/* 4. Project Cards Grid */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {visibleProjects.map((project, idx) => (
-          <CockpitProjectCard
-            key={project.id}
-            project={project}
-            index={idx}
-            onOpenProject={onOpenProject}
-          />
-        ))}
-      </section>
+      {/* 3. Primary Gallery: Active / DDL-Bearing Projects */}
+      {focusedProjects.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-baseline justify-between px-1">
+            <h3
+              className="text-xs font-medium tracking-wide"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              重点推进
+            </h3>
+            <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+              {focusedProjects.length} 个项目
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {focusedProjects.map((project, idx) => (
+              <CockpitProjectCard
+                key={project.id}
+                project={project}
+                index={idx}
+                onOpenProject={onOpenProject}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 4. Secondary Directory: Quiet / Cleared Projects */}
+      <CockpitQuietList projects={quietProjects} onOpenProject={onOpenProject} />
     </div>
   )
 }
