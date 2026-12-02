@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, LayoutGrid, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, ChevronDown, LayoutGrid, RefreshCw } from 'lucide-react'
 import { api, type CockpitState } from '../../../api/client'
 import { PORTAL_RESUME_EVENT } from '../../../hooks/usePortalRealtime'
 import { CockpitOverview } from './CockpitOverview'
 import { CockpitProjectFocus } from './CockpitProjectFocus'
+import { getDomainTone } from './cockpitPalette'
 
 interface Props {
   userId: string
@@ -12,11 +13,7 @@ interface Props {
 
 function CockpitSkeleton() {
   return (
-    <div
-      className="rounded-[28px] p-4 sm:p-6 space-y-5"
-      style={{ background: 'var(--cockpit-stage)' }}
-      aria-hidden="true"
-    >
+    <div className="space-y-5" aria-hidden="true">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div
           className="lg:col-span-5 h-44 rounded-3xl animate-soft-breathe"
@@ -48,6 +45,8 @@ export function CockpitTab({ userId, onToast }: Props) {
   const [activeDomain, setActiveDomain] = useState('全部')
   const [sortMode, setSortMode] = useState<'urgency' | 'default'>('urgency')
   const [selectedId, setSelectedId] = useState('')
+  const [switcherOpen, setSwitcherOpen] = useState(false)
+  const switcherRef = useRef<HTMLDivElement | null>(null)
 
   const loadState = useCallback(
     async (manual = false) => {
@@ -90,6 +89,7 @@ export function CockpitTab({ userId, onToast }: Props) {
       if (e.key === 'Escape') {
         const tag = (e.target as HTMLElement | null)?.tagName
         if (tag === 'INPUT' || tag === 'TEXTAREA') return
+        setSwitcherOpen(false)
         setSelectedId('')
       }
     }
@@ -97,41 +97,49 @@ export function CockpitTab({ userId, onToast }: Props) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [selectedId])
 
+  useEffect(() => {
+    if (!switcherOpen) return
+    const onDocClick = (e: MouseEvent) => {
+      if (switcherRef.current && !switcherRef.current.contains(e.target as Node)) {
+        setSwitcherOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', onDocClick)
+    return () => document.removeEventListener('mousedown', onDocClick)
+  }, [switcherOpen])
+
   const selectedProject = selectedId
     ? state?.projects.find((p) => p.id === selectedId) || null
     : null
+  const activePeers = state?.projects.filter((p) => p.status !== '已结项') || []
+  const archivedPeers = state?.projects.filter((p) => p.status === '已结项') || []
 
   return (
-    <div data-testid="cockpit-tab" className="space-y-4">
-      {/* Header: Master title OR Detail Back-to-Overview breadcrumb */}
-      <header className="flex items-center justify-between gap-4 pb-1">
+    <div data-testid="cockpit-tab" className="space-y-5">
+      {/* Single Unified Header: Master Title OR Detail Back Button + Quick Switcher */}
+      <header className="flex items-center justify-between gap-4">
         {selectedProject ? (
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setSelectedId('')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium pressable cursor-pointer shrink-0"
-              style={{
-                background: 'var(--bg-surface)',
-                color: 'var(--text-primary)',
-                boxShadow: 'var(--shadow-sm)',
-              }}
-            >
-              <ArrowLeft size={14} strokeWidth={2} />
-              <span>返回总览</span>
-            </button>
-            <span className="text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>
-              /
-            </span>
-            <h1 className="text-base font-semibold tracking-tight truncate">
-              {selectedProject.name}
-            </h1>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setSwitcherOpen(false)
+              setSelectedId('')
+            }}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-medium pressable cursor-pointer"
+            style={{
+              background: 'var(--cockpit-card)',
+              color: 'var(--text-primary)',
+              boxShadow: 'var(--shadow-sm)',
+            }}
+          >
+            <ArrowLeft size={14} strokeWidth={2} />
+            <span>返回总览</span>
+          </button>
         ) : (
           <div className="flex items-center gap-3 min-w-0">
             <div
               className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
-              style={{ background: 'var(--bg-surface)', boxShadow: 'var(--shadow-sm)' }}
+              style={{ background: 'var(--cockpit-card)', boxShadow: 'var(--shadow-sm)' }}
             >
               <LayoutGrid size={17} style={{ color: 'var(--text-primary)' }} />
             </div>
@@ -139,20 +147,125 @@ export function CockpitTab({ userId, onToast }: Props) {
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={() => void loadState(true)}
-          disabled={refreshing}
-          aria-label="刷新项目驾驶舱"
-          className="w-9 h-9 rounded-full flex items-center justify-center pressable cursor-pointer shrink-0"
-          style={{
-            background: 'var(--bg-surface)',
-            color: 'var(--text-secondary)',
-            boxShadow: 'var(--shadow-sm)',
-          }}
-        >
-          <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {selectedProject && state && state.projects.length > 1 && (
+            <div ref={switcherRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setSwitcherOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs pressable cursor-pointer"
+                style={{
+                  background: 'var(--cockpit-card)',
+                  color: 'var(--text-secondary)',
+                  boxShadow: 'var(--shadow-sm)',
+                }}
+              >
+                <span>切换项目</span>
+                <ChevronDown
+                  size={13}
+                  className="transition-transform duration-150"
+                  style={{ transform: switcherOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}
+                />
+              </button>
+
+              {switcherOpen && (
+                <div
+                  className="absolute right-0 mt-2 w-60 max-h-80 overflow-y-auto rounded-2xl p-1.5 z-20 space-y-0.5"
+                  style={{
+                    background: 'var(--cockpit-card)',
+                    boxShadow: 'var(--cockpit-shadow-hover)',
+                  }}
+                >
+                  {activePeers.map((item) => {
+                    const active = item.id === selectedProject.id
+                    const tone = getDomainTone(item.domain)
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedId(item.id)
+                          setSwitcherOpen(false)
+                        }}
+                        className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs text-left sidebar-row cursor-pointer"
+                        style={{
+                          background: active ? 'var(--bg-active)' : undefined,
+                          fontWeight: active ? 600 : 400,
+                        }}
+                      >
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ background: tone.accent }}
+                          />
+                          <span className="truncate">{item.name}</span>
+                        </span>
+                        <span className="text-[11px] shrink-0" style={{ color: tone.text }}>
+                          {item.domain}
+                        </span>
+                      </button>
+                    )
+                  })}
+                  {archivedPeers.length > 0 && (
+                    <>
+                      <div
+                        className="px-3 pt-2 pb-1 text-[10px] font-medium"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        已结项档案
+                      </div>
+                      {archivedPeers.map((item) => {
+                        const active = item.id === selectedProject.id
+                        const tone = getDomainTone(item.domain)
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedId(item.id)
+                              setSwitcherOpen(false)
+                            }}
+                            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs text-left sidebar-row cursor-pointer opacity-75"
+                            style={{
+                              background: active ? 'var(--bg-active)' : undefined,
+                              fontWeight: active ? 600 : 400,
+                            }}
+                          >
+                            <span className="inline-flex items-center gap-2 min-w-0">
+                              <span
+                                className="w-1.5 h-1.5 rounded-full shrink-0"
+                                style={{ background: tone.accent }}
+                              />
+                              <span className="truncate">{item.name}</span>
+                            </span>
+                            <span className="text-[11px] shrink-0" style={{ color: 'var(--text-muted)' }}>
+                              {item.domain}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void loadState(true)}
+            disabled={refreshing}
+            aria-label="刷新项目驾驶舱"
+            className="w-9 h-9 rounded-full flex items-center justify-center pressable cursor-pointer"
+            style={{
+              background: 'var(--cockpit-card)',
+              color: 'var(--text-secondary)',
+              boxShadow: 'var(--shadow-sm)',
+            }}
+          >
+            <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
+          </button>
+        </div>
       </header>
 
       {/* Body */}
@@ -167,12 +280,7 @@ export function CockpitTab({ userId, onToast }: Props) {
             </p>
           </div>
         ) : selectedProject ? (
-          <CockpitProjectFocus
-            projects={state.projects}
-            selectedId={selectedProject.id}
-            onSelectProject={setSelectedId}
-            onBack={() => setSelectedId('')}
-          />
+          <CockpitProjectFocus project={selectedProject} />
         ) : (
           <CockpitOverview
             state={state}

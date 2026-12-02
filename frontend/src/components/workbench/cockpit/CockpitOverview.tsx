@@ -64,10 +64,7 @@ export function CockpitOverview({
   }, [activePool, projects, activeDomain, sortMode])
 
   return (
-    <div
-      className="rounded-[28px] p-4 sm:p-6 space-y-7 animate-slide-from-left"
-      style={{ background: 'var(--cockpit-stage)' }}
-    >
+    <div className="space-y-6 animate-slide-from-left">
       {/* 1. Asymmetric 5:7 Hero Contrast Center + Unified Metrics */}
       <CockpitKpiStrip
         state={state}

@@ -210,8 +210,7 @@ html[data-theme="dark"] {
   --notion-stone-border: transparent;
   --notion-stone-accent: #a69888;
 
-  --cockpit-stage: #1a1a1c;
-  --cockpit-card: #242427;
+  --cockpit-card: #29292c;
   --cockpit-hero-bg: #f2f2ee;
   --cockpit-hero-fg: #141414;
   --cockpit-hero-muted: rgba(20, 20, 20, 0.62);

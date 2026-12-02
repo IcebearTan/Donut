@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Check, ChevronDown } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Check, ChevronDown } from 'lucide-react'
 import type { CockpitProject } from '../../../api/client'
 import {
   CockpitPhaseRail,
@@ -10,165 +10,21 @@ import {
 import { getDomainTone } from './cockpitPalette'
 
 interface Props {
-  projects: CockpitProject[]
-  selectedId: string
-  onSelectProject: (projectId: string) => void
-  onBack: () => void
+  project: CockpitProject
 }
 
-export function CockpitProjectFocus({ projects, selectedId, onSelectProject, onBack }: Props) {
+export function CockpitProjectFocus({ project }: Props) {
   const [showHistory, setShowHistory] = useState(false)
-  const [switcherOpen, setSwitcherOpen] = useState(false)
-  const switcherRef = useRef<HTMLDivElement | null>(null)
-  const project = projects.find((p) => p.id === selectedId) || projects[0]
 
   useEffect(() => {
-    if (!switcherOpen) return
-    const onDocClick = (e: MouseEvent) => {
-      if (switcherRef.current && !switcherRef.current.contains(e.target as Node)) {
-        setSwitcherOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', onDocClick)
-    return () => document.removeEventListener('mousedown', onDocClick)
-  }, [switcherOpen])
-
-  if (!project) return null
+    setShowHistory(false)
+  }, [project.id])
 
   const urgent = isDdlUrgent(project.ddl?.days_left)
   const projectTone = getDomainTone(project.domain)
-  const activePeers = projects.filter((p) => p.status !== '已结项')
-  const archivedPeers = projects.filter((p) => p.status === '已结项')
 
   return (
-    <div
-      className="rounded-[28px] p-4 sm:p-6 space-y-5 animate-slide-from-right"
-      style={{ background: 'var(--cockpit-stage)' }}
-    >
-      {/* Focused Action Bar: Back to Overview + Compact Optional Switcher */}
-      <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-xs font-medium hover:opacity-75 transition cursor-pointer"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          <ArrowLeft size={14} strokeWidth={2} />
-          <span>全部项目总览</span>
-          <span
-            className="hidden sm:inline text-[11px] font-mono ml-1 opacity-55"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            Esc
-          </span>
-        </button>
-
-        {projects.length > 1 && (
-          <div ref={switcherRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setSwitcherOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs pressable cursor-pointer"
-              style={{
-                background: 'var(--cockpit-card)',
-                color: 'var(--text-secondary)',
-                boxShadow: 'var(--shadow-sm)',
-              }}
-            >
-              <span>切换项目</span>
-              <ChevronDown
-                size={13}
-                className="transition-transform duration-150"
-                style={{ transform: switcherOpen ? 'rotate(180deg)' : 'rotate(0deg)' }}
-              />
-            </button>
-
-            {switcherOpen && (
-              <div
-                className="absolute right-0 mt-2 w-60 max-h-80 overflow-y-auto rounded-2xl p-1.5 z-20 space-y-0.5"
-                style={{
-                  background: 'var(--cockpit-card)',
-                  boxShadow: 'var(--cockpit-shadow-hover)',
-                }}
-              >
-                {activePeers.map((item) => {
-                  const active = item.id === project.id
-                  const tone = getDomainTone(item.domain)
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        onSelectProject(item.id)
-                        setShowHistory(false)
-                        setSwitcherOpen(false)
-                      }}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs text-left sidebar-row cursor-pointer"
-                      style={{
-                        background: active ? 'var(--bg-active)' : undefined,
-                        fontWeight: active ? 600 : 400,
-                      }}
-                    >
-                      <span className="inline-flex items-center gap-2 min-w-0">
-                        <span
-                          className="w-1.5 h-1.5 rounded-full shrink-0"
-                          style={{ background: tone.accent }}
-                        />
-                        <span className="truncate">{item.name}</span>
-                      </span>
-                      <span className="text-[11px] shrink-0" style={{ color: tone.text }}>
-                        {item.domain}
-                      </span>
-                    </button>
-                  )
-                })}
-                {archivedPeers.length > 0 && (
-                  <>
-                    <div
-                      className="px-3 pt-2 pb-1 text-[10px] font-medium"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      已结项档案
-                    </div>
-                    {archivedPeers.map((item) => {
-                      const active = item.id === project.id
-                      const tone = getDomainTone(item.domain)
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            onSelectProject(item.id)
-                            setShowHistory(false)
-                            setSwitcherOpen(false)
-                          }}
-                          className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs text-left sidebar-row cursor-pointer opacity-75"
-                          style={{
-                            background: active ? 'var(--bg-active)' : undefined,
-                            fontWeight: active ? 600 : 400,
-                          }}
-                        >
-                          <span className="inline-flex items-center gap-2 min-w-0">
-                            <span
-                              className="w-1.5 h-1.5 rounded-full shrink-0"
-                              style={{ background: tone.accent }}
-                            />
-                            <span className="truncate">{item.name}</span>
-                          </span>
-                          <span className="text-[11px] shrink-0" style={{ color: 'var(--text-muted)' }}>
-                            {item.domain}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
+    <div className="space-y-5 animate-slide-from-right">
       {/* Project Focus Hero Card */}
       <section className="cockpit-card rounded-3xl overflow-hidden animate-stagger-in">
         <div className="p-6 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
