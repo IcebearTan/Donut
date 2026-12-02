@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { LayoutGrid, RefreshCw } from 'lucide-react'
+import { ArrowLeft, LayoutGrid, RefreshCw } from 'lucide-react'
 import { api, type CockpitState } from '../../../api/client'
 import { PORTAL_RESUME_EVENT } from '../../../hooks/usePortalRealtime'
 import { CockpitOverview } from './CockpitOverview'
 import { CockpitProjectFocus } from './CockpitProjectFocus'
-import { COCKPIT_CARD_STYLE } from './cockpitMeta'
 
 interface Props {
   userId: string
@@ -13,22 +12,27 @@ interface Props {
 
 function CockpitSkeleton() {
   return (
-    <div className="space-y-4" aria-hidden="true">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div
-            key={i}
-            className="h-24 rounded-3xl animate-soft-breathe"
-            style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
-          />
-        ))}
+    <div
+      className="rounded-[28px] p-4 sm:p-6 space-y-5"
+      style={{ background: 'var(--cockpit-stage)' }}
+      aria-hidden="true"
+    >
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div
+          className="lg:col-span-5 h-44 rounded-3xl animate-soft-breathe"
+          style={{ background: 'var(--cockpit-card)' }}
+        />
+        <div
+          className="lg:col-span-7 h-44 rounded-3xl animate-soft-breathe"
+          style={{ background: 'var(--cockpit-card)' }}
+        />
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {[0, 1].map((i) => (
           <div
             key={i}
-            className="h-56 rounded-3xl animate-soft-breathe"
-            style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+            className="h-48 rounded-3xl animate-soft-breathe"
+            style={{ background: 'var(--cockpit-card)' }}
           />
         ))}
       </div>
@@ -41,7 +45,6 @@ export function CockpitTab({ userId, onToast }: Props) {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [replayKey, setReplayKey] = useState(0)
-  const [activeTab, setActiveTab] = useState<'overview' | 'detail'>('overview')
   const [activeDomain, setActiveDomain] = useState('全部')
   const [sortMode, setSortMode] = useState<'urgency' | 'default'>('urgency')
   const [selectedId, setSelectedId] = useState('')
@@ -52,10 +55,9 @@ export function CockpitTab({ userId, onToast }: Props) {
       try {
         const next = await api.getCockpitState()
         setState(next)
-        setSelectedId((cur) => {
-          if (cur && next.projects.some((p) => p.id === cur)) return cur
-          return next.projects[0]?.id || ''
-        })
+        setSelectedId((cur) =>
+          cur && next.projects.some((p) => p.id === cur) ? cur : '',
+        )
         setActiveDomain((cur) =>
           cur !== '全部' && !next.domains.includes(cur) ? '全部' : cur,
         )
@@ -72,6 +74,7 @@ export function CockpitTab({ userId, onToast }: Props) {
 
   useEffect(() => {
     setLoading(true)
+    setSelectedId('')
     void loadState(false)
   }, [userId, loadState])
 
@@ -81,64 +84,75 @@ export function CockpitTab({ userId, onToast }: Props) {
     return () => window.removeEventListener(PORTAL_RESUME_EVENT, onResume)
   }, [loadState])
 
-  function handleOpenProject(projectId: string) {
-    setSelectedId(projectId)
-    setActiveTab('detail')
-  }
+  useEffect(() => {
+    if (!selectedId) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        const tag = (e.target as HTMLElement | null)?.tagName
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return
+        setSelectedId('')
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [selectedId])
+
+  const selectedProject = selectedId
+    ? state?.projects.find((p) => p.id === selectedId) || null
+    : null
 
   return (
-    <div data-testid="cockpit-tab" className="space-y-5">
-      {/* Header */}
+    <div data-testid="cockpit-tab" className="space-y-4">
+      {/* Header: Master title OR Detail Back-to-Overview breadcrumb */}
       <header className="flex items-center justify-between gap-4 pb-1">
-        <div className="flex items-center gap-3 min-w-0">
-          <div
-            className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
-            style={{ background: 'var(--bg-surface)', boxShadow: 'var(--shadow-sm)' }}
-          >
-            <LayoutGrid size={17} style={{ color: 'var(--text-primary)' }} />
+        {selectedProject ? (
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSelectedId('')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium pressable cursor-pointer shrink-0"
+              style={{
+                background: 'var(--bg-surface)',
+                color: 'var(--text-primary)',
+                boxShadow: 'var(--shadow-sm)',
+              }}
+            >
+              <ArrowLeft size={14} strokeWidth={2} />
+              <span>返回总览</span>
+            </button>
+            <span className="text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>
+              /
+            </span>
+            <h1 className="text-base font-semibold tracking-tight truncate">
+              {selectedProject.name}
+            </h1>
           </div>
-          <h1 className="text-xl font-semibold tracking-tight truncate">项目驾驶舱</h1>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <div
-            className="inline-flex p-1 rounded-full"
-            style={{ background: 'var(--bg-elevated)' }}
-          >
-            {(['overview', 'detail'] as const).map((tab) => {
-              const active = activeTab === tab
-              const disabled = tab === 'detail' && (!state || state.projects.length === 0)
-              return (
-                <button
-                  key={tab}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => setActiveTab(tab)}
-                  className="px-4 py-1.5 rounded-full text-xs pressable cursor-pointer disabled:opacity-40 disabled:cursor-default"
-                  style={{
-                    background: active ? 'var(--bg-surface)' : 'transparent',
-                    color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                    fontWeight: active ? 500 : 400,
-                    boxShadow: active ? 'var(--shadow-sm)' : 'none',
-                  }}
-                >
-                  {tab === 'overview' ? '总览' : '项目聚焦'}
-                </button>
-              )
-            })}
+        ) : (
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className="w-9 h-9 rounded-2xl flex items-center justify-center shrink-0"
+              style={{ background: 'var(--bg-surface)', boxShadow: 'var(--shadow-sm)' }}
+            >
+              <LayoutGrid size={17} style={{ color: 'var(--text-primary)' }} />
+            </div>
+            <h1 className="text-xl font-semibold tracking-tight truncate">项目驾驶舱</h1>
           </div>
+        )}
 
-          <button
-            type="button"
-            onClick={() => void loadState(true)}
-            disabled={refreshing}
-            aria-label="刷新项目驾驶舱"
-            className="w-9 h-9 rounded-full flex items-center justify-center pressable cursor-pointer"
-            style={{ ...COCKPIT_CARD_STYLE, color: 'var(--text-secondary)' }}
-          >
-            <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => void loadState(true)}
+          disabled={refreshing}
+          aria-label="刷新项目驾驶舱"
+          className="w-9 h-9 rounded-full flex items-center justify-center pressable cursor-pointer shrink-0"
+          style={{
+            background: 'var(--bg-surface)',
+            color: 'var(--text-secondary)',
+            boxShadow: 'var(--shadow-sm)',
+          }}
+        >
+          <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
+        </button>
       </header>
 
       {/* Body */}
@@ -146,16 +160,20 @@ export function CockpitTab({ userId, onToast }: Props) {
         {loading && !state ? (
           <CockpitSkeleton />
         ) : !state || state.projects.length === 0 ? (
-          <div
-            className="rounded-3xl p-10 text-center space-y-2 animate-stagger-in"
-            style={COCKPIT_CARD_STYLE}
-          >
+          <div className="cockpit-card rounded-3xl p-10 text-center space-y-2 animate-stagger-in">
             <div className="text-sm font-medium">项目驾驶舱暂无项目</div>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              直接对 Donut 说出你想追踪的项目、硬截止或从 Notion 同步，副驾驶会通过 API 自动写入这里。
+              直接对 Donut 说出你想追踪的项目、硬截止或待办，副驾驶会自动写入这里。
             </p>
           </div>
-        ) : activeTab === 'overview' ? (
+        ) : selectedProject ? (
+          <CockpitProjectFocus
+            projects={state.projects}
+            selectedId={selectedProject.id}
+            onSelectProject={setSelectedId}
+            onBack={() => setSelectedId('')}
+          />
+        ) : (
           <CockpitOverview
             state={state}
             activeDomain={activeDomain}
@@ -163,13 +181,7 @@ export function CockpitTab({ userId, onToast }: Props) {
             replayKey={replayKey}
             onChangeDomain={setActiveDomain}
             onChangeSort={setSortMode}
-            onOpenProject={handleOpenProject}
-          />
-        ) : (
-          <CockpitProjectFocus
-            projects={state.projects}
-            selectedId={selectedId}
-            onSelectProject={setSelectedId}
+            onOpenProject={setSelectedId}
           />
         )}
       </div>
