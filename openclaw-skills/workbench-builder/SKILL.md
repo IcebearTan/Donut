@@ -27,7 +27,7 @@ description: 工作台造物与今日焦点同步技能。当用户要求「刷�
   --progress "三单已齐全，待上传系统" \
   --source-url "https://..."
 
-# 批量刷新今日焦点（如每日 08:00 定时任务同步 Notion / 滴答 / 待办）
+# 批量刷新今日焦点（如每日 08:00 定时任务从本地 MultiDB tasks 同步）
 /home/donut/.openclaw/tools-venv/bin/python tools/focus_sync.py replace --keep-done --json '[
   {"title": "完成开题答辩 PPT 终稿", "urgency": "must", "tag": "论文", "tag_color": "rose", "countdown": "明天 10:00", "progress": "已完成 14/16 页"}
 ]'
@@ -37,8 +37,8 @@ description: 工作台造物与今日焦点同步技能。当用户要求「刷�
 /home/donut/.openclaw/tools-venv/bin/python tools/focus_sync.py delete <item_id>
 /home/donut/.openclaw/tools-venv/bin/python tools/focus_sync.py clear-done
 
-# 配置外部仓库快捷入口（如 Notion HQ、滴答清单）
-/home/donut/.openclaw/tools-venv/bin/python tools/focus_sync.py set-links --json '[{"label":"Notion HQ","url":"https://www.notion.so/..."}]'
+# 按需配置外部快捷入口（仅在用户明确要求外链时设置）
+/home/donut/.openclaw/tools-venv/bin/python tools/focus_sync.py set-links --json '[{"label":"常用文档","url":"https://..."}]'
 ```
 
 ---

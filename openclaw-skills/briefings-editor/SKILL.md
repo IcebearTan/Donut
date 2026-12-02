@@ -5,9 +5,9 @@ description: 「时光简报」官方插件编排与出刊技能。当用户要�
 
 # 时光简报（Briefings）官方插件协议
 
-「时光简报」是 Donut 的官方工作台插件，配置与所有往期 Markdown 档案均隔离保存在当前用户的 `vault/workbench/briefings/` 目录下，支持：
+「时光简报」是 Donut 的官方工作台插件，刊物排期配置保存在 `vault/workbench/briefings/`，**所有往期简报正文与全文检索索引已统一归档在当前用户的 Donut MultiDB（`knowledge` 表）**，支持：
 - 默认开启的 **每日简报**，以及随时新增的 **周报 / 月报 / 年报 / 任意自定义专题报**；
-- 0 Token 站内数据聚合（今日焦点、随手记账、番茄专注、长期记忆、往期简报递归汇总）+ 外部天气/话题；
+- 0 Token 站内数据聚合（MultiDB HQ 待办/报销/保健品总览、今日焦点、随手记账、番茄专注、长期记忆、往期简报递归汇总）+ 外部天气/话题；**出刊一律读取本地 MultiDB，无需再查询 Notion**；
 - **可自由配置的卡片速览胶囊（每份刊物严格上限 4 颗）**：支持「站内直出」与「AI 提炼」两种来源，保持主对话卡片克制清爽；
 - 出刊后自动归档到工作台档案馆，并按刊物配置在主对话生成轻量折叠卡片 + 右上角 macOS 侧向提醒气泡。
 
@@ -46,13 +46,13 @@ python3 tools/briefing_tool.py delete-stream --id ai-news
 ```
 
 ### 板块 ID（`--sections` 逗号分隔）
-- `focus`（今日焦点）、`ledger`（随手记账）、`pomodoro`（番茄专注）、`calendar_cron`（日程提醒）、`memory`（记忆沉淀）、`prev_briefings`（往期汇总：周报汇总日报、月报汇总周报、年报汇总月报）、`weather`（天气出行）、`news_topics`（关注话题）、`sources`（外部信源：挂载底层 `arXiv` / `RSS` 真实未读条目，自动去重）。
+- `hq_multidb`（HQ 多维数据总览：0 Token 直出 MultiDB 今日待办、逾期硬截止、未闭环报销总额、近期保健品打卡）、`focus`（今日焦点）、`ledger`（随手记账）、`pomodoro`（番茄专注）、`calendar_cron`（日程提醒）、`memory`（记忆沉淀）、`prev_briefings`（往期汇总：周报汇总日报、月报汇总周报、年报汇总月报）、`weather`（天气出行）、`news_topics`（关注话题）、`sources`（外部信源：挂载底层 `arXiv` / `RSS` 真实未读条目，自动去重）。
 - **追踪学术论文 / RSS 博客动态**：请联动 `source-watcher` 技能，先用 `tools/source_fetch.py upsert` 建源并试抓验证，再通过 `--sections "sources"` + `--source-ids "id1,id2"`（最多 6 个）挂载到简报；纯信源刊物建议加 `--skip-if-empty true` 实现无新内容 0 Token 静默跳过。
 
 ### 卡片速览胶囊规范（严格上限 4 颗）
 - 每份刊物最多配置 **4 颗** 胶囊（超出将被接口拒绝），保持卡片一屏清爽；
 - 可选来源 `source`：
-  - 站内 0 Token 直出：`focus`、`ledger`、`pomodoro`、`prev_briefings`、`sources`（可自定义 `label` 显示名）；
+  - 站内 0 Token 直出：`hq_multidb`、`focus`、`ledger`、`pomodoro`、`prev_briefings`、`sources`（可自定义 `label` 显示名）；
   - AI 提炼：`ai`（可配 `label` 与 `hint` 提炼要求，例如天气温度、AI 热点条数、本周/年度关键词）。
 
 ## 二、执行出刊（定时任务或手动触发）

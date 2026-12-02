@@ -5,7 +5,7 @@ description: 「项目驾驶舱」官方插件副驾驶协议。当用户提到�
 
 # 项目驾驶舱（Project Cockpit）官方插件协议
 
-「项目驾驶舱」是 Donut 的官方内置插件，界面为纯只读高信噪比驾驶舱（无手工表单），**所有项目、阶段、任务、硬截止与思路快照均由你作为副驾驶通过 `tools/cockpit_tool.py` 维护**。数据严格隔离保存在当前用户的 `vault/workbench/cockpit.json`。
+「项目驾驶舱」是 Donut 的官方内置插件，界面为纯只读高信噪比驾驶舱（无手工表单），**所有项目、阶段、任务、硬截止与思路快照均由你作为副驾驶通过 `tools/cockpit_tool.py` 维护**。底层数据已统一存入当前用户的 **Donut MultiDB（`projects` & `tasks` 表）**，与 `tools/multidb_tool.py` 共享同一份单一事实源（改一次两边即时同步，无需双写）。
 
 ## 一、核心原则
 
@@ -61,7 +61,7 @@ python3 tools/cockpit_tool.py update-snapshot \
   --decisions-json '["新板加 ADC、0Ω 隔离电阻与 BNC 转接头"]' \
   --append-history "确认前端拖尾不影响探头激励"
 
-# 8) 整库同步（例如从 Notion HQ 一次性导入/刷新全部项目，支持文件或 --file - 读 stdin）
+# 8) 整库批量同步（如批量重构/导入项目快照，支持文件或 --file - 读 stdin）
 python3 tools/cockpit_tool.py sync-json --file /tmp/cockpit_projects.json
 ```
 
@@ -116,11 +116,12 @@ python3 tools/cockpit_tool.py sync-json --file /tmp/cockpit_projects.json
 - `tasks[].status`：`待办` | `进行中` | `等待中` | `已完成`；`deadline_nature`：`已确认硬截止` | `个人计划` | `待确认`；`completed_at` 为 UTC+8 `YYYY-MM-DD`（未完成或历史无日期留空 `""`）。
 - `archived_wins`：非负整数，代表已归档/历史完成数，后端会自动与未归档已完成任务相加得到项目累计已解决数。
 
-## 四、从 Notion 批量同步快路径
+## 四、与 MultiDB 协作及省 Token 规范
 
-1. 用 `notion-query-data-sources`（SQL 模式）分 2 次轻量查询拉取「项目与领域」全部行与「任务与随手记」关键列（按需分批筛选，避免单次拉取过大正文或逐页串行慢拉）。
-2. 仅对核心活跃项目按需抓取少量页面正文提炼 `snapshot`（`facts`/`blockers`/`decisions`），无需搜索本地 Portal 源码或遍历全部历史归档页。
-3. 直接写出 `/tmp/cockpit_projects.json` 并调用 `python3 tools/cockpit_tool.py sync-json --file /tmp/cockpit_projects.json` 一次落盘完成。
+1. **单一事实源，停用 Notion 双写**：项目与任务以 Donut MultiDB 为唯一主库；通过 `cockpit_tool.py` 增改项目/任务会自动落入 MultiDB `projects` & `tasks`，**严禁再顺手同步回 Notion**（除非用户显式要求）。
+2. **何时用 `cockpit_tool.py` vs `multidb_tool.py`**：
+   - 更新驾驶舱阶段轨道、北极星目标、思路快照（`facts`/`blockers`/`decisions`）、单任务状态/停放/完成 → 直接用 `cockpit_tool.py`；
+   - 做跨项目筛选、逾期统计、只读 SQL 聚合或查看预置视图（`today_must` / `hard_overdue` / `waiting_parked`）→ 用 `multidb_tool.py sql` 或 `query-view`，省去拉整份 JSON 的 Token 消耗。
 
 <!-- USER-RULES-START -->
 <!-- 在此区块内补充个人细化规则、习惯口径或偏好；官方技能升级会自动保留本区块，也可将长篇规则写入同目录 LOCAL.md。 -->
