@@ -63,46 +63,46 @@ html[data-theme="light"] {
   --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.08);
   --radius-card: 16px;
 
-  /* Soft Muted Morandi Palette (Light — Zero Neon) */
-  --notion-blue-bg: #eef2f6;
-  --notion-blue-text: #476078;
+  /* Editorial Mineral Palette (Light — Rich, Calm, Zero Neon) */
+  --notion-blue-bg: #e8f1fa;
+  --notion-blue-text: #255d99;
   --notion-blue-border: transparent;
-  --notion-blue-accent: #6f8ba6;
+  --notion-blue-accent: #2f70b5;
 
-  --notion-purple-bg: #f3f0f6;
-  --notion-purple-text: #635275;
+  --notion-purple-bg: #efeaf8;
+  --notion-purple-text: #5d3fa3;
   --notion-purple-border: transparent;
-  --notion-purple-accent: #8b78a1;
+  --notion-purple-accent: #7250bd;
 
-  --notion-emerald-bg: #eef4f0;
-  --notion-emerald-text: #436652;
+  --notion-emerald-bg: #e6f4ec;
+  --notion-emerald-text: #1f6e4c;
   --notion-emerald-border: transparent;
-  --notion-emerald-accent: #6b917b;
+  --notion-emerald-accent: #27855c;
 
-  --notion-amber-bg: #f6f2ea;
-  --notion-amber-text: #7c613d;
+  --notion-amber-bg: #f8eedf;
+  --notion-amber-text: #a65c12;
   --notion-amber-border: transparent;
-  --notion-amber-accent: #a8895c;
+  --notion-amber-accent: #c4721a;
 
-  --notion-rose-bg: #f7f0f1;
-  --notion-rose-text: #875059;
+  --notion-rose-bg: #f9e9ee;
+  --notion-rose-text: #b33b5c;
   --notion-rose-border: transparent;
-  --notion-rose-accent: #b0757f;
+  --notion-rose-accent: #cc4b6e;
 
-  --notion-cyan-bg: #eef4f5;
-  --notion-cyan-text: #44676e;
+  --notion-cyan-bg: #e5f3f5;
+  --notion-cyan-text: #1a6d7d;
   --notion-cyan-border: transparent;
-  --notion-cyan-accent: #6d9299;
+  --notion-cyan-accent: #228496;
 
-  --notion-indigo-bg: #f0f1f7;
-  --notion-indigo-text: #51587a;
+  --notion-indigo-bg: #eaedf9;
+  --notion-indigo-text: #3d4da8;
   --notion-indigo-border: transparent;
-  --notion-indigo-accent: #7880a6;
+  --notion-indigo-accent: #4d5fc2;
 
-  --notion-stone-bg: #f3f2ef;
-  --notion-stone-text: #66615a;
+  --notion-stone-bg: #f0ede8;
+  --notion-stone-text: #6b5e50;
   --notion-stone-border: transparent;
-  --notion-stone-accent: #918b82;
+  --notion-stone-accent: #857666;
 
   --cockpit-stage: #f5f5f3;
   --cockpit-card: #ffffff;
@@ -112,7 +112,7 @@ html[data-theme="light"] {
   --cockpit-hero-subtle: rgba(255, 255, 255, 0.12);
   --cockpit-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(0, 0, 0, 0.04);
   --cockpit-shadow-hover: 0 2px 6px rgba(0, 0, 0, 0.04), 0 14px 32px rgba(0, 0, 0, 0.075);
-  --cockpit-urgent: #b5454b;
+  --cockpit-urgent: #c8373e;
 }
 
 html[data-theme="dark"] {
@@ -169,46 +169,46 @@ html[data-theme="dark"] {
   --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.45);
   --radius-card: 16px;
 
-  /* Soft Muted Morandi Palette (Dark — Zero Neon) */
-  --notion-blue-bg: rgba(125, 152, 178, 0.14);
-  --notion-blue-text: #a5bdd4;
+  /* Editorial Mineral Palette (Dark — Rich, Calm, Zero Neon) */
+  --notion-blue-bg: rgba(91, 155, 213, 0.16);
+  --notion-blue-text: #7cb3e6;
   --notion-blue-border: transparent;
-  --notion-blue-accent: #7d98b2;
+  --notion-blue-accent: #5b9bd5;
 
-  --notion-purple-bg: rgba(155, 138, 178, 0.14);
-  --notion-purple-text: #c0b1d4;
+  --notion-purple-bg: rgba(159, 130, 219, 0.16);
+  --notion-purple-text: #b79ce8;
   --notion-purple-border: transparent;
-  --notion-purple-accent: #9b8ab2;
+  --notion-purple-accent: #9f82db;
 
-  --notion-emerald-bg: rgba(122, 160, 138, 0.14);
-  --notion-emerald-text: #a1c2ae;
+  --notion-emerald-bg: rgba(79, 174, 132, 0.16);
+  --notion-emerald-text: #6ec49c;
   --notion-emerald-border: transparent;
-  --notion-emerald-accent: #7aa08a;
+  --notion-emerald-accent: #4fae84;
 
-  --notion-amber-bg: rgba(180, 150, 108, 0.14);
-  --notion-amber-text: #cfb691;
+  --notion-amber-bg: rgba(217, 155, 67, 0.16);
+  --notion-amber-text: #e3ad62;
   --notion-amber-border: transparent;
-  --notion-amber-accent: #b4966c;
+  --notion-amber-accent: #d99b43;
 
-  --notion-rose-bg: rgba(182, 128, 136, 0.14);
-  --notion-rose-text: #d1a1a8;
+  --notion-rose-bg: rgba(217, 107, 134, 0.16);
+  --notion-rose-text: #e3869d;
   --notion-rose-border: transparent;
-  --notion-rose-accent: #b68088;
+  --notion-rose-accent: #d96b86;
 
-  --notion-cyan-bg: rgba(120, 158, 166, 0.14);
-  --notion-cyan-text: #9ec0c7;
+  --notion-cyan-bg: rgba(79, 166, 181, 0.16);
+  --notion-cyan-text: #72becb;
   --notion-cyan-border: transparent;
-  --notion-cyan-accent: #789ea6;
+  --notion-cyan-accent: #4fa6b5;
 
-  --notion-indigo-bg: rgba(134, 142, 180, 0.14);
-  --notion-indigo-text: #aeb5d6;
+  --notion-indigo-bg: rgba(121, 136, 220, 0.16);
+  --notion-indigo-text: #97a4e8;
   --notion-indigo-border: transparent;
-  --notion-indigo-accent: #868eb4;
+  --notion-indigo-accent: #7988dc;
 
-  --notion-stone-bg: rgba(158, 152, 144, 0.14);
-  --notion-stone-text: #bab5ae;
+  --notion-stone-bg: rgba(166, 152, 136, 0.16);
+  --notion-stone-text: #bfb3a4;
   --notion-stone-border: transparent;
-  --notion-stone-accent: #9e9890;
+  --notion-stone-accent: #a69888;
 
   --cockpit-stage: #1a1a1c;
   --cockpit-card: #242427;
@@ -218,7 +218,7 @@ html[data-theme="dark"] {
   --cockpit-hero-subtle: rgba(20, 20, 20, 0.10);
   --cockpit-shadow: 0 1px 2px rgba(0, 0, 0, 0.24), 0 10px 26px rgba(0, 0, 0, 0.30);
   --cockpit-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.30), 0 16px 36px rgba(0, 0, 0, 0.42);
-  --cockpit-urgent: #e07a80;
+  --cockpit-urgent: #e05a60;
 }
 
 .sidebar-row {

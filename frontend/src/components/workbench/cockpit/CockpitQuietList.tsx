@@ -33,11 +33,11 @@ export function CockpitQuietList({ projects, onOpenProject }: Props) {
             >
               <div className="flex items-center gap-3 min-w-0">
                 <span
-                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  className="w-2 h-2 rounded-full shrink-0"
                   style={{ background: tone.accent }}
                 />
                 <span className="text-sm font-medium tracking-tight truncate">{p.name}</span>
-                <span className="text-xs shrink-0" style={{ color: 'var(--text-muted)' }}>
+                <span className="text-xs shrink-0" style={{ color: tone.text }}>
                   {p.domain}
                 </span>
               </div>

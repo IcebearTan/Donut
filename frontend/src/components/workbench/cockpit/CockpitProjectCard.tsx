@@ -30,14 +30,14 @@ export function CockpitProjectCard({ project: p, index, onOpenProject }: Props) 
       className="group cockpit-card cockpit-card-interactive rounded-3xl p-6 sm:p-7 flex flex-col justify-between gap-6 animate-stagger-in cursor-pointer"
       style={{ animationDelay: `${Math.min(index * 40, 200)}ms` }}
     >
-      {/* Layer 1: Quiet Domain Eyebrow + Single Focal Metric */}
+      {/* Layer 1: Mineral-Tinted Domain Eyebrow + Single Focal Metric */}
       <div className="flex items-start justify-between gap-4">
         <span
           className="inline-flex items-center gap-2 text-xs font-medium"
-          style={{ color: 'var(--text-muted)' }}
+          style={{ color: tone.text }}
         >
           <span
-            className="w-1.5 h-1.5 rounded-full shrink-0"
+            className="w-2 h-2 rounded-full shrink-0"
             style={{ background: tone.accent }}
           />
           <span>{p.domain}</span>
@@ -101,7 +101,7 @@ export function CockpitProjectCard({ project: p, index, onOpenProject }: Props) 
       <div className="flex items-center justify-between gap-4 pt-1">
         <div className="min-w-0">
           {p.phases.length > 0 ? (
-            <CockpitPhaseRail phases={p.phases} />
+            <CockpitPhaseRail phases={p.phases} accentColor={tone.accent} />
           ) : p.ddl && p.counts.active > 0 ? (
             <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
               当前 {p.counts.active} 项待办{subStatus ? ` · ${subStatus}` : ''}

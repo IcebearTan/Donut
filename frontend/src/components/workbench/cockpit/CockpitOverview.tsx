@@ -4,6 +4,7 @@ import { CockpitKpiStrip } from './CockpitKpiStrip'
 import { CockpitProjectCard } from './CockpitProjectCard'
 import { CockpitQuietList } from './CockpitQuietList'
 import { sortCockpitProjects } from './cockpitMeta'
+import { getDomainTone } from './cockpitPalette'
 
 interface Props {
   state: CockpitState
@@ -72,6 +73,8 @@ export function CockpitOverview({
         <div className="flex flex-wrap items-center gap-1">
           {domainOptions.map((domain) => {
             const active = activeDomain === domain
+            const isAll = domain === '全部'
+            const tone = getDomainTone(domain)
             const count = domainCounts[domain] ?? 0
             return (
               <button
@@ -93,6 +96,12 @@ export function CockpitOverview({
                       }
                 }
               >
+                {!isAll && (
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ background: active ? 'var(--accent-contrast)' : tone.accent }}
+                  />
+                )}
                 <span>{domain}</span>
                 <span className="text-[11px] tabular-nums opacity-60">{count}</span>
               </button>
