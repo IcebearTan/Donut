@@ -21,6 +21,11 @@ from .multidb.cockpit_bridge import (
     load_cockpit_doc_from_multidb,
     sync_cockpit_doc_to_multidb,
 )
+from .multidb.hq_preset import (
+    CANONICAL_PROJECT_DOMAINS,
+    normalize_project_domain,
+    normalize_project_status,
+)
 
 TZ_CN = datetime.timezone(datetime.timedelta(hours=8))
 VALID_TASK_STATUSES = ("待办", "进行中", "等待中", "已完成")
@@ -182,7 +187,8 @@ def _normalize_project(raw: Any, fallback_ts: int) -> dict[str, Any] | None:
     return {
         "id": _make_id("prj", raw.get("id") or name),
         "name": name,
-        "domain": (str(raw.get("domain") or "项目").strip()[:24] or "项目"),
+        "domain": normalize_project_domain(raw.get("domain"), default="造物"),
+        "status": normalize_project_status(raw.get("status"), default="推进中"),
         "north_star": str(raw.get("north_star") or "").strip()[:200],
         "ddl": ddl,
         "next_node": next_node,
@@ -262,10 +268,10 @@ def build_cockpit_response(doc: dict[str, Any], ref_today: str | None = None) ->
     enriched.sort(key=lambda x: (x.get("sort_order", 0), x["created_at"]))
 
     today_resolved: list[dict[str, Any]] = []
-    domains: list[str] = []
+    domains_set: set[str] = set()
     for p in enriched:
-        if p["domain"] not in domains:
-            domains.append(p["domain"])
+        if p.get("status") != "已结项":
+            domains_set.add(p["domain"])
         for t in p["tasks"]:
             if t["status"] == "已完成" and t.get("completed_at") == today:
                 today_resolved.append({
@@ -277,8 +283,14 @@ def build_cockpit_response(doc: dict[str, Any], ref_today: str | None = None) ->
                     "updated_at": t.get("updated_at") or 0,
                 })
     today_resolved.sort(key=lambda x: -int(x.get("updated_at") or 0))
+    domains = [d for d in CANONICAL_PROJECT_DOMAINS if d in domains_set] + sorted(
+        d for d in domains_set if d not in CANONICAL_PROJECT_DOMAINS
+    )
 
-    ddls = [p for p in enriched if p["ddl"] and p["ddl"].get("days_left") is not None]
+    active_projects = [p for p in enriched if p.get("status") != "已结项"]
+    archived_projects = [p for p in enriched if p.get("status") == "已结项"]
+
+    ddls = [p for p in active_projects if p["ddl"] and p["ddl"].get("days_left") is not None]
     ddls.sort(key=lambda p: p["ddl"]["days_left"])
     nearest = None
     if ddls:
@@ -297,8 +309,9 @@ def build_cockpit_response(doc: dict[str, Any], ref_today: str | None = None) ->
         "domains": domains,
         "summary": {
             "today_resolved_count": len(today_resolved),
-            "active_projects_count": len(enriched),
-            "active_todos_count": sum(p["counts"]["active"] for p in enriched),
+            "active_projects_count": len(active_projects),
+            "archived_projects_count": len(archived_projects),
+            "active_todos_count": sum(p["counts"]["active"] for p in active_projects),
             "nearest_ddl": nearest,
         },
         "today_resolved": today_resolved,

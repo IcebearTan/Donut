@@ -10,7 +10,7 @@ import re
 import sqlite3
 from typing import Any
 
-from .hq_preset import ensure_hq_preset
+from .hq_preset import ensure_hq_preset, normalize_project_domain, normalize_project_status
 from .records_service import create_record, update_record
 from .schema_service import get_data_source
 
@@ -120,7 +120,15 @@ def import_notion_hq_snapshot(
     # 1. Projects
     for p in snapshot.get("projects", []):
         nid = extract_notion_id(p.get("source_ref") or p.get("url"))
-        props = {k: v for k, v in {"domain": p.get("domain") or p.get("分类"), "status": p.get("status") or "推进中"}.items() if v}
+        raw_dom = p.get("domain") or p.get("分类")
+        props = {
+            k: v
+            for k, v in {
+                "domain": normalize_project_domain(raw_dom) if raw_dom else None,
+                "status": normalize_project_status(p.get("status") or "推进中"),
+            }.items()
+            if v
+        }
         rec_id, is_new = _upsert(
             conn, ds_map["projects"], source_ref=f"notion:{nid}",
             title=str(p.get("title") or p.get("名称") or "未命名项目"),

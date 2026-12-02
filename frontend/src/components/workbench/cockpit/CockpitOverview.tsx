@@ -33,27 +33,35 @@ export function CockpitOverview({
 
   const domainOptions = useMemo(() => ['全部', ...domains], [domains])
 
-  const domainCounts = useMemo(() => {
-    const map: Record<string, number> = { 全部: projects.length }
-    for (const p of projects) {
-      map[p.domain] = (map[p.domain] || 0) + 1
-    }
-    return map
-  }, [projects])
-
-  const totalFocusCount = useMemo(
-    () => projects.filter(isFocusedProject).length,
+  const activePool = useMemo(
+    () => projects.filter((p) => p.status !== '已结项'),
     [projects],
   )
 
-  const { focusedProjects, quietProjects } = useMemo(() => {
-    const filtered =
-      activeDomain === '全部' ? projects : projects.filter((p) => p.domain === activeDomain)
-    const sorted = sortCockpitProjects(filtered, sortMode)
+  const domainCounts = useMemo(() => {
+    const map: Record<string, number> = { 全部: activePool.length }
+    for (const p of activePool) {
+      map[p.domain] = (map[p.domain] || 0) + 1
+    }
+    return map
+  }, [activePool])
+
+  const totalFocusCount = useMemo(
+    () => activePool.filter(isFocusedProject).length,
+    [activePool],
+  )
+
+  const { focusedProjects, quietProjects, archivedProjects } = useMemo(() => {
+    const filteredActive =
+      activeDomain === '全部' ? activePool : activePool.filter((p) => p.domain === activeDomain)
+    const sorted = sortCockpitProjects(filteredActive, sortMode)
     const focused = sorted.filter(isFocusedProject)
     const quiet = sorted.filter((p) => !isFocusedProject(p))
-    return { focusedProjects: focused, quietProjects: quiet }
-  }, [projects, activeDomain, sortMode])
+    const archived = projects.filter(
+      (p) => p.status === '已结项' && (activeDomain === '全部' || p.domain === activeDomain),
+    )
+    return { focusedProjects: focused, quietProjects: quiet, archivedProjects: archived }
+  }, [activePool, projects, activeDomain, sortMode])
 
   return (
     <div
@@ -163,8 +171,12 @@ export function CockpitOverview({
         </section>
       )}
 
-      {/* 4. Secondary Directory: Quiet / Cleared Projects */}
-      <CockpitQuietList projects={quietProjects} onOpenProject={onOpenProject} />
+      {/* 4. Secondary Directory: Quiet / Cleared + Collapsible Archived Projects */}
+      <CockpitQuietList
+        projects={quietProjects}
+        archivedProjects={archivedProjects}
+        onOpenProject={onOpenProject}
+      />
     </div>
   )
 }

@@ -13,12 +13,17 @@ from pathlib import Path
 from typing import Any
 
 from .. import config
-from .hq_preset import ensure_hq_preset
+from .hq_preset import (
+    CANONICAL_PROJECT_DOMAINS,
+    ensure_hq_preset,
+    normalize_project_domain,
+    normalize_project_status,
+)
 from .records_service import create_record, get_record, update_record
 from .schema_service import get_data_source
 from .storage import PRIVATE_SCOPE, repo_session
 
-_ALLOWED_DOMAINS = frozenset({"课程", "项目", "兼职辅导员", "科研", "恋爱", "杂项"})
+_ALLOWED_DOMAINS = frozenset(CANONICAL_PROJECT_DOMAINS)
 _ALLOWED_DDL_NATURES = frozenset({"已确认硬截止", "个人计划", "待确认"})
 _ALLOWED_TASK_STATUSES = frozenset({"待整理", "待办", "进行中", "等待中", "已完成"})
 
@@ -94,7 +99,8 @@ def _project_record_to_cockpit(
         "id": _cockpit_id_of(rec),
         "record_id": rec["id"],
         "name": rec["title"],
-        "domain": str(meta.get("domain_display") or _opt_name(p.get("domain"), opt_map, "项目")),
+        "domain": normalize_project_domain(_opt_name(p.get("domain"), opt_map, "造物")),
+        "status": normalize_project_status(_opt_name(p.get("status"), opt_map, "推进中")),
         "north_star": str(p.get("north_star") or ""),
         "ddl": ddl,
         "next_node": {
@@ -152,19 +158,19 @@ def _render_snapshot_md(proj: dict[str, Any]) -> str:
 
 def _upsert_project_in_conn(conn: sqlite3.Connection, proj: dict[str, Any], *, actor: str) -> str:
     proj_ds = get_data_source(conn, "projects")
-    raw_domain = str(proj.get("domain") or "项目").strip() or "项目"
-    safe_domain = raw_domain if raw_domain in _ALLOWED_DOMAINS else "项目"
+    safe_domain = normalize_project_domain(proj.get("domain"), default="造物")
+    safe_status = normalize_project_status(proj.get("status"), default="推进中")
     meta = {
         "phases": proj.get("phases") or [],
         "snapshot": proj.get("snapshot") or {"facts": [], "blockers": [], "decisions": []},
         "history": proj.get("history") or [],
         "sort_order": int(proj.get("sort_order") or 0),
-        **({"domain_display": raw_domain} if raw_domain != safe_domain else {}),
     }
     ddl = proj.get("ddl") if isinstance(proj.get("ddl"), dict) else None
     nn = proj.get("next_node") if isinstance(proj.get("next_node"), dict) else {}
     props: dict[str, Any] = {
         "domain": safe_domain,
+        "status": safe_status,
         "north_star": str(proj.get("north_star") or ""),
         "ddl_date": {"start": ddl["date"]} if (ddl and ddl.get("date")) else None,
         "ddl_label": str(ddl.get("label") or "") if (ddl and ddl.get("date")) else "",

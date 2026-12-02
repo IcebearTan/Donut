@@ -5,6 +5,7 @@ rollups, Formula 2.0 schedule badge, SOP automations, templates, and saved views
 """
 from __future__ import annotations
 
+import json
 import sqlite3
 from typing import Any
 
@@ -18,6 +19,40 @@ from .schema_service import (
     create_template,
     get_data_source,
 )
+
+CANONICAL_PROJECT_DOMAINS: tuple[str, ...] = ("科研", "学业", "造物", "辅导员", "恋爱", "生活")
+PROJECT_DOMAIN_ALIASES: dict[str, str] = {
+    "课程": "学业",
+    "学习": "学业",
+    "项目": "造物",
+    "开发": "造物",
+    "工程": "造物",
+    "兼职辅导员": "辅导员",
+    "杂项": "生活",
+    "日常": "生活",
+}
+CANONICAL_PROJECT_STATUSES: tuple[str, ...] = ("推进中", "持续领域", "暂缓", "已结项")
+PROJECT_STATUS_ALIASES: dict[str, str] = {
+    "已完成": "已结项",
+    "已归档": "已结项",
+    "归档": "已结项",
+}
+
+
+def normalize_project_domain(raw: Any, default: str = "生活") -> str:
+    s = str(raw or "").strip()
+    if not s:
+        return default
+    mapped = PROJECT_DOMAIN_ALIASES.get(s, s)
+    return mapped if mapped in CANONICAL_PROJECT_DOMAINS else default
+
+
+def normalize_project_status(raw: Any, default: str = "推进中") -> str:
+    s = str(raw or "").strip()
+    if not s:
+        return default
+    mapped = PROJECT_STATUS_ALIASES.get(s, s)
+    return mapped if mapped in CANONICAL_PROJECT_STATUSES else default
 
 SCHEDULE_BADGE_FORMULA = (
     'lets('
@@ -57,15 +92,15 @@ def ensure_hq_preset(conn: sqlite3.Connection, *, actor: str = "system") -> dict
                 {"key": "title", "name": "名称", "type": "title", "is_system": True},
                 {
                     "key": "domain", "name": "分类", "type": "select",
-                    "description": "六大固定领域（开启严格锁，禁止随手造新领域）",
+                    "description": "六大互斥主战场（开启严格锁，禁止自造新分类：科研/学业/造物/辅导员/恋爱/生活）",
                     "config": {
                         "options": [
-                            {"name": "课程", "color": "blue"},
-                            {"name": "项目", "color": "purple"},
-                            {"name": "兼职辅导员", "color": "orange"},
-                            {"name": "科研", "color": "amber"},
+                            {"name": "科研", "color": "purple"},
+                            {"name": "学业", "color": "cyan"},
+                            {"name": "造物", "color": "blue"},
+                            {"name": "辅导员", "color": "amber"},
                             {"name": "恋爱", "color": "rose"},
-                            {"name": "杂项", "color": "slate"},
+                            {"name": "生活", "color": "stone"},
                         ],
                         "strict_options": True,
                     },
@@ -73,9 +108,19 @@ def ensure_hq_preset(conn: sqlite3.Connection, *, actor: str = "system") -> dict
                 {"key": "north_star", "name": "一句话目标", "type": "text"},
                 {
                     "key": "status", "name": "状态", "type": "status",
+                    "description": "生命周期（推进中=战役项目 / 持续领域=长期抽屉 / 暂缓 / 已结项=收工退居历史档案）",
                     "config": {
-                        "options": ["推进中", "暂缓", "已完成"],
-                        "groups": {"to_do": [], "in_progress": ["推进中", "暂缓"], "complete": ["已完成"]},
+                        "options": [
+                            {"name": "推进中", "color": "blue"},
+                            {"name": "持续领域", "color": "emerald"},
+                            {"name": "暂缓", "color": "amber"},
+                            {"name": "已结项", "color": "slate"},
+                        ],
+                        "groups": {
+                            "to_do": [],
+                            "in_progress": ["推进中", "持续领域", "暂缓"],
+                            "complete": ["已结项"],
+                        },
                         "default": "推进中",
                     },
                 },
@@ -96,6 +141,7 @@ def ensure_hq_preset(conn: sqlite3.Connection, *, actor: str = "system") -> dict
         created.append("projects")
     else:
         proj_ds = get_data_source(conn, "projects")
+        ensure_project_taxonomy(conn, proj_ds["id"])
 
     # 2. Tasks & Inbox (任务与随手记)
     if not _ds_exists(conn, "tasks"):
@@ -366,3 +412,86 @@ def _seed_task_views(conn: sqlite3.Connection, task_ds_id: str) -> None:
         filter_ast={"property": "project", "op": "relation_contains", "value": "$context_record_id"},
         is_default=True,
     )
+
+
+def ensure_project_taxonomy(conn: sqlite3.Connection, proj_ds_id: str) -> None:
+    """Idempotently migrate existing `projects` domain & status option names in-place (preserving opt_ids)."""
+    import uuid
+
+    rows = conn.execute(
+        "SELECT id, key, config_json FROM properties WHERE data_source_id = ? AND key IN ('domain', 'status')",
+        (proj_ds_id,),
+    ).fetchall()
+    color_by_domain = {
+        "科研": "purple", "学业": "cyan", "造物": "blue",
+        "辅导员": "amber", "恋爱": "rose", "生活": "stone",
+    }
+    color_by_status = {"推进中": "blue", "持续领域": "emerald", "暂缓": "amber", "已结项": "slate"}
+    for row in rows:
+        cfg = json.loads(row["config_json"] or "{}")
+        opts = list(cfg.get("options") or [])
+        changed = False
+        if row["key"] == "domain":
+            seen: set[str] = set()
+            new_opts: list[dict[str, Any]] = []
+            for o in opts:
+                name = PROJECT_DOMAIN_ALIASES.get(o.get("name", ""), o.get("name", ""))
+                if name in CANONICAL_PROJECT_DOMAINS and name not in seen:
+                    if name != o.get("name") or o.get("color") != color_by_domain[name]:
+                        changed = True
+                    new_opts.append({**o, "name": name, "color": color_by_domain[name]})
+                    seen.add(name)
+                else:
+                    changed = True
+            for cname in CANONICAL_PROJECT_DOMAINS:
+                if cname not in seen:
+                    new_opts.append({"id": f"opt_{uuid.uuid4().hex[:8]}", "name": cname, "color": color_by_domain[cname]})
+                    changed = True
+            # Keep canonical order
+            order = {n: i for i, n in enumerate(CANONICAL_PROJECT_DOMAINS)}
+            new_opts.sort(key=lambda x: order.get(x["name"], 99))
+            if cfg.get("strict_options") is not True:
+                changed = True
+            if changed:
+                cfg["options"] = new_opts
+                cfg["strict_options"] = True
+                conn.execute(
+                    "UPDATE properties SET config_json = ?, description = ? WHERE id = ?",
+                    (
+                        json.dumps(cfg, ensure_ascii=False),
+                        "六大互斥主战场（开启严格锁，禁止自造新分类：科研/学业/造物/辅导员/恋爱/生活）",
+                        row["id"],
+                    ),
+                )
+        elif row["key"] == "status":
+            seen_s: set[str] = set()
+            new_s: list[dict[str, Any]] = []
+            for o in opts:
+                name = PROJECT_STATUS_ALIASES.get(o.get("name", ""), o.get("name", ""))
+                if name in CANONICAL_PROJECT_STATUSES and name not in seen_s:
+                    if name != o.get("name"):
+                        changed = True
+                    new_s.append({**o, "name": name, "color": color_by_status[name]})
+                    seen_s.add(name)
+                else:
+                    changed = True
+            for sname in CANONICAL_PROJECT_STATUSES:
+                if sname not in seen_s:
+                    new_s.append({"id": f"opt_{uuid.uuid4().hex[:8]}", "name": sname, "color": color_by_status[sname]})
+                    changed = True
+            id_by_name = {x["name"]: x["id"] for x in new_s}
+            desired_groups = {
+                "to_do": [],
+                "in_progress": [id_by_name["推进中"], id_by_name["持续领域"], id_by_name["暂缓"]],
+                "complete": [id_by_name["已结项"]],
+            }
+            if cfg.get("groups") != desired_groups or cfg.get("default") != id_by_name["推进中"]:
+                changed = True
+            if changed:
+                cfg["options"] = new_s
+                cfg["groups"] = desired_groups
+                cfg["default"] = id_by_name["推进中"]
+                conn.execute(
+                    "UPDATE properties SET config_json = ? WHERE id = ?",
+                    (json.dumps(cfg, ensure_ascii=False), row["id"]),
+                )

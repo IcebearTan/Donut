@@ -48,8 +48,9 @@ class CockpitPhasePayload(BaseModel):
 class CockpitProjectUpsert(BaseModel):
     id: Optional[str] = Field(default=None, max_length=48)
     name: str = Field(..., min_length=1, max_length=60)
-    domain: str = Field(default="项目", max_length=24)
-    north_star: str = Field(default="", max_length=200)
+    domain: Optional[str] = Field(default=None, max_length=24)
+    status: Optional[str] = Field(default=None, max_length=16)
+    north_star: Optional[str] = Field(default=None, max_length=200)
     ddl: Optional[CockpitDdlPayload] = None
     next_node: Optional[CockpitNextNodePayload] = None
     phases: Optional[list[CockpitPhasePayload]] = Field(default=None, max_length=8)

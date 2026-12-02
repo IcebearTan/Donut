@@ -854,6 +854,7 @@ export interface CockpitProject {
   id: string
   name: string
   domain: string
+  status?: '推进中' | '持续领域' | '暂缓' | '已结项'
   north_star: string
   ddl: { label: string; date: string; days_left: number | null } | null
   next_node: { date: string; label: string }
@@ -895,6 +896,7 @@ export interface CockpitState {
   summary: {
     today_resolved_count: number
     active_projects_count: number
+    archived_projects_count?: number
     active_todos_count: number
     nearest_ddl: {
       project_id: string

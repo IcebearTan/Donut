@@ -100,8 +100,9 @@ def main() -> int:
     p_up = sub.add_parser("upsert-project", help="Create or update a project")
     p_up.add_argument("--id")
     p_up.add_argument("--name", required=True)
-    p_up.add_argument("--domain", default="项目")
-    p_up.add_argument("--north-star", default="")
+    p_up.add_argument("--domain", help="科研 | 学业 | 造物 | 辅导员 | 恋爱 | 生活")
+    p_up.add_argument("--status", help="推进中 | 持续领域 | 暂缓 | 已结项")
+    p_up.add_argument("--north-star")
     p_up.add_argument("--ddl-date")
     p_up.add_argument("--ddl-label", default="硬截止")
     p_up.add_argument("--next-date")
@@ -167,7 +168,13 @@ def main() -> int:
     elif args.cmd == "project":
         out = _call_portal("GET", f"/portal-api/agent/cockpit/projects/{_q(args.id)}")
     elif args.cmd == "upsert-project":
-        payload: dict[str, Any] = {"name": args.name, "domain": args.domain, "north_star": args.north_star}
+        payload: dict[str, Any] = {"name": args.name}
+        if args.domain is not None:
+            payload["domain"] = args.domain
+        if args.status is not None:
+            payload["status"] = args.status
+        if args.north_star is not None:
+            payload["north_star"] = args.north_star
         if args.id:
             payload["id"] = args.id
         if args.ddl_date:

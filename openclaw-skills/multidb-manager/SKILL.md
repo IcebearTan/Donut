@@ -24,7 +24,7 @@ Donut MultiDB 是运行在本地隔离 SQLite 的 Notion 级多维表格仓库�
 
 ## 二、标准 HQ 五大表与高频视图
 
-- `projects`（项目与领域）：关联任务与知识库，与「项目驾驶舱」共用同一数据。
+- `projects`（项目与领域）：关联任务与知识库，与「项目驾驶舱」共用同一数据；`domain` 严格锁定为六大互斥主战场（`科研` / `学业` / `造物` / `辅导员` / `恋爱` / `生活`），`status` 锁定为四档生命周期（`推进中` / `持续领域` / `暂缓` / `已结项`），禁止自造新分类。
 - `tasks`（任务与随手记）：预置视图 `today_must` / `today_plan` / `hard_overdue` / `inbox` / `waiting_parked` / `project_tasks` / `archived_done`。
 - `reimbursements`（报销台账）：预置视图 `reimb_active`（未闭环）/ `reimb_board` / `reimb_closed` / `reimb_by_spend_month` / `reimb_missing_closed_date`；内置 Formula `spend_month`、`archive_month`。
 - `supplements`（保健品记录）：5 项布尔打卡（`ps_dha_1` / `ps_dha_2` / `vitamin_b` / `liver_guard` / `vitamin_c`），只记吃过，不追求吃满。
