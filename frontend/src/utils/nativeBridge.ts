@@ -1,0 +1,192 @@
+import { useEffect, useRef } from 'react'
+
+/**
+ * Single centralized bridge between the Portal SPA and the Android Capacitor shell.
+ *
+ * All native interactions (hierarchical Back button, status/nav bar theme sync,
+ * Blob file export to Android Downloads, screen wake-lock) MUST flow through this
+ * module so UI components stay clean and platform-agnostic.
+ */
+
+export interface PortalAndroidBridge {
+  isAndroidShell?: () => boolean
+  setStatusBarStyle?: (isDark: boolean, bgColorHex: string) => void
+  saveBase64File?: (base64: string, filename: string, mimeType: string) => boolean
+  setKeepScreenOn?: (enabled: boolean) => void
+}
+
+declare global {
+  interface Window {
+    PortalAndroid?: PortalAndroidBridge
+    Capacitor?: {
+      isNativePlatform?: () => boolean
+      getPlatform?: () => string
+    }
+    __portalHandleBack?: () => boolean
+  }
+}
+
+export const BACK_PRIORITY = {
+  /** Top-level modal dialogs, confirmation sheets, fullscreen overlays */
+  MODAL: 100,
+  /** Slide-over drawers and bottom sheets (BriefingDrawer, CompanionPanel, SessionSidebar) */
+  DRAWER: 80,
+  /** In-module sub-views (Cockpit detail, Vault subfolder/search, Skills editor) */
+  SUBVIEW: 60,
+  /** Top-level SPA route fallback (#workbench/<mod> -> #workbench -> #chat, #app/* -> #chat) */
+  ROUTE: 40,
+} as const
+
+type BackHandlerFn = () => boolean | void
+
+interface BackEntry {
+  id: number
+  priority: number
+  handler: BackHandlerFn
+}
+
+let nextEntryId = 1
+const backStack: BackEntry[] = []
+
+export function isNativeApp(): boolean {
+  if (typeof window === 'undefined') return false
+  if (window.PortalAndroid?.isAndroidShell?.()) return true
+  try {
+    if (window.Capacitor?.isNativePlatform?.()) return true
+  } catch {
+    // ignore
+  }
+  return false
+}
+
+export function registerBackHandler(
+  handler: BackHandlerFn,
+  priority: number = BACK_PRIORITY.MODAL,
+): () => void {
+  const entry: BackEntry = { id: nextEntryId++, priority, handler }
+  backStack.push(entry)
+  return () => {
+    const idx = backStack.indexOf(entry)
+    if (idx >= 0) backStack.splice(idx, 1)
+  }
+}
+
+/**
+ * Executes the highest-priority registered back handler.
+ * Returns `true` if the SPA consumed the Back press; `false` when already at root
+ * so Android can prompt "再按一次返回桌面" and move the task to background.
+ */
+export function handleNativeBack(): boolean {
+  if (typeof window === 'undefined') return false
+
+  const ordered = [...backStack].sort(
+    (a, b) => b.priority - a.priority || b.id - a.id,
+  )
+
+  for (const entry of ordered) {
+    try {
+      const result = entry.handler()
+      if (result !== false) return true
+    } catch {
+      // Fall through to lower priority handlers if one throws
+    }
+  }
+
+  // Safety net: if an unregistered modal dialog is open, try dismissing it via Escape.
+  const openDialog = document.querySelector('[role="dialog"], [aria-modal="true"]')
+  if (openDialog) {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    return true
+  }
+
+  return false
+}
+
+// Install global hook immediately on client module evaluation so MainActivity can call it anytime.
+if (typeof window !== 'undefined') {
+  window.__portalHandleBack = handleNativeBack
+}
+
+/**
+ * React hook that registers a hierarchical Back handler while `active` is true.
+ * Handlers with higher `priority` run first; ties break LIFO (most recently opened wins).
+ */
+export function useBackHandler(
+  active: boolean,
+  onBack: BackHandlerFn,
+  priority: number = BACK_PRIORITY.MODAL,
+): void {
+  const onBackRef = useRef(onBack)
+  onBackRef.current = onBack
+
+  useEffect(() => {
+    if (!active) return
+    return registerBackHandler(() => onBackRef.current(), priority)
+  }, [active, priority])
+}
+
+/** Syncs Android system status bar & navigation bar colors and icon contrast with the active theme. */
+export function syncStatusBarTheme(resolvedTheme: 'light' | 'dark', bgColorHex: string): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.PortalAndroid?.setStatusBarStyle?.(resolvedTheme === 'dark', bgColorHex)
+  } catch {
+    // Web / non-Android browsers safely ignore
+  }
+}
+
+/** Keeps the Android screen awake (e.g., during Pomodoro focus / desk clock mode). */
+export function setKeepScreenOn(enabled: boolean): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.PortalAndroid?.setKeepScreenOn?.(enabled)
+  } catch {
+    // ignore outside Android shell
+  }
+}
+
+function triggerWebBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/**
+ * Downloads a Blob cleanly on both Web browsers and Android WebView.
+ * Inside Android WebView, `<a download>` on `blob:` URLs silently fails, so this
+ * serializes the Blob to base64 and delegates to `PortalAndroid.saveBase64File`.
+ */
+export function downloadBlobNative(blob: Blob, filename: string): Promise<void> {
+  const nativeSave = typeof window !== 'undefined' ? window.PortalAndroid?.saveBase64File : undefined
+  if (!nativeSave) {
+    triggerWebBlobDownload(blob, filename)
+    return Promise.resolve()
+  }
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onloadend = () => {
+      try {
+        const result = typeof reader.result === 'string' ? reader.result : ''
+        const commaIdx = result.indexOf(',')
+        const base64 = commaIdx >= 0 ? result.slice(commaIdx + 1) : result
+        const mime = blob.type || 'application/octet-stream'
+        const ok = nativeSave(base64, filename, mime)
+        if (!ok) {
+          reject(new Error('保存到手机下载目录失败'))
+          return
+        }
+        resolve()
+      } catch (err) {
+        reject(err instanceof Error ? err : new Error('保存到手机下载目录失败'))
+      }
+    }
+    reader.onerror = () => reject(new Error('读取导出文件失败'))
+    reader.readAsDataURL(blob)
+  })
+}

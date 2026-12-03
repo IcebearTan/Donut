@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { EDITION_CONFIG } from '../edition'
+import { syncStatusBarTheme } from './nativeBridge'
 
 export type ThemePreference = 'light' | 'dark' | 'system'
 export type ResolvedTheme = 'light' | 'dark'
@@ -62,17 +63,17 @@ export function usePortalTheme() {
 
     const schemeMeta = document.querySelector('meta[name="color-scheme"]')
     if (schemeMeta) schemeMeta.setAttribute('content', 'light dark')
+    const bgColor =
+      resolvedTheme === 'dark' ? EDITION_CONFIG.themeColorDark : EDITION_CONFIG.themeColorLight
     const meta = document.querySelector('meta[name="theme-color"]')
     if (meta) {
-      meta.setAttribute(
-        'content',
-        resolvedTheme === 'dark' ? EDITION_CONFIG.themeColorDark : EDITION_CONFIG.themeColorLight,
-      )
+      meta.setAttribute('content', bgColor)
     }
     const appleStatus = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
     if (appleStatus) {
       appleStatus.setAttribute('content', resolvedTheme === 'dark' ? 'black-translucent' : 'default')
     }
+    syncStatusBarTheme(resolvedTheme, bgColor)
   }, [resolvedTheme])
 
   return {

@@ -24,6 +24,9 @@ for (const [key, ed] of Object.entries(editions)) {
       webContentsDebuggingEnabled: !isProd,
     },
     plugins: {
+      App: {
+        disableBackButtonHandler: true,
+      },
       SplashScreen: {
         launchAutoHide: true,
         launchShowDuration: 600,

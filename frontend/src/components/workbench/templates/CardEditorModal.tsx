@@ -3,6 +3,7 @@ import { Loader2, X } from 'lucide-react'
 import type { FocusTagColor } from '../../../api/client'
 import { TAG_COLOR_META } from '../focusMeta'
 import type { CardItem } from './CardsTemplate'
+import { BACK_PRIORITY, useBackHandler } from '../../../utils/nativeBridge'
 
 function safeHref(url?: string): string {
   const u = (url || '').trim()
@@ -29,6 +30,7 @@ export function CardEditorModal({
   const [tone, setTone] = useState<FocusTagColor>((editing?.tone as FocusTagColor) || 'slate')
   const [summary, setSummary] = useState(editing?.summary || '')
   const [url, setUrl] = useState(editing?.url || '')
+  useBackHandler(true, () => { if (!saving) onClose() }, BACK_PRIORITY.MODAL)
 
   const inputStyle = {
     background: 'var(--bg-sidebar)',

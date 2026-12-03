@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Loader2, Plus, Trash2, X } from 'lucide-react'
 import { api, type FocusExternalLink, type FocusState } from '../../api/client'
+import { BACK_PRIORITY, useBackHandler } from '../../utils/nativeBridge'
 
 export function FocusLinksModal({
   initialLinks,
@@ -16,6 +17,7 @@ export function FocusLinksModal({
   )
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
+  useBackHandler(true, () => { if (!saving) onClose() }, BACK_PRIORITY.MODAL)
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()

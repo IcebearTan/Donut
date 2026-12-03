@@ -18,6 +18,7 @@ import {
   type ReimbursementListResponse,
 } from '../api/client'
 import { ReimbursementModal } from './ReimbursementModal'
+import { BACK_PRIORITY, downloadBlobNative, useBackHandler } from '../utils/nativeBridge'
 
 interface Props {
   onOpenVault?: () => void
@@ -48,6 +49,22 @@ export function ReimbursementTab({ onOpenVault, onToast }: Props) {
   const [editing, setEditing] = useState<ReimbursementItem | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<ReimbursementItem | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  useBackHandler(
+    Boolean(confirmDelete) || modalOpen,
+    () => {
+      if (confirmDelete) {
+        if (!deleting) setConfirmDelete(null)
+        return true
+      }
+      if (modalOpen) {
+        setModalOpen(false)
+        return true
+      }
+      return false
+    },
+    BACK_PRIORITY.MODAL,
+  )
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -142,15 +159,8 @@ export function ReimbursementTab({ onOpenVault, onToast }: Props) {
     setErr('')
     try {
       const blob = await api.exportReimbursementsZip(targetIndices)
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
       const today = new Date().toISOString().slice(0, 10).replace(/-/g, '')
-      a.download = `报销材料打包_${today}.zip`
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      URL.revokeObjectURL(url)
+      await downloadBlobNative(blob, `报销材料打包_${today}.zip`)
       onToast?.(`已导出 ${targetIndices.length} 笔报销材料压缩包`)
     } catch (e) {
       setErr(e instanceof Error ? e.message : '打包导出失败')

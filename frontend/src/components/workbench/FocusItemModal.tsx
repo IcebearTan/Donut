@@ -9,6 +9,7 @@ import {
 } from '../../api/client'
 import { TAG_COLOR_META, URGENCY_META } from './focusMeta'
 import { SlidingTabs } from '../ui/SlidingTabs'
+import { BACK_PRIORITY, useBackHandler } from '../../utils/nativeBridge'
 
 export function FocusItemModal({
   editing,
@@ -28,6 +29,7 @@ export function FocusItemModal({
   const [sourceUrl, setSourceUrl] = useState(editing?.source_url || '')
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState('')
+  useBackHandler(true, () => { if (!saving) onClose() }, BACK_PRIORITY.MODAL)
 
   const inputStyle = {
     background: 'var(--bg-sidebar)',

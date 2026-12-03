@@ -7,6 +7,7 @@ import {
   type FocusState,
 } from '../../api/client'
 import { URGENCY_META } from './focusMeta'
+import { BACK_PRIORITY, useBackHandler } from '../../utils/nativeBridge'
 
 export function FocusOcrModal({
   onClose,
@@ -23,6 +24,7 @@ export function FocusOcrModal({
   const [projects, setProjects] = useState<CockpitProject[]>([])
   const [targetProjectId, setTargetProjectId] = useState('')
   const [err, setErr] = useState('')
+  useBackHandler(true, () => { if (!extracting && !confirming) onClose() }, BACK_PRIORITY.MODAL)
 
   useEffect(() => {
     void api

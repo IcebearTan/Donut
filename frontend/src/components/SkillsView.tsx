@@ -25,6 +25,7 @@ import {
   type UserProfile,
 } from '../api/client'
 import { SlidingTabs } from './ui/SlidingTabs'
+import { BACK_PRIORITY, useBackHandler } from '../utils/nativeBridge'
 
 interface Props {
   user: UserProfile
@@ -79,6 +80,31 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
   // Delete confirm
   const [confirmDelete, setConfirmDelete] = useState<SkillItem | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  useBackHandler(
+    Boolean(confirmDelete) || creating,
+    () => {
+      if (confirmDelete) {
+        if (!deleting) setConfirmDelete(null)
+        return true
+      }
+      if (creating) {
+        setCreating(false)
+        return true
+      }
+      return false
+    },
+    BACK_PRIORITY.MODAL,
+  )
+
+  useBackHandler(
+    mode === 'edit',
+    () => {
+      setMode('preview')
+      return true
+    },
+    BACK_PRIORITY.SUBVIEW,
+  )
 
   const assistantName = user.assistant_name || 'Donut'
 

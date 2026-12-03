@@ -11,6 +11,7 @@ import type {
 import { BriefingCapsulesEditor } from './BriefingCapsulesEditor'
 import { BriefingSourcesPicker } from './BriefingSourcesPicker'
 import { CADENCE_LABELS, LENGTH_OPTIONS, TONE_OPTIONS, WEEKDAY_NAMES } from './briefingsMeta'
+import { BACK_PRIORITY, useBackHandler } from '../../../utils/nativeBridge'
 
 export type BriefingStreamDraft = Omit<
   BriefingStream,
@@ -89,6 +90,14 @@ export function BriefingStreamModal({
   )
   const [topicsInput, setTopicsInput] = useState(() => (initial?.news_topics || []).join('，'))
   const [confirmDelete, setConfirmDelete] = useState(false)
+  useBackHandler(true, () => {
+    if (confirmDelete) {
+      setConfirmDelete(false)
+      return true
+    }
+    if (!saving) onClose()
+    return true
+  }, BACK_PRIORITY.MODAL)
 
   const enabledSecSet = new Set(draft.sections.filter((s) => s.enabled).map((s) => s.id))
 

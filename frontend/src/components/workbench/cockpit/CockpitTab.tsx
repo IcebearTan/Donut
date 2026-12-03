@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ChevronDown, LayoutGrid, RefreshCw } from 'lucide-react'
 import { api, type CockpitState } from '../../../api/client'
 import { PORTAL_RESUME_EVENT } from '../../../hooks/usePortalRealtime'
+import { BACK_PRIORITY, useBackHandler } from '../../../utils/nativeBridge'
 import { CockpitOverview } from './CockpitOverview'
 import { CockpitProjectFocus } from './CockpitProjectFocus'
 import { getDomainTone } from './cockpitPalette'
@@ -47,6 +48,22 @@ export function CockpitTab({ userId, onToast }: Props) {
   const [selectedId, setSelectedId] = useState('')
   const [switcherOpen, setSwitcherOpen] = useState(false)
   const switcherRef = useRef<HTMLDivElement | null>(null)
+
+  useBackHandler(
+    switcherOpen || Boolean(selectedId),
+    () => {
+      if (switcherOpen) {
+        setSwitcherOpen(false)
+        return true
+      }
+      if (selectedId) {
+        setSelectedId('')
+        return true
+      }
+      return false
+    },
+    BACK_PRIORITY.SUBVIEW,
+  )
 
   const loadState = useCallback(
     async (manual = false) => {

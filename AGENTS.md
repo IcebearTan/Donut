@@ -55,6 +55,17 @@ This repository is the **single unified upstream** for both **Donut** (`PORTAL_E
    - **Personal Cloud (`Donut`)**: `scripts/build_portal_bundle.sh` + `scripts/publish_cloud.ps1` (`root@43.139.111.113`, `/var/lib/couple-space/portal`).
    - **SYSU Intranet (`Will`)**: `scripts/build_will_bundle.sh` + `scripts/publish_will_campus.ps1` (`sysu@172.25.56.83:2222`, `/opt/will`, `https://ameii-will.top:18760`).
 
+## 3.5 Web × Android (`mobile/`) Boundary & Release Matrix
+
+Both **Web/PWA** and **Android Capacitor Apps** live on the **single `main` trunk** (NEVER create a long-lived `app` branch that would split Donut/Will × Web/App into a 2×2 merge matrix):
+
+1. **Strict Directory & Bridge Isolation**:
+   - All Android/Capacitor native shell code, Gradle flavors (`donut` = `fun.icebear.donut`, `will` = `top.ameii.will`), icons, splash, and network security configs live exclusively in `mobile/`.
+   - All frontend-to-native interactions MUST go through the single adapter module `frontend/src/utils/nativeBridge.ts` (`isNativeApp()`, `useBackHandler()`, `syncStatusBarTheme()`, `downloadBlobNative()`, `setKeepScreenOn()`). **Zero scattered `if (isAndroid)` / `window.Capacitor` checks in UI components.**
+2. **Release Cadence (Remote-URL Shell)**:
+   - **UI / Business / I-land updates**: Deploy Web (`publish_cloud.ps1` / `publish_will_campus.ps1`) -> installed Android APKs pick up updates immediately without reinstalling.
+   - **Native Shell updates** (icons, permissions, `MainActivity.java`, Gradle/Capacitor plugins, URL/HTTPS cutover): Rebuild dual-flavor APKs from `mobile/android` (`assembleDonutDebug assembleWillDebug` or tagged `android-v*` release builds).
+
 ## 4. Cloud Constraints & Pre-ICP Rules (CRITICAL)
 
 - **Host**: `root@43.139.111.113` (2 vCPU / 4 GB RAM; OpenClaw Gateway already uses ~1.9 GB RAM — keep Portal idle RAM lean and never load heavy ML models into the main Uvicorn process).

@@ -24,6 +24,7 @@ import { NotificationStack } from './components/NotificationStack'
 import { PortalToast } from './components/PortalToast'
 import { EDITION_CONFIG, IS_WILL } from './edition'
 import { usePortalRealtime } from './hooks/usePortalRealtime'
+import { BACK_PRIORITY, isNativeApp, useBackHandler } from './utils/nativeBridge'
 import { PORTAL_BUILTIN_APP_IDS, usePortalRoute } from './utils/portalRoute'
 import { usePortalTheme } from './utils/theme'
 
@@ -73,6 +74,7 @@ interface BeforeInstallPromptEvent extends Event {
 
 function isRunningStandalone(): boolean {
   if (typeof window === 'undefined') return false
+  if (isNativeApp()) return true
   return (
     window.matchMedia?.('(display-mode: standalone)').matches ||
     Boolean((window.navigator as { standalone?: boolean }).standalone)
@@ -136,6 +138,60 @@ export function App() {
   const [standalone] = useState<boolean>(isRunningStandalone)
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [pwaModalOpen, setPwaModalOpen] = useState(false)
+
+  // Hierarchical Android Back button: Modal -> Drawer -> Workbench sub-module -> Main chat root
+  useBackHandler(
+    pwaModalOpen || quickLedgerOpen || projectModal.open,
+    () => {
+      if (pwaModalOpen) {
+        setPwaModalOpen(false)
+        return true
+      }
+      if (quickLedgerOpen) {
+        setQuickLedgerOpen(false)
+        return true
+      }
+      if (projectModal.open) {
+        setProjectModal({ open: false, projectId: null })
+        return true
+      }
+      return false
+    },
+    BACK_PRIORITY.MODAL,
+  )
+
+  useBackHandler(
+    Boolean(briefingDrawerIssueId) || mobileCompanionOpen || mobileSidebarOpen,
+    () => {
+      if (briefingDrawerIssueId) {
+        setBriefingDrawerIssueId(null)
+        return true
+      }
+      if (mobileCompanionOpen) {
+        setMobileCompanionOpen(false)
+        return true
+      }
+      if (mobileSidebarOpen) {
+        setMobileSidebarOpen(false)
+        return true
+      }
+      return false
+    },
+    BACK_PRIORITY.DRAWER,
+  )
+
+  useBackHandler(
+    activeAppId !== 'donut',
+    () => {
+      if (activeAppId === 'workbench' && workbenchModule) {
+        navigateTo({ appId: 'workbench', workbenchModule: null }, true)
+        return true
+      }
+      navigateTo({ appId: 'donut' }, true)
+      return true
+    },
+    BACK_PRIORITY.ROUTE,
+  )
 
   const [toast, setToast] = useState<string | null>(null)
   const [toastNonce, setToastNonce] = useState(0)

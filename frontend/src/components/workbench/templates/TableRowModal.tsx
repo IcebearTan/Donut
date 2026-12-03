@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Loader2, X } from 'lucide-react'
 import type { TableColumn, TableRow } from './TableTemplate'
+import { BACK_PRIORITY, useBackHandler } from '../../../utils/nativeBridge'
 
 export function TableRowModal({
   columns,
@@ -22,6 +23,7 @@ export function TableRowModal({
     }
     return init
   })
+  useBackHandler(true, () => { if (!saving) onClose() }, BACK_PRIORITY.MODAL)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()

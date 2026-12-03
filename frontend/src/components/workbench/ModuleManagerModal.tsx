@@ -3,6 +3,7 @@ import { Loader2, Lock, X } from 'lucide-react'
 import type { WorkbenchModuleItem } from '../../api/client'
 import { ModuleItemRow } from './ModuleItemRow'
 import { WorkbenchIcon } from './iconMap'
+import { BACK_PRIORITY, useBackHandler } from '../../utils/nativeBridge'
 
 interface Props {
   core: WorkbenchModuleItem[]
@@ -23,6 +24,14 @@ export function ModuleManagerModal({
 }: Props) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  useBackHandler(true, () => {
+    if (confirmDeleteId) {
+      if (!deletingId) setConfirmDeleteId(null)
+      return true
+    }
+    if (!saving) onClose()
+    return true
+  }, BACK_PRIORITY.MODAL)
 
   const toggleEnabled = (id: string) =>
     onSaveModules(modules.map((m) => ({ id: m.id, enabled: m.id === id ? !m.enabled : m.enabled })))

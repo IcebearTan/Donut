@@ -8,6 +8,7 @@ const VELOCITY_PX_MS = 0.3
 const MIN_FLICK_PX = 20
 const CLOSE_SETTLE_MS = 240
 const FALLBACK_WIDTH = 288
+const LEFT_EDGE_GUARD_PX = 24
 const RIGHT_EDGE_GUARD_PX = 24
 const INPUT_SELECTOR =
   'input, textarea, select, [contenteditable="true"], [contenteditable=""], [data-swipe-ignore="true"], iframe, canvas'
@@ -24,7 +25,7 @@ function isInteractiveInput(el: HTMLElement | null): boolean {
 }
 
 function shouldIgnoreOpenStart(target: EventTarget | null, startX: number): boolean {
-  if (startX > window.innerWidth - RIGHT_EDGE_GUARD_PX) return true
+  if (startX < LEFT_EDGE_GUARD_PX || startX > window.innerWidth - RIGHT_EDGE_GUARD_PX) return true
   if (document.querySelector('[role="dialog"], [aria-modal="true"]')) return true
   if (window.getSelection?.()?.toString().trim()) return true
   const el = target instanceof HTMLElement ? target : null

@@ -34,6 +34,7 @@ import {
   type VaultFolderItem,
 } from '../api/client'
 import { SlidingTabs } from './ui/SlidingTabs'
+import { BACK_PRIORITY, useBackHandler } from '../utils/nativeBridge'
 
 type VaultScope = 'archive' | 'artifacts' | 'inbox'
 type ViewMode = 'list' | 'grid'
@@ -148,6 +149,47 @@ export function VaultView({ user, onChanged }: Props) {
   const [confirmDeleteFile, setConfirmDeleteFile] = useState<VaultFileItem | null>(null)
   const [confirmDeleteFolder, setConfirmDeleteFolder] = useState<VaultFolderItem | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  useBackHandler(
+    Boolean(confirmDeleteFile || confirmDeleteFolder || moveTarget || mkdirOpen),
+    () => {
+      if (confirmDeleteFile) {
+        if (!deleting) setConfirmDeleteFile(null)
+        return true
+      }
+      if (confirmDeleteFolder) {
+        if (!deleting) setConfirmDeleteFolder(null)
+        return true
+      }
+      if (moveTarget) {
+        if (!moving) setMoveTarget(null)
+        return true
+      }
+      if (mkdirOpen) {
+        if (!creatingFolder) setMkdirOpen(false)
+        return true
+      }
+      return false
+    },
+    BACK_PRIORITY.MODAL,
+  )
+
+  useBackHandler(
+    Boolean(query.trim() || dir),
+    () => {
+      if (query.trim()) {
+        setQuery('')
+        setSearchResult(null)
+        return true
+      }
+      if (dir) {
+        setDir(parentDirOf(dir))
+        return true
+      }
+      return false
+    },
+    BACK_PRIORITY.SUBVIEW,
+  )
 
   const assistantName = user.assistant_name || 'Donut'
   const trimmedQuery = query.trim()

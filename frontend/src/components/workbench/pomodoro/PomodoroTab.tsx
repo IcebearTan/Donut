@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { api, type PomodoroSettings, type PomodoroState } from '../../../api/client'
+import { BACK_PRIORITY, setKeepScreenOn, useBackHandler } from '../../../utils/nativeBridge'
 import {
   acquireWakeLock,
   formatClock,
@@ -45,6 +46,22 @@ export function PomodoroTab({ userId, onToast }: { userId: string; onToast: (msg
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [deskOpen, setDeskOpen] = useState(false)
   const [wakeLockActive, setWakeLockActive] = useState(false)
+
+  useBackHandler(
+    settingsOpen || deskOpen,
+    () => {
+      if (settingsOpen) {
+        setSettingsOpen(false)
+        return true
+      }
+      if (deskOpen) {
+        setDeskOpen(false)
+        return true
+      }
+      return false
+    },
+    BACK_PRIORITY.MODAL,
+  )
   const [justHarvested, setJustHarvested] = useState(false)
 
   const [timer, setTimer] = useState<PersistedTimer>({
@@ -203,8 +220,12 @@ export function PomodoroTab({ userId, onToast }: { userId: string; onToast: (msg
     }
   }, [timer.running, timer.phase, remainingSec])
 
-  // Screen Wake Lock while running or inside fullscreen desk mode.
+  // Screen Wake Lock while running or inside fullscreen desk mode (Web Wake Lock + Android native bridge).
   const wantWakeLock = Boolean(settings?.wake_lock_enabled && (timer.running || deskOpen))
+  useEffect(() => {
+    setKeepScreenOn(wantWakeLock)
+    return () => setKeepScreenOn(false)
+  }, [wantWakeLock])
   useEffect(() => {
     let active = true
     const release = () => {

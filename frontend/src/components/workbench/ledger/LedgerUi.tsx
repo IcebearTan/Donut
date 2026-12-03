@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { ShieldCheck, X } from 'lucide-react'
+import { BACK_PRIORITY, useBackHandler } from '../../../utils/nativeBridge'
 
 /** Shared backdrop + card shell for every Ledger modal so they stay visually identical. */
 export function LedgerModalFrame({
@@ -17,6 +18,7 @@ export function LedgerModalFrame({
   onClose: () => void
   children: ReactNode
 }) {
+  useBackHandler(true, () => { if (!busy) onClose() }, BACK_PRIORITY.MODAL)
   return (
     <div
       data-testid={testId}
