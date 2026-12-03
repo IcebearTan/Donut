@@ -10,9 +10,9 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoDir = Split-Path -Parent $PSScriptRoot
-$WslRepoDir = ($RepoDir -replace '\\', '/') -replace '^([A-Za-z]):', { '/mnt/' + $_.Groups[1].Value.ToLower() }
+$WslRepoDir = [regex]::Replace(($RepoDir -replace '\\', '/'), '^([A-Za-z]):', { param($m) '/mnt/' + $m.Groups[1].Value.ToLower() })
 $BundleWin = Join-Path $env:TEMP "will-release.tar.gz"
-$BundleWsl = ($BundleWin -replace '\\', '/') -replace '^([A-Za-z]):', { '/mnt/' + $_.Groups[1].Value.ToLower() }
+$BundleWsl = [regex]::Replace(($BundleWin -replace '\\', '/'), '^([A-Za-z]):', { param($m) '/mnt/' + $m.Groups[1].Value.ToLower() })
 
 Write-Host "=== [1/3] Building Will Campus bundle (VITE_EDITION=will) in WSL2 ===" -ForegroundColor Cyan
 wsl -d OpenClaw -- bash "$WslRepoDir/scripts/build_will_bundle.sh" "$BundleWsl"
