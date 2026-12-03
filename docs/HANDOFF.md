@@ -1,7 +1,7 @@
 # Donut 维护记录与跨模型交接手册 (`HANDOFF.md`)
 
-> 最后更新：2026-11-27（线上基线 commit：`4464ae8`，PWA `sw.js`：`donut-portal-shell-v24`）
-> 本文件供后续任何接入的 Agent Harness / 模型快速掌握项目现状、已完成里程碑、云端拓扑与待办事项。工程规范见根目录 [AGENTS.md](../AGENTS.md)。
+> 最后更新：2026-12-03（已完成 Donut × Will 同源双发架构合流，`sw.js`：`v38`）
+> 本文件供后续任何接入的 Agent Harness / 模型快速掌握项目现状、已完成里程碑、双端拓扑与待办事项。工程规范与双发行版隔离铁律见根目录 [AGENTS.md](../AGENTS.md) 与 [deploy/will/README.md](../deploy/will/README.md)。
 
 ---
 
@@ -36,6 +36,7 @@
 | 2026-11-27 | `d1a1c76` | URL Hash 路由持久化 + 全局 0 Token 速记 | 新增 `portalRoute.ts` 修复工作台/文件仓/设置页刷新跳回主对话；聊天输入框回形针旁新增轻量钱包图标 + 全局 `Alt+L` 呼出 `QuickLedgerModal`（支持一句话速记、`Ctrl+V` 贴图离线 OCR、手动精记）。 |
 | 2026-11-27 | `d4c2309` | 记账动效体系 + 4×3 跨年月份选择器 | 新增 `useAnimatedNumber.ts`（全指标平滑滚动 + 手动刷新柔和回弹）、`LedgerMonthPopover.tsx`（跨年 + 有账目圆点 + 一键回本月）；顶栏右侧主 CTA `+ 记一笔`；速记框支持 `Ctrl+V` 贴图 OCR；月份切换左右轻滑、柱条伸展、列表错峰入场。 |
 | 2026-11-27 | `4464ae8` | 清爽双态工作台 | 重构为 `WorkbenchHub`（Bento 双卡：今日焦点可直接勾选 + 随手记账本月速览 + 工具磁贴网格）+ 进入模块后的单行极简 `WorkbenchBreadcrumb`（支持下拉秒切模块）；`sw.js` 升至 `v24`。 |
+| 2026-12-03 | `e4be0f7` | Donut × Will 同源双发合流 | 建立唯一主仓双发行版架构（`backend/app/edition.py` + `frontend/src/edition/`）；零侵入保留 Donut 默认行为，同时合入 Will 邀请码注册、动态 OpenClaw WS 开户、日额度护栏、离线截图识待办 `FocusOcrModal`、植系主题与 `WillLogoStage`、编译期跨版 Tree-shaking 及免密 `publish_will_campus.ps1`，上线中大内网 `https://ameii-will.top:18760`（58 项单测全绿）。 |
 
 ---
 

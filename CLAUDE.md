@@ -9,4 +9,5 @@
 - **Verification**:
   - Backend: `MSYS_NO_PATHCONV=1 wsl -d OpenClaw -- /home/openclaw/portal-venv/bin/python3 -m unittest discover -s /mnt/d/OpenClaw/portal/backend/tests -v`
   - Frontend: `MSYS_NO_PATHCONV=1 wsl -d OpenClaw -- bash /mnt/d/OpenClaw/portal/scripts/build_portal_bundle.sh`
-- **Deploy**: Do NOT run `scripts/publish_cloud.ps1` or `git commit` unless explicitly instructed by the prompt.
+- **Dual-Edition (`donut` | `will`)**: `D:\OpenClaw\portal` is the single upstream for both Donut (personal cloud) and Will (SYSU campus `PORTAL_EDITION=will`). Centralize all edition flags in `backend/app/edition.py` and `frontend/src/edition/index.ts`; keep Will-only UI under `frontend/src/edition/will/` and Donut-only modules behind `EDITION_CONFIG` + `React.lazy` so Vite tree-shakes across editions.
+- **Deploy**: Do NOT run `scripts/publish_cloud.ps1` (Donut cloud), `scripts/publish_will_campus.ps1` (Will SYSU intranet), or `git commit` unless explicitly instructed by the prompt.

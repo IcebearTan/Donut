@@ -39,28 +39,50 @@
    - Payment screenshot OCR MUST stay strictly in-memory (no `UploadFile` disk spooling, no persisting raw screenshots, no external LLM calls).
 6. **Clean checkpoints**: Run build/tests before committing; remove any stray local artifacts (`portal-release.tar.gz`, `backend/.secret`, `backend/vault`, etc.) before `git commit`.
 
-## 3. Cloud Constraints & Pre-ICP Rules (CRITICAL)
+## 3. Dual-Edition Governance (`donut` Personal Cloud vs `will` SYSU Campus)
+
+This repository is the **single unified upstream** for both **Donut** (`PORTAL_EDITION=donut`, default zero-config) and **Will** (`PORTAL_EDITION=will`, SYSU intranet multi-user edition).
+
+1. **Zero-Config = Donut**: When `PORTAL_EDITION` / `VITE_EDITION` are unset, backend & frontend MUST behave 100% as native Donut (`seed` auth, `bear`/`her` static OpenClaw mapping, Donut theme & logo).
+2. **No Scattered `if edition == ...` Checks**:
+   - **Single Backend Source**: `backend/app/edition.py` (`get_edition()`).
+   - **Single Frontend Source**: `frontend/src/edition/index.ts` (`EDITION`, `IS_WILL`, `EDITION_CONFIG`).
+3. **Three-Tier Feature Classification (Confirm Scope on New Features)**:
+   - **Shared Core (Default)**: Main chat, MultiDB, Today Focus, Project Cockpit, Pomodoro, Briefings, Ledger, Vault, and generic consent-based cross-account protocols -> implement once in shared modules so both editions benefit automatically.
+   - **Donut-Only (`donut`)**: Couple-specific UI (`I-land` link/SSO, couple cards), `reimbursements`, personal cron routines -> gate backend routers via `get_edition()` (`404` in Will), gate frontend views via `EDITION_CONFIG.*` + `React.lazy(...)` (physically tree-shaken out of `VITE_EDITION=will` builds), and tag skills with `edition: donut` in `SKILL.md` frontmatter.
+   - **Will-Only (`will`)**: Invite registration (`WillAuthView`), daily token quota (`usage_guard.py`), dynamic WS agent provisioning (`openclaw_provisioner.py`), Focus screenshot OCR (`workbench_focus_ocr.py` / `FocusOcrModal.tsx`), or future campus/clinical DB plugins -> place backend code in `app/plugins_will/` (lazy-imported only when `get_edition().is_will`), place frontend code under `src/edition/will/` (tree-shaken out of `donut` builds), and tag skills with `edition: will`.
+4. **Physically Isolated Publish Pipelines (NEVER run either unless explicitly instructed by user)**:
+   - **Personal Cloud (`Donut`)**: `scripts/build_portal_bundle.sh` + `scripts/publish_cloud.ps1` (`root@43.139.111.113`, `/var/lib/couple-space/portal`).
+   - **SYSU Intranet (`Will`)**: `scripts/build_will_bundle.sh` + `scripts/publish_will_campus.ps1` (`sysu@172.25.56.83:2222`, `/opt/will`, `https://ameii-will.top:18760`).
+
+## 4. Cloud Constraints & Pre-ICP Rules (CRITICAL)
 
 - **Host**: `root@43.139.111.113` (2 vCPU / 4 GB RAM; OpenClaw Gateway already uses ~1.9 GB RAM — keep Portal idle RAM lean and never load heavy ML models into the main Uvicorn process).
 - **Pre-ICP state**: Domain `icebear-yearning.fun` is awaiting public ICP filing (~mid-December). Users currently access via `http://43.139.111.113:8443`.
   - **DO NOT** default `PORTAL_COOKIE_SECURE` to `1` in code or disable `:8443` until the user explicitly confirms ICP approval and HTTPS cutover.
-- **Deployment**: Never run `scripts/publish_cloud.ps1` unless explicitly requested. Never touch or overwrite `/var/lib/couple-space/portal` real user data.
+- **Deployment**: Never run `scripts/publish_cloud.ps1` or `scripts/publish_will_campus.ps1` unless explicitly requested. Never touch or overwrite `/var/lib/couple-space/portal` or `/opt/will/data` real user data.
 
-## 4. Verification Commands
+## 5. Verification Commands
 
 > **Git Bash / MSYS path rule**: When invoking `wsl` from Git Bash, ALWAYS prefix with `MSYS_NO_PATHCONV=1` so `/mnt/d/...` and `/home/...` are not rewritten to Windows paths.
 
-- **Backend syntax & unit tests (WSL2 Python 3.12 venv)**:
+- **Backend syntax & unit tests (WSL2 Python 3.12 venv, includes `test_edition_isolation.py`)**:
   ```bash
-  MSYS_NO_PATHCONV=1 wsl -d OpenClaw -- /home/openclaw/portal-venv/bin/python3 -m py_compile /mnt/d/OpenClaw/portal/backend/app/*.py
+  MSYS_NO_PATHCONV=1 wsl -d OpenClaw -- /home/openclaw/portal-venv/bin/python3 -m compileall -q /mnt/d/OpenClaw/portal/backend/app
   MSYS_NO_PATHCONV=1 wsl -d OpenClaw -- /home/openclaw/portal-venv/bin/python3 -m unittest discover -s /mnt/d/OpenClaw/portal/backend/tests -v
   ```
-- **Frontend typecheck & production build (WSL2 `~/portal-fe-build`)**:
+- **Frontend typecheck & production builds**:
   ```bash
+  # Donut edition (default):
   MSYS_NO_PATHCONV=1 wsl -d OpenClaw -- bash /mnt/d/OpenClaw/portal/scripts/build_portal_bundle.sh
+  # Will Campus edition (`VITE_EDITION=will`, isolated build dir):
+  MSYS_NO_PATHCONV=1 wsl -d OpenClaw -- bash /mnt/d/OpenClaw/portal/scripts/build_will_bundle.sh /tmp/will-verify.tar.gz
   ```
-  *(Delete `D:\OpenClaw\portal-release.tar.gz` afterwards if only verifying build.)*
-- **Cloud deploy (only when explicitly requested)**:
+  *(Delete temporary `.tar.gz` bundles afterwards if only verifying build.)*
+- **Explicit Deploy Commands (only when explicitly requested by user)**:
   ```powershell
+  # Deploy Donut to personal cloud:
   powershell -ExecutionPolicy Bypass -File D:\OpenClaw\portal\scripts\publish_cloud.ps1
+  # Deploy Will to SYSU campus intranet:
+  powershell -ExecutionPolicy Bypass -File D:\OpenClaw\portal\scripts\publish_will_campus.ps1
   ```
