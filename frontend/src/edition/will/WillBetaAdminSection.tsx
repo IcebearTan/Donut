@@ -110,7 +110,7 @@ export function WillBetaAdminSection({ onToast }: Props) {
     const text =
       `你好 ${item.name}，你的 Will 内测资格申请（回执码 ${item.receipt_code}）已通过！\n` +
       `请访问 https://ameii-will.top:18760 切换到「邀请码注册」，输入内测邀请码：${invite} 即可创建独立个人空间。\n` +
-      `Android 客户端与使用指南见官网：https://ameii-will.top`
+      `Android 客户端与使用指南见官网：https://ameii-will.top:18760/official/`
     try {
       await navigator.clipboard.writeText(text)
       setCopiedId(item.id)
