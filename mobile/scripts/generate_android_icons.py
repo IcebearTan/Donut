@@ -25,15 +25,21 @@ FOREGROUND_SIZES = {
 FLAVORS = {
     "donut": {
         "icon": PORTAL_ROOT / "frontend" / "public" / "icons" / "icon-512.png",
-        "maskable": PORTAL_ROOT / "frontend" / "public" / "icons" / "icon-maskable-512.png",
-        "bg_hex": "#FFFFFF",
-        "splash_bg_hex": "#FFFFFF",
+        "adaptive_src": PORTAL_ROOT / "frontend" / "public" / "icons" / "icon-512.png",
+        # icon-512 already contains balanced outer margin (donut ~73.8% of canvas);
+        # scaling to 74% of 108dp makes the visible 72dp icon match the PWA home-screen icon.
+        "adaptive_scale": 0.74,
+        "bg_hex": "#F9F7F2",
+        "splash_bg_hex": "#F9F7F2",
         "splash_bg_dark": "#212121",
     },
     "will": {
         "icon": PORTAL_ROOT / "frontend" / "public" / "brand" / "icon-512.png",
-        "maskable": PORTAL_ROOT / "frontend" / "public" / "brand" / "icon-maskable-512.png",
-        "bg_hex": "#FBFCF9",
+        "adaptive_src": PORTAL_ROOT / "frontend" / "public" / "brand" / "icon-maskable-512.png",
+        # maskable source already has safe margins (wordmark ~65.6% width);
+        # 74% of 108dp keeps generous breathing room inside circular & squircle masks.
+        "adaptive_scale": 0.74,
+        "bg_hex": "#FFFFFF",
         "splash_bg_hex": "#FBFCF9",
         "splash_bg_dark": "#141A16",
     },
@@ -49,9 +55,8 @@ def make_round(img: Image.Image) -> Image.Image:
     return out
 
 
-def make_adaptive_foreground(src: Image.Image, canvas_size: int) -> Image.Image:
-    # Adaptive icon safe zone is central 66% (72dp / 108dp)
-    inner = int(round(canvas_size * 0.66))
+def make_adaptive_foreground(src: Image.Image, canvas_size: int, scale: float) -> Image.Image:
+    inner = int(round(canvas_size * scale))
     resized = src.resize((inner, inner), Image.Resampling.LANCZOS)
     canvas = Image.new("RGBA", (canvas_size, canvas_size), (0, 0, 0, 0))
     offset = (canvas_size - inner) // 2
@@ -62,7 +67,12 @@ def make_adaptive_foreground(src: Image.Image, canvas_size: int) -> Image.Image:
 def generate_flavor(name: str, cfg: dict) -> None:
     res_dir = ANDROID_SRC / name / "res"
     icon_src = Image.open(cfg["icon"]).convert("RGBA")
-    mask_src = Image.open(cfg["maskable"]).convert("RGBA") if cfg["maskable"].exists() else icon_src
+    adaptive_src = (
+        Image.open(cfg["adaptive_src"]).convert("RGBA")
+        if cfg["adaptive_src"].exists()
+        else icon_src
+    )
+    adaptive_scale = float(cfg.get("adaptive_scale", 0.72))
 
     for bucket, size in LEGACY_SIZES.items():
         out_dir = res_dir / bucket
@@ -74,7 +84,7 @@ def generate_flavor(name: str, cfg: dict) -> None:
     for bucket, size in FOREGROUND_SIZES.items():
         out_dir = res_dir / bucket
         out_dir.mkdir(parents=True, exist_ok=True)
-        fg = make_adaptive_foreground(mask_src, size)
+        fg = make_adaptive_foreground(adaptive_src, size, adaptive_scale)
         fg.save(out_dir / "ic_launcher_foreground.png", optimize=True)
 
     # Solid brand background color & clean centered splash drawable (light + dark)
