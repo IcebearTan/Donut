@@ -171,6 +171,9 @@ def init_db() -> None:
                 note TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'pending',
                 admin_note TEXT NOT NULL DEFAULT '',
+                apply_email_status TEXT NOT NULL DEFAULT '',
+                approve_email_status TEXT NOT NULL DEFAULT '',
+                last_email_error TEXT NOT NULL DEFAULT '',
                 reviewed_by TEXT DEFAULT NULL,
                 reviewed_at INTEGER DEFAULT NULL,
                 created_at INTEGER NOT NULL,
@@ -250,6 +253,23 @@ def init_db() -> None:
                 ON chat_sessions(user_id, project_id, updated_at DESC)
             """
         )
+
+        beta_cols = {
+            r["name"]
+            for r in conn.execute("PRAGMA table_info(beta_applications)").fetchall()
+        }
+        if "apply_email_status" not in beta_cols:
+            conn.execute(
+                "ALTER TABLE beta_applications ADD COLUMN apply_email_status TEXT NOT NULL DEFAULT ''"
+            )
+        if "approve_email_status" not in beta_cols:
+            conn.execute(
+                "ALTER TABLE beta_applications ADD COLUMN approve_email_status TEXT NOT NULL DEFAULT ''"
+            )
+        if "last_email_error" not in beta_cols:
+            conn.execute(
+                "ALTER TABLE beta_applications ADD COLUMN last_email_error TEXT NOT NULL DEFAULT ''"
+            )
 
 
 def now_ms() -> int:

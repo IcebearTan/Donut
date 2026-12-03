@@ -6,8 +6,11 @@ import {
   Copy,
   KeyRound,
   Mail,
+  MailCheck,
+  MailWarning,
   RefreshCw,
   Search,
+  Send,
   Trash2,
   UserCheck,
   XCircle,
@@ -51,6 +54,9 @@ export function WillBetaAdminSection({ onToast }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({})
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [testEmail, setTestEmail] = useState('')
+  const [testingMail, setTestingMail] = useState(false)
+  const [resendingId, setResendingId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -81,13 +87,51 @@ export function WillBetaAdminSection({ onToast }: Props) {
     setBusyId(item.id)
     try {
       const draft = (notesDraft[item.id] ?? item.admin_note ?? '').trim()
-      await api.reviewBetaApplication(item.id, { status, admin_note: draft })
-      onToast?.(status === 'approved' ? `已通过 ${item.name} 的内测申请` : status === 'rejected' ? '已更新为婉拒' : '已重置为待审核')
+      const res = await api.reviewBetaApplication(item.id, { status, admin_note: draft })
+      if (status === 'approved') {
+        onToast?.(
+          res.email_queued
+            ? `已通过 ${item.name} 的内测申请，欢迎与邀请码邮件正在发送中`
+            : `已通过 ${item.name} 的内测申请`,
+        )
+      } else {
+        onToast?.(status === 'rejected' ? '已更新为婉拒' : '已重置为待审核')
+      }
       await load()
     } catch (err) {
       onToast?.(err instanceof Error ? err.message : '操作失败')
     } finally {
       setBusyId(null)
+    }
+  }
+
+  async function handleResendEmail(item: BetaApplicationItem, kind: 'apply' | 'approve') {
+    if (resendingId) return
+    setResendingId(`${item.id}:${kind}`)
+    try {
+      await api.resendBetaEmail(item.id, kind)
+      onToast?.(kind === 'approve' ? `已向 ${item.email} 重发通过与邀请码邮件` : `已向 ${item.email} 重发申请问候邮件`)
+      await load()
+    } catch (err) {
+      onToast?.(err instanceof Error ? err.message : '邮件重发失败')
+      await load()
+    } finally {
+      setResendingId(null)
+    }
+  }
+
+  async function handleSendTestMail(e: React.FormEvent) {
+    e.preventDefault()
+    if (!testEmail.trim() || testingMail) return
+    setTestingMail(true)
+    try {
+      await api.sendTestBetaEmail(testEmail.trim())
+      onToast?.(`测试邮件已发送至 ${testEmail.trim()}`)
+      setTestEmail('')
+    } catch (err) {
+      onToast?.(err instanceof Error ? err.message : '测试邮件发送失败')
+    } finally {
+      setTestingMail(false)
     }
   }
 
@@ -136,11 +180,29 @@ export function WillBetaAdminSection({ onToast }: Props) {
             <h2 className="text-[16px] font-semibold tracking-tight">内测资格申请管理</h2>
           </div>
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            来自官网 https://ameii-will.top 的内测申请将实时汇总于此，审核后可一键复制邀请话术回复申请人。
+            来自官网的内测申请将实时汇总于此。审核通过时会自动向申请人邮箱发送欢迎与邀请码邮件（需配置 SMTP）。
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {data?.smtp && (
+            <span
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-medium"
+              style={
+                data.smtp.configured
+                  ? { background: 'var(--notion-emerald-bg)', color: 'var(--notion-emerald-text)' }
+                  : { background: 'var(--notion-amber-bg)', color: 'var(--notion-amber-text)' }
+              }
+              title={
+                data.smtp.configured
+                  ? `SMTP: ${data.smtp.host}:${data.smtp.port} (${data.smtp.from_email})`
+                  : '请在服务器 /opt/will/backend/.env 中配置 WILL_SMTP_* 参数启用自动邮件'
+              }
+            >
+              {data.smtp.configured ? <MailCheck size={13} /> : <MailWarning size={13} />}
+              <span>{data.smtp.configured ? `自动发信已启用 (${data.smtp.from_email})` : '邮件通知未配置 SMTP'}</span>
+            </span>
+          )}
           {data?.invite_code && (
             <button
               type="button"
@@ -171,6 +233,35 @@ export function WillBetaAdminSection({ onToast }: Props) {
           </button>
         </div>
       </section>
+
+      {/* Quick SMTP Self-Test Bar (only when configured) */}
+      {data?.smtp?.configured && (
+        <form
+          onSubmit={handleSendTestMail}
+          className="rounded-2xl px-4 py-3 flex flex-wrap items-center gap-2.5"
+          style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+        >
+          <span className="text-xs font-medium inline-flex items-center gap-1.5" style={{ color: 'var(--text-secondary)' }}>
+            <Send size={13} style={{ color: 'var(--accent)' }} />
+            发信连通性测试：
+          </span>
+          <input
+            type="email"
+            value={testEmail}
+            onChange={(e) => setTestEmail(e.target.value)}
+            placeholder="输入你的测试收件邮箱…"
+            className="portal-field flex-1 min-w-[200px] max-w-[280px] px-3 py-1.5 rounded-xl text-xs outline-none"
+          />
+          <button
+            type="submit"
+            disabled={testingMail || !testEmail.trim()}
+            className="px-3 py-1.5 rounded-xl text-xs font-medium pressable cursor-pointer disabled:opacity-50"
+            style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+          >
+            {testingMail ? '发送中…' : '发送测试邮件'}
+          </button>
+        </form>
+      )}
 
       {/* Filter Tabs + Search */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -260,6 +351,20 @@ export function WillBetaAdminSection({ onToast }: Props) {
                       {item.affiliation && <span>{item.affiliation}</span>}
                       <span>设备偏好：{PLATFORM_LABELS[item.platform_pref] || item.platform_pref}</span>
                       <span>提交于 {formatDateTime(item.created_at)}</span>
+                      {item.apply_email_status === 'sent' && (
+                        <span style={{ color: 'var(--notion-emerald-text)' }}>问候邮件已发</span>
+                      )}
+                      {item.approve_email_status === 'sent' && (
+                        <span style={{ color: 'var(--notion-emerald-text)' }}>通过邮件已发</span>
+                      )}
+                      {(item.apply_email_status === 'failed' || item.approve_email_status === 'failed') && (
+                        <span
+                          style={{ color: 'var(--danger)' }}
+                          title={item.last_email_error || '发送失败'}
+                        >
+                          邮件发送失败
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -318,15 +423,29 @@ export function WillBetaAdminSection({ onToast }: Props) {
                     </button>
                   )}
                   {item.status === 'approved' && (
-                    <button
-                      type="button"
-                      onClick={() => void copyApprovalReply(item)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium pressable cursor-pointer"
-                      style={{ background: 'var(--notion-emerald-bg)', color: 'var(--notion-emerald-text)' }}
-                    >
-                      {copiedId === item.id ? <Check size={12} /> : <Copy size={12} />}
-                      <span>{copiedId === item.id ? '已复制话术' : '复制邀请话术'}</span>
-                    </button>
+                    <>
+                      {data?.smtp?.configured && (
+                        <button
+                          type="button"
+                          disabled={resendingId === `${item.id}:approve`}
+                          onClick={() => void handleResendEmail(item, 'approve')}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium pressable cursor-pointer disabled:opacity-50"
+                          style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
+                        >
+                          <Send size={12} />
+                          <span>{resendingId === `${item.id}:approve` ? '发送中…' : '重发通过邮件'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void copyApprovalReply(item)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-medium pressable cursor-pointer"
+                        style={{ background: 'var(--notion-emerald-bg)', color: 'var(--notion-emerald-text)' }}
+                      >
+                        {copiedId === item.id ? <Check size={12} /> : <Copy size={12} />}
+                        <span>{copiedId === item.id ? '已复制话术' : '复制邀请话术'}</span>
+                      </button>
+                    </>
                   )}
                   <button
                     type="button"

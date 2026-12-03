@@ -10,7 +10,7 @@ import secrets
 import uuid
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from .auth import get_current_user, validate_email
@@ -19,6 +19,13 @@ from .db import db_session, now_ms
 from .edition import get_edition
 from .notifications import push_banner_notification
 from .rate_limit import SlidingWindowLimiter, extract_client_ip
+from .will_mailer import (
+    build_apply_greeting_email,
+    build_approval_email,
+    load_smtp_config,
+    send_smtp_email,
+    smtp_public_status,
+)
 
 router = APIRouter(tags=["will-beta"])
 
@@ -68,6 +75,9 @@ def _serialize_row(row: Any) -> dict[str, Any]:
         "note": row["note"] or "",
         "status": row["status"] or "pending",
         "admin_note": row["admin_note"] or "",
+        "apply_email_status": row["apply_email_status"] if "apply_email_status" in row.keys() else "",
+        "approve_email_status": row["approve_email_status"] if "approve_email_status" in row.keys() else "",
+        "last_email_error": row["last_email_error"] if "last_email_error" in row.keys() else "",
         "reviewed_by": row["reviewed_by"],
         "reviewed_at": row["reviewed_at"],
         "created_at": row["created_at"],
@@ -96,6 +106,51 @@ def _notify_admins(name: str, affiliation: str, receipt_code: str, app_id: str) 
         pass
 
 
+def _record_email_result(app_id: str, field: str, ok: bool, detail: str) -> None:
+    if field not in {"apply_email_status", "approve_email_status"}:
+        return
+    status = "sent" if ok else ("skipped" if detail.startswith("skipped") else "failed")
+    err = "" if ok else detail[:240]
+    try:
+        with db_session() as conn:
+            conn.execute(
+                f"UPDATE beta_applications SET {field} = ?, last_email_error = ?, updated_at = ? WHERE id = ?",
+                (status, err, now_ms(), app_id),
+            )
+    except Exception:
+        pass
+
+
+def _dispatch_apply_email(app_id: str, name: str, email: str, receipt_code: str, platform_pref: str) -> tuple[bool, str]:
+    cfg = load_smtp_config()
+    subject, plain, html_body = build_apply_greeting_email(
+        name=name, receipt_code=receipt_code, platform_pref=platform_pref, cfg=cfg
+    )
+    ok, detail = send_smtp_email(
+        to_email=email, subject=subject, plain_body=plain, html_body=html_body, cfg=cfg
+    )
+    _record_email_result(app_id, "apply_email_status", ok, detail)
+    return ok, detail
+
+
+def _dispatch_approval_email(
+    app_id: str, name: str, email: str, receipt_code: str, admin_note: str
+) -> tuple[bool, str]:
+    cfg = load_smtp_config()
+    subject, plain, html_body = build_approval_email(
+        name=name,
+        receipt_code=receipt_code,
+        invite_code=get_invite_code(),
+        admin_note=admin_note,
+        cfg=cfg,
+    )
+    ok, detail = send_smtp_email(
+        to_email=email, subject=subject, plain_body=plain, html_body=html_body, cfg=cfg
+    )
+    _record_email_result(app_id, "approve_email_status", ok, detail)
+    return ok, detail
+
+
 class BetaApplyRequest(BaseModel):
     name: str = Field(min_length=2, max_length=40)
     email: str = Field(min_length=3, max_length=120)
@@ -116,8 +171,18 @@ class BetaReviewRequest(BaseModel):
     admin_note: Optional[str] = Field(default=None, max_length=300)
 
 
+class BetaResendEmailRequest(BaseModel):
+    kind: str = Field(default="approve", max_length=16)
+
+
+class BetaTestMailRequest(BaseModel):
+    to_email: str = Field(min_length=3, max_length=120)
+
+
 @router.post("/portal-api/will/beta-apply")
-def submit_beta_application(body: BetaApplyRequest, request: Request) -> dict[str, Any]:
+def submit_beta_application(
+    body: BetaApplyRequest, request: Request, background_tasks: BackgroundTasks
+) -> dict[str, Any]:
     _require_will_edition()
     ip_key = f"beta-apply:{extract_client_ip(request)}"
     if not beta_apply_limiter.check_allowed(ip_key):
@@ -191,11 +256,15 @@ def submit_beta_application(body: BetaApplyRequest, request: Request) -> dict[st
 
     beta_apply_limiter.record_failure(ip_key)
     _notify_admins(clean_name, clean_aff, receipt_code, app_id)
+    background_tasks.add_task(
+        _dispatch_apply_email, app_id, clean_name, clean_email, receipt_code, clean_platform
+    )
     return {
         "ok": True,
         "already_applied": False,
         "receipt_code": receipt_code,
         "status": "pending",
+        "email_queued": load_smtp_config().configured,
         "created_at": ts,
     }
 
@@ -280,6 +349,7 @@ def list_beta_applications(
     return {
         "counts": counts,
         "invite_code": get_invite_code(),
+        "smtp": smtp_public_status(),
         "items": [_serialize_row(r) for r in rows],
     }
 
@@ -288,6 +358,7 @@ def list_beta_applications(
 def review_beta_application(
     app_id: str,
     body: BetaReviewRequest,
+    background_tasks: BackgroundTasks,
     admin: dict[str, Any] = Depends(_require_will_admin),
 ) -> dict[str, Any]:
     with db_session() as conn:
@@ -297,7 +368,8 @@ def review_beta_application(
         if not row:
             raise HTTPException(status_code=404, detail="申请记录不存在")
 
-        next_status = row["status"]
+        prev_status = str(row["status"] or "pending")
+        next_status = prev_status
         if body.status is not None:
             cand = body.status.strip().lower()
             if cand not in VALID_STATUSES:
@@ -321,7 +393,88 @@ def review_beta_application(
             "SELECT * FROM beta_applications WHERE id = ?", (app_id,)
         ).fetchone()
 
-    return {"ok": True, "item": _serialize_row(updated)}
+    just_approved = next_status == "approved" and prev_status != "approved"
+    if just_approved:
+        background_tasks.add_task(
+            _dispatch_approval_email,
+            app_id,
+            str(updated["name"]),
+            str(updated["email"]),
+            str(updated["receipt_code"]),
+            next_note,
+        )
+
+    return {
+        "ok": True,
+        "email_queued": just_approved and load_smtp_config().configured,
+        "item": _serialize_row(updated),
+    }
+
+
+@router.post("/portal-api/admin/beta-applications/{app_id}/resend-email")
+def resend_beta_email(
+    app_id: str,
+    body: BetaResendEmailRequest,
+    _admin: dict[str, Any] = Depends(_require_will_admin),
+) -> dict[str, Any]:
+    kind = body.kind.strip().lower()
+    if kind not in {"apply", "approve"}:
+        raise HTTPException(status_code=400, detail="邮件类型仅支持 apply 或 approve")
+
+    with db_session() as conn:
+        row = conn.execute("SELECT * FROM beta_applications WHERE id = ?", (app_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="申请记录不存在")
+
+    if kind == "apply":
+        ok, detail = _dispatch_apply_email(
+            app_id,
+            str(row["name"]),
+            str(row["email"]),
+            str(row["receipt_code"]),
+            str(row["platform_pref"] or "web"),
+        )
+    else:
+        ok, detail = _dispatch_approval_email(
+            app_id,
+            str(row["name"]),
+            str(row["email"]),
+            str(row["receipt_code"]),
+            str(row["admin_note"] or ""),
+        )
+
+    with db_session() as conn:
+        refreshed = conn.execute("SELECT * FROM beta_applications WHERE id = ?", (app_id,)).fetchone()
+    if not ok:
+        raise HTTPException(status_code=502, detail=f"邮件发送未成功：{detail}")
+    return {"ok": True, "detail": detail, "item": _serialize_row(refreshed)}
+
+
+@router.post("/portal-api/admin/beta-mail/test")
+def send_test_beta_email(
+    body: BetaTestMailRequest,
+    admin: dict[str, Any] = Depends(_require_will_admin),
+) -> dict[str, Any]:
+    target = validate_email(body.to_email)
+    cfg = load_smtp_config()
+    if not cfg.configured:
+        raise HTTPException(status_code=400, detail="服务器尚未配置 SMTP 参数，请先在 .env 中填写 WILL_SMTP_*")
+    subject, plain, html_body = build_apply_greeting_email(
+        name=str(admin.get("display_name") or "管理员"),
+        receipt_code="WILL-TEST-01",
+        platform_pref="web",
+        cfg=cfg,
+    )
+    ok, detail = send_smtp_email(
+        to_email=target,
+        subject=f"[发信测试] {subject}",
+        plain_body=plain,
+        html_body=html_body,
+        cfg=cfg,
+    )
+    if not ok:
+        raise HTTPException(status_code=502, detail=f"测试邮件发送失败：{detail}")
+    return {"ok": True, "detail": "sent"}
 
 
 @router.delete("/portal-api/admin/beta-applications/{app_id}")

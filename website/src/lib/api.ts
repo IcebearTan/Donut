@@ -29,6 +29,7 @@ export interface BetaApplyResponse {
   already_applied: boolean
   receipt_code: string
   status: 'pending' | 'approved' | 'rejected'
+  email_queued?: boolean
   created_at: number
 }
 

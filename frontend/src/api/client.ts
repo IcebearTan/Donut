@@ -1633,17 +1633,38 @@ export const api = {
     appId: string,
     payload: { status?: 'pending' | 'approved' | 'rejected'; admin_note?: string },
   ) =>
-    request<{ ok: boolean; item: BetaApplicationItem }>(
+    request<{ ok: boolean; email_queued?: boolean; item: BetaApplicationItem }>(
       `/portal-api/admin/beta-applications/${encodeURIComponent(appId)}`,
       {
         method: 'PATCH',
         body: JSON.stringify(payload),
       },
     ),
+  resendBetaEmail: (appId: string, kind: 'apply' | 'approve') =>
+    request<{ ok: boolean; detail: string; item: BetaApplicationItem }>(
+      `/portal-api/admin/beta-applications/${encodeURIComponent(appId)}/resend-email`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ kind }),
+      },
+    ),
+  sendTestBetaEmail: (to_email: string) =>
+    request<{ ok: boolean; detail: string }>('/portal-api/admin/beta-mail/test', {
+      method: 'POST',
+      body: JSON.stringify({ to_email }),
+    }),
   deleteBetaApplication: (appId: string) =>
     request<{ ok: boolean }>(`/portal-api/admin/beta-applications/${encodeURIComponent(appId)}`, {
       method: 'DELETE',
     }),
+}
+
+export interface BetaSmtpStatus {
+  configured: boolean
+  host: string
+  port: number
+  from_email: string
+  tls_mode: string
 }
 
 export interface BetaApplicationItem {
@@ -1658,6 +1679,9 @@ export interface BetaApplicationItem {
   note: string
   status: 'pending' | 'approved' | 'rejected'
   admin_note: string
+  apply_email_status?: string
+  approve_email_status?: string
+  last_email_error?: string
   reviewed_by?: string | null
   reviewed_at?: number | null
   created_at: number
@@ -1667,6 +1691,7 @@ export interface BetaApplicationItem {
 export interface BetaApplicationsListResponse {
   counts: { all: number; pending: number; approved: number; rejected: number }
   invite_code: string
+  smtp?: BetaSmtpStatus
   items: BetaApplicationItem[]
 }
 

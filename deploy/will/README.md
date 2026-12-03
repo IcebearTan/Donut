@@ -31,6 +31,18 @@ WILL_DAILY_TOKENS_LIMIT=300000
 OPENCLAW_GATEWAY_URL=http://127.0.0.1:18789
 OPENCLAW_GATEWAY_TOKEN=<OpenClaw Gateway Token>
 OPENCLAW_HOME=/home/openclaw
+
+# 可选：内测申请自动邮件通知（提交申请问候邮件 + 审核通过邀请码邮件）
+# 以 QQ 邮箱为例（需在 QQ 邮箱设置 -> 账户 -> 开启 POP3/SMTP 并生成 16 位授权码）：
+WILL_SMTP_HOST=smtp.qq.com
+WILL_SMTP_PORT=465
+WILL_SMTP_TLS=ssl
+WILL_SMTP_USER=your_qq@qq.com
+WILL_SMTP_PASS=<16位SMTP授权码>
+WILL_SMTP_FROM_NAME=Will 团队
+WILL_SMTP_FROM_EMAIL=your_qq@qq.com
+WILL_PUBLIC_WEB_URL=https://ameii-will.top:18760
+WILL_OFFICIAL_SITE_URL=https://ameii-will.top:18760/official/
 ```
 
 如需在试点后期按需开启或关闭特定模块，无需改代码，直接在 `.env` 追加：

@@ -158,6 +158,84 @@ class WillBetaApplicationTests(unittest.TestCase):
                 admin_client.get("/portal-api/admin/beta-applications").json()["counts"]["all"], 0
             )
 
+    def test_beta_emails_on_apply_approve_resend_and_test(self) -> None:
+        sent_messages: list[dict[str, str]] = []
+
+        def fake_send_smtp_email(*, to_email, subject, plain_body, html_body, cfg=None, timeout=12.0):
+            sent_messages.append(
+                {"to": to_email, "subject": subject, "plain": plain_body, "html": html_body}
+            )
+            return True, "sent"
+
+        env = {
+            "PORTAL_EDITION": "will",
+            "PORTAL_AUTH_MODE": "invite",
+            "PORTAL_INVITE_CODE": "SYSU-MAIL-2026",
+            "PORTAL_SEED_USERS": "",
+            "WILL_SMTP_HOST": "smtp.example.com",
+            "WILL_SMTP_PORT": "465",
+            "WILL_SMTP_USER": "will@example.com",
+            "WILL_SMTP_PASS": "secret-auth-code",
+        }
+        with patch.dict(os.environ, env, clear=False), patch.object(
+            auth_mod, "DEFAULT_SEED_USERS", ""
+        ), patch.object(will_beta_mod, "send_smtp_email", side_effect=fake_send_smtp_email):
+            admin_client = TestClient(main_mod.app)
+            admin_client.post(
+                "/portal-api/auth/register",
+                json={"name": "adminmail", "password": "password123", "invite_code": "SYSU-MAIL-2026"},
+            )
+
+            pub_client = TestClient(main_mod.app)
+            apply_res = pub_client.post(
+                "/portal-api/will/beta-apply",
+                json={"name": "陈同学", "email": "chen@mail2.sysu.edu.cn", "platform_pref": "android"},
+            )
+            self.assertEqual(apply_res.status_code, 200)
+            self.assertTrue(apply_res.json()["email_queued"])
+            code = apply_res.json()["receipt_code"]
+
+            # Greeting email dispatched in background task
+            self.assertEqual(len(sent_messages), 1)
+            self.assertEqual(sent_messages[0]["to"], "chen@mail2.sysu.edu.cn")
+            self.assertIn(code, sent_messages[0]["plain"])
+            self.assertIn(code, sent_messages[0]["html"])
+
+            listed = admin_client.get("/portal-api/admin/beta-applications").json()
+            self.assertTrue(listed["smtp"]["configured"])
+            item = listed["items"][0]
+            self.assertEqual(item["apply_email_status"], "sent")
+
+            # Approving triggers welcome + invite code email
+            rev = admin_client.patch(
+                f"/portal-api/admin/beta-applications/{item['id']}",
+                json={"status": "approved", "admin_note": "欢迎体验 Will！"},
+            )
+            self.assertEqual(rev.status_code, 200)
+            self.assertTrue(rev.json()["email_queued"])
+            self.assertEqual(len(sent_messages), 2)
+            self.assertIn("SYSU-MAIL-2026", sent_messages[1]["plain"])
+            self.assertIn("SYSU-MAIL-2026", sent_messages[1]["html"])
+            self.assertIn("欢迎体验 Will！", sent_messages[1]["html"])
+
+            # Resend approval email works synchronously
+            resend = admin_client.post(
+                f"/portal-api/admin/beta-applications/{item['id']}/resend-email",
+                json={"kind": "approve"},
+            )
+            self.assertEqual(resend.status_code, 200)
+            self.assertEqual(resend.json()["item"]["approve_email_status"], "sent")
+            self.assertEqual(len(sent_messages), 3)
+
+            # Admin test-mail endpoint works
+            test_mail = admin_client.post(
+                "/portal-api/admin/beta-mail/test",
+                json={"to_email": "admin@mail2.sysu.edu.cn"},
+            )
+            self.assertEqual(test_mail.status_code, 200)
+            self.assertEqual(len(sent_messages), 4)
+            self.assertIn("[发信测试]", sent_messages[3]["subject"])
+
 
 if __name__ == "__main__":
     unittest.main()

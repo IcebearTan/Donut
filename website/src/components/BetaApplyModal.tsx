@@ -212,8 +212,10 @@ export function BetaApplyModal({
                 </h3>
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
                   {receipt.status === 'approved'
-                    ? '你的申请已通过审核！请查收邀请码并前往工作台完成注册。'
-                    : '管理员已收到你的申请提醒，请妥善保存下方回执码以便随时查询进度。'}
+                    ? '你的申请已通过审核！请查收邀请码邮件并前往工作台完成注册。'
+                    : receipt.email_queued
+                      ? '问候与回执邮件已发往你的邮箱，请留意查收（审核通过后也会第一时间发信通知你）。'
+                      : '管理员已收到你的申请提醒，请妥善保存下方回执码以便随时查询进度。'}
                 </p>
               </div>
 
