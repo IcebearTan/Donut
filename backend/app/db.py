@@ -143,6 +143,21 @@ def init_db() -> None:
                 value TEXT NOT NULL DEFAULT '',
                 updated_at INTEGER NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS llm_usage_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                source TEXT NOT NULL DEFAULT 'openclaw',
+                prompt_tokens INTEGER NOT NULL DEFAULT 0,
+                completion_tokens INTEGER NOT NULL DEFAULT 0,
+                total_tokens INTEGER NOT NULL DEFAULT 0,
+                latency_ms INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'ok',
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_llm_usage_user_created
+                ON llm_usage_logs(user_id, created_at DESC);
             """
         )
         # Idempotent schema migrations for existing SQLite databases
@@ -158,6 +173,10 @@ def init_db() -> None:
         if "token_version" not in user_cols:
             conn.execute(
                 "ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1"
+            )
+        if "role" not in user_cols:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'"
             )
 
         sess_cols = {

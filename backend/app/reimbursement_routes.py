@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from .auth import get_current_user
+from .edition import get_edition
 from .reimbursement import (
     build_reimbursement_export_zip,
     create_reimbursement,
@@ -14,7 +15,13 @@ from .reimbursement import (
     update_reimbursement,
 )
 
-router = APIRouter()
+
+def _require_reimbursements_enabled() -> None:
+    if not get_edition().enable_reimbursements:
+        raise HTTPException(status_code=404, detail="Module not available in this edition")
+
+
+router = APIRouter(dependencies=[Depends(_require_reimbursements_enabled)])
 
 
 class ReimbursementPayload(BaseModel):

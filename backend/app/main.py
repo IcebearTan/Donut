@@ -36,11 +36,15 @@ from .config import (
     SSO_SECRET,
     UPLOAD_DIR,
     USER_AGENT_MAP,
+    get_invite_code,
     get_registered_apps,
+    resolve_agent_id,
 )
 from .db import db_session, init_db, now_ms
+from .edition import get_edition
 from .openclaw_client import run_openclaw_once, stream_openclaw_response
-from .persona import PERSONA_PRESETS, read_persona_files, write_persona_files
+from .openclaw_provisioner import ensure_user_agent_provisioned
+from .persona import get_persona_presets, read_persona_files, write_persona_files
 from .projects import (
     append_project_memory,
     archive_project_dir,
@@ -74,6 +78,7 @@ from .session_lifecycle import (
 from .source_routes import router as source_router
 from .status import get_companion_status
 from .titler import generate_smart_title
+from .usage_guard import check_daily_quota, router as usage_admin_router
 from .workbench_cockpit_routes import agent_router as cockpit_agent_router
 from .multidb_routes import agent_router as multidb_agent_router
 from .multidb_routes import user_router as multidb_user_router
@@ -103,20 +108,22 @@ from .vault import (
 async def lifespan(_app: FastAPI):
     init_db()
     seed_users()
-    start_cron_bridge()
+    if get_edition().is_module_available("cron"):
+        start_cron_bridge()
     try:
         yield
     finally:
         await stop_cron_bridge()
 
 
-app = FastAPI(title="Donut API", lifespan=lifespan)
+app = FastAPI(title="Portal API", lifespan=lifespan)
 app.include_router(workbench_router)
 app.include_router(cockpit_agent_router)
 app.include_router(multidb_user_router)
 app.include_router(multidb_agent_router)
 app.include_router(notify_router)
 app.include_router(source_router)
+app.include_router(usage_admin_router)
 # CSRF origin check on mutating /portal-api/* calls + nosniff / no-referrer response headers.
 app.add_middleware(SecurityMiddleware)
 
@@ -136,6 +143,12 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class RegisterRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=24)
+    password: str = Field(min_length=8, max_length=128)
+    invite_code: str = Field(default="", max_length=64)
+
+
 class ProfileUpdateRequest(BaseModel):
     display_name: Optional[str] = Field(default=None, min_length=1, max_length=24)
     assistant_name: Optional[str] = Field(default=None, min_length=1, max_length=24)
@@ -147,14 +160,83 @@ class PasswordChangeRequest(BaseModel):
     new_password: str = Field(min_length=8, max_length=128)
 
 
+@app.get("/portal-api/public-config")
+def get_public_config() -> dict:
+    """Public edition metadata & feature flags (zero secrets)."""
+    return get_edition().public_payload()
+
+
 @app.get("/portal-api/auth/users")
 def list_login_hints() -> dict:
-    """Public login quick-pick cards (display name & emoji only, no secrets)."""
+    """Public login quick-pick cards (seed edition only; empty in multi-user invite mode)."""
+    if get_edition().allow_register:
+        return {"users": []}
     with db_session() as conn:
         rows = conn.execute(
             "SELECT id, display_name, avatar_emoji FROM users ORDER BY created_at ASC"
         ).fetchall()
     return {"users": [dict(r) for r in rows]}
+
+
+@app.post("/portal-api/auth/register")
+async def register(body: RegisterRequest, request: Request, response: Response) -> dict:
+    ed = get_edition()
+    if not ed.allow_register:
+        raise HTTPException(status_code=404, detail="Registration is not enabled")
+
+    ip_key = f"reg:{extract_client_ip(request)}"
+    if not login_ip_limiter.check_allowed(ip_key):
+        raise login_ip_limiter.locked_error(ip_key)
+
+    expected_code = get_invite_code()
+    if expected_code and not hmac.compare_digest(body.invite_code.strip(), expected_code):
+        login_ip_limiter.record_failure(ip_key)
+        raise HTTPException(status_code=403, detail="邀请码不正确")
+
+    display_name = body.name.strip()
+    if len(display_name) < 2:
+        raise HTTPException(status_code=400, detail="账号名称至少需要 2 个字符")
+
+    uid = f"u_{uuid.uuid4().hex[:12]}"
+    with db_session() as conn:
+        exists = conn.execute(
+            "SELECT id FROM users WHERE display_name = ? OR id = ?",
+            (display_name, display_name),
+        ).fetchone()
+        if exists:
+            raise HTTPException(status_code=409, detail="该账号名已被注册，换一个试试")
+        total = int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] or 0)
+        role = "admin" if total == 0 else "user"
+        conn.execute(
+            """
+            INSERT INTO users (id, display_name, pass_hash, avatar_emoji, assistant_name, assistant_emoji, role, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                uid,
+                display_name,
+                hash_password(body.password),
+                "🌱" if ed.is_will else "✨",
+                ed.default_assistant_name,
+                ed.default_assistant_emoji,
+                role,
+                now_ms(),
+            ),
+        )
+
+    login_ip_limiter.reset(ip_key)
+    await ensure_user_agent_provisioned(uid, display_name)
+    set_auth_cookie(response, uid, 1)
+    return {
+        "user": {
+            "id": uid,
+            "display_name": display_name,
+            "avatar_emoji": "🌱" if ed.is_will else "✨",
+            "assistant_name": ed.default_assistant_name,
+            "assistant_emoji": ed.default_assistant_emoji,
+            "role": role,
+        }
+    }
 
 
 @app.post("/portal-api/auth/login")
@@ -213,8 +295,9 @@ def logout_all(response: Response, user: dict = Depends(get_current_user)) -> di
 def me(user: dict = Depends(get_current_user)) -> dict:
     return {
         "user": user,
-        "agent_id": USER_AGENT_MAP.get(user["id"], "main"),
+        "agent_id": resolve_agent_id(user["id"]),
         "apps": get_registered_apps(user["id"]),
+        "edition": get_edition().public_payload(),
     }
 
 
@@ -286,12 +369,13 @@ class PersonaUpdateRequest(BaseModel):
 @app.get("/portal-api/persona")
 def get_persona(user: dict = Depends(get_current_user)) -> dict:
     files = read_persona_files(user["id"])
+    ed = get_edition()
     return {
         "assistant_name": user["assistant_name"],
-        "assistant_emoji": user.get("assistant_emoji") or "🍩",
+        "assistant_emoji": user.get("assistant_emoji") or ed.default_assistant_emoji,
         "soul_md": files["soul_md"],
         "user_md": files["user_md"],
-        "presets": PERSONA_PRESETS,
+        "presets": get_persona_presets(),
     }
 
 
@@ -1212,6 +1296,12 @@ async def chat_stream(
     if not text and not raw_file_ids:
         raise HTTPException(status_code=400, detail="消息内容不能为空")
 
+    quota_msg = check_daily_quota(user)
+    if quota_msg:
+        raise HTTPException(status_code=429, detail=quota_msg)
+
+    await ensure_user_agent_provisioned(user["id"], user.get("display_name") or "")
+
     # Resolve & validate uploaded images & documents strictly inside current user's isolated vault
     image_paths: list[Path] = []
     doc_paths: list[Path] = []
@@ -1397,14 +1487,23 @@ class UpdateCronJobRequest(BaseModel):
     notify_mode: Optional[str] = Field(default=None, max_length=16)
 
 
+def _require_cron_enabled() -> None:
+    if not get_edition().is_module_available("cron"):
+        raise HTTPException(status_code=404, detail="Module not available in this edition")
+
+
 @app.get("/portal-api/cron/jobs")
-async def api_list_cron_jobs(user: dict = Depends(get_current_user)) -> dict:
+async def api_list_cron_jobs(
+    user: dict = Depends(get_current_user), _=Depends(_require_cron_enabled)
+) -> dict:
     return await list_user_cron_jobs(user["id"])
 
 
 @app.post("/portal-api/cron/jobs")
 async def api_create_cron_job(
-    body: CreateCronJobRequest, user: dict = Depends(get_current_user)
+    body: CreateCronJobRequest,
+    user: dict = Depends(get_current_user),
+    _=Depends(_require_cron_enabled),
 ) -> dict:
     job = await create_user_cron_job(
         user_id=user["id"],
@@ -1421,7 +1520,10 @@ async def api_create_cron_job(
 
 @app.patch("/portal-api/cron/jobs/{job_id}")
 async def api_update_cron_job(
-    job_id: str, body: UpdateCronJobRequest, user: dict = Depends(get_current_user)
+    job_id: str,
+    body: UpdateCronJobRequest,
+    user: dict = Depends(get_current_user),
+    _=Depends(_require_cron_enabled),
 ) -> dict:
     job = await update_user_cron_job(
         user_id=user["id"],
@@ -1439,21 +1541,28 @@ async def api_update_cron_job(
 
 @app.delete("/portal-api/cron/jobs/{job_id}")
 async def api_delete_cron_job(
-    job_id: str, user: dict = Depends(get_current_user)
+    job_id: str,
+    user: dict = Depends(get_current_user),
+    _=Depends(_require_cron_enabled),
 ) -> dict:
     return await delete_user_cron_job(user["id"], job_id)
 
 
 @app.post("/portal-api/cron/jobs/{job_id}/run")
 async def api_run_cron_job(
-    job_id: str, user: dict = Depends(get_current_user)
+    job_id: str,
+    user: dict = Depends(get_current_user),
+    _=Depends(_require_cron_enabled),
 ) -> dict:
     return await run_user_cron_job(user["id"], job_id)
 
 
 @app.get("/portal-api/cron/jobs/{job_id}/runs")
 async def api_get_cron_runs(
-    job_id: str, limit: int = 20, user: dict = Depends(get_current_user)
+    job_id: str,
+    limit: int = 20,
+    user: dict = Depends(get_current_user),
+    _=Depends(_require_cron_enabled),
 ) -> dict:
     runs = await get_user_cron_runs(user["id"], job_id, limit=limit)
     return {"runs": runs}
