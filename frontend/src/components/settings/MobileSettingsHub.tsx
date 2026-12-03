@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
   UserCheck,
+  Users,
   type LucideIcon,
 } from 'lucide-react'
 import type { AnnualActivityResponse, UserProfile } from '../../api/client'
@@ -159,6 +160,15 @@ export function MobileSettingsHub({
       rows: [
         ...(IS_WILL && user.role === 'admin'
           ? [
+              {
+                id: 'users',
+                label: '用户管理',
+                subtitle: '活跃统计、每日额度、账号启停与公告',
+                icon: Users,
+                iconBg: 'var(--notion-blue-bg)',
+                iconColor: 'var(--notion-blue-text)',
+                onClick: () => onSelectSection('users'),
+              },
               {
                 id: 'beta',
                 label: '内测申请审核',

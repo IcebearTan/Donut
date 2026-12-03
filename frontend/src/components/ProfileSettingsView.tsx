@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   Sparkles,
   UserCheck,
+  Users,
   type LucideIcon,
 } from 'lucide-react'
 import { api, type AnnualActivityResponse, type UserProfile } from '../api/client'
@@ -26,6 +27,10 @@ const WillBetaAdminSection = IS_WILL
   ? lazy(() => import('../edition/will/WillBetaAdminSection').then((m) => ({ default: m.WillBetaAdminSection })))
   : null
 
+const WillUsersAdminSection = IS_WILL
+  ? lazy(() => import('../edition/will/WillUsersAdminSection').then((m) => ({ default: m.WillUsersAdminSection })))
+  : null
+
 export type SettingsSection =
   | 'hub'
   | 'overview'
@@ -35,6 +40,7 @@ export type SettingsSection =
   | 'account'
   | 'about'
   | 'beta'
+  | 'users'
 
 type DetailSection = Exclude<SettingsSection, 'hub'>
 
@@ -94,6 +100,7 @@ export const SETTINGS_SECTION_TITLES: Record<DetailSection, string> = {
   account: '账号与安全',
   about: `关于 ${EDITION_CONFIG.brandName}`,
   beta: '内测资格申请',
+  users: '用户管理',
 }
 
 export function ProfileSettingsView({
@@ -164,14 +171,20 @@ export function ProfileSettingsView({
         ...NAV_GROUPS,
         {
           heading: '站点管理',
-          items: [{ id: 'beta', label: '内测申请审核', icon: UserCheck }],
+          items: [
+            { id: 'users', label: '用户管理', icon: Users },
+            { id: 'beta', label: '内测申请审核', icon: UserCheck },
+          ],
         },
       ]
     : NAV_GROUPS
 
   const desktopActive: DetailSection =
-    section === 'hub' || (section === 'beta' && !isWillAdmin) ? 'overview' : section
-  const containerWidth = desktopActive === 'skills' ? 'max-w-7xl' : 'max-w-5xl'
+    section === 'hub' || ((section === 'beta' || section === 'users') && !isWillAdmin)
+      ? 'overview'
+      : section
+  const containerWidth =
+    desktopActive === 'skills' || desktopActive === 'users' ? 'max-w-7xl' : 'max-w-5xl'
 
   const renderDetailSection = (target: DetailSection) => {
     switch (target) {
@@ -234,6 +247,21 @@ export function ProfileSettingsView({
               }
             >
               <WillBetaAdminSection onToast={onToast} />
+            </Suspense>
+          )
+        }
+        return <AboutAppSection updater={updater} onToast={onToast} />
+      case 'users':
+        if (isWillAdmin && WillUsersAdminSection) {
+          return (
+            <Suspense
+              fallback={
+                <div className="py-12 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                  正在加载用户管理面板…
+                </div>
+              }
+            >
+              <WillUsersAdminSection currentAdminId={user.id} onToast={onToast} />
             </Suspense>
           )
         }

@@ -1714,6 +1714,137 @@ export const api = {
     request<{ ok: boolean }>(`/portal-api/admin/beta-applications/${encodeURIComponent(appId)}`, {
       method: 'DELETE',
     }),
+
+  // Will-only admin user management panel
+  listAdminUsers: (params?: { status?: string; q?: string; sort?: string }) => {
+    const qs = new URLSearchParams()
+    if (params?.status) qs.set('status', params.status)
+    if (params?.q) qs.set('q', params.q)
+    if (params?.sort) qs.set('sort', params.sort)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return request<AdminUsersListResponse>(`/portal-api/admin/users${suffix}`)
+  },
+  getAdminUserDetail: (userId: string) =>
+    request<AdminUserDetailResponse>(`/portal-api/admin/users/${encodeURIComponent(userId)}`),
+  updateAdminUser: (
+    userId: string,
+    payload: {
+      status?: 'active' | 'disabled'
+      disabled_reason?: string
+      role?: 'user' | 'admin'
+      daily_turns_limit?: number | null
+      daily_tokens_limit?: number | null
+      admin_note?: string
+    },
+  ) =>
+    request<{ ok: boolean; user: AdminUserItem }>(
+      `/portal-api/admin/users/${encodeURIComponent(userId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    ),
+  forceLogoutAdminUser: (userId: string) =>
+    request<{ ok: boolean }>(
+      `/portal-api/admin/users/${encodeURIComponent(userId)}/force-logout`,
+      { method: 'POST' },
+    ),
+  resetAdminUserPassword: (userId: string, new_password?: string) =>
+    request<{ ok: boolean; temp_password: string }>(
+      `/portal-api/admin/users/${encodeURIComponent(userId)}/reset-password`,
+      {
+        method: 'POST',
+        body: JSON.stringify(new_password ? { new_password } : {}),
+      },
+    ),
+  notifyAdminUser: (
+    userId: string,
+    payload: { title: string; body?: string; level?: 'info' | 'success' | 'warning' | 'error' },
+  ) =>
+    request<{ ok: boolean }>(
+      `/portal-api/admin/users/${encodeURIComponent(userId)}/notify`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    ),
+  broadcastAdminNotice: (payload: {
+    title: string
+    body?: string
+    level?: 'info' | 'success' | 'warning' | 'error'
+    include_admins?: boolean
+  }) =>
+    request<{ ok: boolean; recipients_count: number }>('/portal-api/admin/users/broadcast', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteAdminUser: (userId: string, confirm_name: string) =>
+    request<{ ok: boolean }>(`/portal-api/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ confirm_name }),
+    }),
+}
+
+export interface AdminUsersSummary {
+  total_users: number
+  admin_count: number
+  active_count: number
+  disabled_count: number
+  new_7d_count: number
+  dau: number
+  wau: number
+  today_turns: number
+  today_tokens: number
+  quota_warn_count: number
+  global_turns_limit: number
+  global_tokens_limit: number
+}
+
+export interface AdminUserItem {
+  id: string
+  display_name: string
+  email: string
+  avatar_emoji: string
+  avatar_url: string
+  assistant_name: string
+  role: 'admin' | 'user'
+  status: 'active' | 'disabled'
+  disabled_reason: string
+  admin_note: string
+  daily_turns_limit: number | null
+  daily_tokens_limit: number | null
+  effective_turns_limit: number
+  effective_tokens_limit: number
+  created_at: number
+  last_active_at: number
+  today_turns: number
+  today_tokens: number
+  week_turns: number
+  week_tokens: number
+  sessions_count: number
+  projects_count: number
+  quota_state: 'ok' | 'warn' | 'exceeded' | 'unlimited'
+  beta_affiliation: string
+  beta_role_type: string
+}
+
+export interface AdminUsersListResponse {
+  summary: AdminUsersSummary
+  users: AdminUserItem[]
+}
+
+export interface AdminUserDailyPoint {
+  date: string
+  turns: number
+  tokens: number
+}
+
+export interface AdminUserDetailResponse {
+  user: AdminUserItem
+  messages_count: number
+  vault_files_count: number
+  vault_bytes: number
+  daily_series: AdminUserDailyPoint[]
 }
 
 export interface BetaSmtpStatus {
