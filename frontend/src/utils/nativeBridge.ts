@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react'
  * module so UI components stay clean and platform-agnostic.
  */
 
-export const PORTAL_WEB_VERSION = 'v44'
+export const PORTAL_WEB_VERSION = 'v46'
 
 export interface NativeAppInfo {
   versionName: string
