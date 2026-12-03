@@ -262,7 +262,7 @@ def get_repo_path(user_id: str, scope: str = PRIVATE_SCOPE) -> Path:
         raise ValueError(f"Unsupported repository scope: {scope!r}")
     if not user_id or not _UID_RE.fullmatch(user_id):
         raise ValueError(f"Invalid user_id for private repository: {user_id!r}")
-    root = config.VAULT_DIR / user_id / "multidb"
+    root = config.get_user_vault_root(user_id) / "multidb"
     root.mkdir(parents=True, exist_ok=True)
     return root / "repo.sqlite"
 

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlparse
 
-from .config import OPENCLAW_GATEWAY_URL, USER_AGENT_MAP, load_openclaw_token
+from .config import OPENCLAW_GATEWAY_URL, load_openclaw_token, resolve_user_id_for_agent
 from .db import db_session, now_ms
 from .notifications import push_chat_notification
 
@@ -35,10 +35,7 @@ def _agent_to_user_id(agent_id: str) -> Optional[str]:
     clean = (agent_id or "").strip()
     if not clean:
         return None
-    for uid, mapped in USER_AGENT_MAP.items():
-        if mapped == clean:
-            return uid
-    return None
+    return resolve_user_id_for_agent(clean)
 
 
 def _is_silent_summary(summary: str) -> bool:

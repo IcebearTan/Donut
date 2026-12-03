@@ -15,8 +15,9 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .config import VAULT_DIR
+from .config import VAULT_DIR, get_user_vault_root
 from .db import now_ms
+from .edition import get_edition
 from .multidb.cockpit_bridge import (
     load_cockpit_doc_from_multidb,
     sync_cockpit_doc_to_multidb,
@@ -44,7 +45,7 @@ def now_cn_hm() -> str:
 
 
 def get_cockpit_path(user_id: str) -> Path:
-    root = VAULT_DIR / user_id / "workbench"
+    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench"
     root.mkdir(parents=True, exist_ok=True)
     return root / "cockpit.json"
 
@@ -208,7 +209,7 @@ def _normalize_project(raw: Any, fallback_ts: int) -> dict[str, Any] | None:
 
 
 def _load_doc(user_id: str) -> dict[str, Any]:
-    legacy_path = VAULT_DIR / user_id / "workbench" / "cockpit.json"
+    legacy_path = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench" / "cockpit.json"
     doc = load_cockpit_doc_from_multidb(user_id, vault_dir=VAULT_DIR, legacy_path=legacy_path)
     ts = now_ms()
     projects: list[dict[str, Any]] = []
@@ -283,8 +284,9 @@ def build_cockpit_response(doc: dict[str, Any], ref_today: str | None = None) ->
                     "updated_at": t.get("updated_at") or 0,
                 })
     today_resolved.sort(key=lambda x: -int(x.get("updated_at") or 0))
-    domains = [d for d in CANONICAL_PROJECT_DOMAINS if d in domains_set] + sorted(
-        d for d in domains_set if d not in CANONICAL_PROJECT_DOMAINS
+    canonical = get_edition().cockpit_domains
+    domains = [d for d in canonical if d in domains_set] + sorted(
+        d for d in domains_set if d not in canonical
     )
 
     active_projects = [p for p in enriched if p.get("status") != "已结项"]

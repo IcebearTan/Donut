@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 240" role="img" aria-labelledby="asset-title">
+  <title id="asset-title">Will — 胶囊字标候选</title>
+  <g id="letter-w" fill="none" stroke="#518266" stroke-width="36" stroke-linecap="round">
+    <path id="w-stroke-1" d="M36 119 L68 184"/>
+    <path id="w-stroke-2" d="M68 184 L102 132"/>
+    <path id="w-stroke-3" d="M102 132 L136 184"/>
+    <path id="w-stroke-4" d="M136 184 L168 119"/>
+  </g>
+  <g id="letter-i">
+    <circle id="i-dot" cx="218" cy="70" r="18" fill="#BD5C89"/>
+    <rect id="i-stem" x="200" y="108" width="36" height="94" rx="18" fill="#E3BE55"/>
+  </g>
+  <rect id="letter-l-first" x="262" y="39" width="36" height="163" rx="18" fill="#8BAEC4"/>
+  <rect id="letter-l-second" x="325" y="39" width="36" height="163" rx="18" fill="#518266"/>
+  <circle id="terminal-dot" cx="405" cy="184" r="18" fill="#E3BE55"/>
+</svg>

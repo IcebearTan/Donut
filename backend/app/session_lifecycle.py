@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .config import USER_AGENT_MAP
+from .config import resolve_agent_id
 from .db import db_session, now_ms
 from .openclaw_client import run_openclaw_once
 from .persona import get_agent_workspace
@@ -63,7 +63,7 @@ def schedule_delete_openclaw_sessions(
     extra_suffixes: list[str] | None = None,
 ) -> None:
     """Best-effort async cleanup of OpenClaw session transcripts across generations."""
-    agent_id = USER_AGENT_MAP.get(user_id)
+    agent_id = resolve_agent_id(user_id)
     if not agent_id:
         return
     keys = [

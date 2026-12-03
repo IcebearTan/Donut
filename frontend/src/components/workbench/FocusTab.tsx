@@ -1,10 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { api, type FocusItem, type FocusState } from '../../api/client'
+import { EDITION_CONFIG } from '../../edition'
 import { FocusHeaderCard } from './FocusHeaderCard'
 import { FocusItemModal } from './FocusItemModal'
 import { FocusLinksModal } from './FocusLinksModal'
 import { FocusRow } from './FocusRow'
+
+const LazyFocusOcrModal = EDITION_CONFIG.enableFocusOcr
+  ? lazy(() => import('./FocusOcrModal').then((m) => ({ default: m.FocusOcrModal })))
+  : null
 
 interface Props {
   onToast?: (msg: string) => void
@@ -19,6 +24,7 @@ export function FocusTab({ onToast }: Props) {
   const [editorOpen, setEditorOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<FocusItem | null>(null)
   const [linksModalOpen, setLinksModalOpen] = useState(false)
+  const [ocrModalOpen, setOcrModalOpen] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -91,6 +97,7 @@ export function FocusTab({ onToast }: Props) {
         loading={loading}
         onToggleShowDone={() => setShowDone((v) => !v)}
         onOpenLinks={() => setLinksModalOpen(true)}
+        onOpenOcr={LazyFocusOcrModal ? () => setOcrModalOpen(true) : undefined}
         onRefresh={load}
       />
 
@@ -204,6 +211,18 @@ export function FocusTab({ onToast }: Props) {
             onToast?.('快捷入口已更新')
           }}
         />
+      )}
+      {ocrModalOpen && LazyFocusOcrModal && (
+        <Suspense fallback={null}>
+          <LazyFocusOcrModal
+            onClose={() => setOcrModalOpen(false)}
+            onConfirmed={(next, msg) => {
+              setData(next)
+              setOcrModalOpen(false)
+              onToast?.(msg)
+            }}
+          />
+        </Suspense>
       )}
     </div>
   )

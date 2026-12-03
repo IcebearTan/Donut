@@ -15,7 +15,7 @@ from typing import Any, Optional
 
 from fastapi import HTTPException
 
-from .config import VAULT_DIR
+from .config import VAULT_DIR, get_user_vault_root
 from .db import now_ms
 from .multidb.briefings_bridge import (
     delete_issue_in_multidb,
@@ -174,7 +174,7 @@ STREAM_TEMPLATES: list[dict[str, Any]] = [
 
 
 def briefings_root(user_id: str) -> Path:
-    root = VAULT_DIR / user_id / "workbench" / "briefings"
+    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench" / "briefings"
     root.mkdir(parents=True, exist_ok=True)
     return root
 

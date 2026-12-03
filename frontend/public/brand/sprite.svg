@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="wordmark" viewBox="0 0 440 240">
+    <g id="wordmark-letter-w" fill="none" stroke="#518266" stroke-width="36" stroke-linecap="round">
+    <path id="wordmark-w-stroke-1" d="M36 119 L68 184"/>
+    <path id="wordmark-w-stroke-2" d="M68 184 L102 132"/>
+    <path id="wordmark-w-stroke-3" d="M102 132 L136 184"/>
+    <path id="wordmark-w-stroke-4" d="M136 184 L168 119"/>
+  </g>
+  <g id="wordmark-letter-i">
+    <circle id="wordmark-i-dot" cx="218" cy="70" r="18" fill="#BD5C89"/>
+    <rect id="wordmark-i-stem" x="200" y="108" width="36" height="94" rx="18" fill="#E3BE55"/>
+  </g>
+  <rect id="wordmark-letter-l-first" x="262" y="39" width="36" height="163" rx="18" fill="#8BAEC4"/>
+  <rect id="wordmark-letter-l-second" x="325" y="39" width="36" height="163" rx="18" fill="#518266"/>
+  <circle id="wordmark-terminal-dot" cx="405" cy="184" r="18" fill="#E3BE55"/>
+  </symbol>
+  <symbol id="app-icon" viewBox="0 0 240 240">
+    <rect id="app-icon-background" x="0.75" y="0.75" width="238.5" height="238.5" rx="63.25" fill="#FFFFFF" stroke="#E3EAE3" stroke-width="1.5"/>
+  <g id="app-icon-glyph" transform="translate(11 62) scale(.8)">
+    <g id="app-letter-w" fill="none" stroke="#518266" stroke-width="36" stroke-linecap="round">
+    <path id="app-w-stroke-1" d="M36 37 L68 102"/>
+    <path id="app-w-stroke-2" d="M68 102 L102 50"/>
+    <path id="app-w-stroke-3" d="M102 50 L136 102"/>
+    <path id="app-w-stroke-4" d="M136 102 L168 37"/>
+  </g>
+  <circle id="app-terminal-dot" cx="231" cy="102" r="18" fill="#E3BE55"/>
+  </g>
+  </symbol>
+  <symbol id="symbol" viewBox="0 0 272 140">
+    <g id="symbol-letter-w" fill="none" stroke="#518266" stroke-width="36" stroke-linecap="round">
+    <path id="symbol-w-stroke-1" d="M36 37 L68 102"/>
+    <path id="symbol-w-stroke-2" d="M68 102 L102 50"/>
+    <path id="symbol-w-stroke-3" d="M102 50 L136 102"/>
+    <path id="symbol-w-stroke-4" d="M136 102 L168 37"/>
+  </g>
+  <circle id="symbol-terminal-dot" cx="231" cy="102" r="18" fill="#E3BE55"/>
+  </symbol>
+</svg>

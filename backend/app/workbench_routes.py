@@ -2,13 +2,19 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from .auth import get_current_user
+from .edition import get_edition
 from .reimbursement_routes import router as reimbursement_router
 from .workbench_briefings_routes import router as briefings_router
 from .workbench_cockpit_routes import router as cockpit_router
+from .workbench_focus_ocr import (
+    confirm_ocr_candidates,
+    extract_focus_candidates_from_upload,
+    ocr_capability_status,
+)
 from .workbench_ledger_routes import router as ledger_router
 from .workbench_pomodoro_routes import router as pomodoro_router
 from .workbench_apps import (
@@ -124,6 +130,52 @@ def api_update_focus_links(
 ) -> dict[str, Any]:
     return update_focus_links(
         user["id"], [x.model_dump() for x in body.external_links]
+    )
+
+
+class FocusOcrConfirmItem(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    urgency: str = Field(default="soon", max_length=16)
+    tag: str = Field(default="", max_length=32)
+    tag_color: str = Field(default="blue", max_length=16)
+    countdown: str = Field(default="", max_length=48)
+    deadline: str = Field(default="", max_length=16)
+    progress: str = Field(default="", max_length=200)
+
+
+class FocusOcrConfirmPayload(BaseModel):
+    items: list[FocusOcrConfirmItem] = Field(..., min_length=1, max_length=30)
+    project_id: Optional[str] = Field(default=None, max_length=48)
+
+
+@router.get("/focus/ocr-status")
+def api_focus_ocr_status(user: dict = Depends(get_current_user)) -> dict[str, Any]:
+    _ = user
+    if not get_edition().enable_focus_ocr:
+        return {"available": False, "engine": "disabled", "max_bytes": 0}
+    return ocr_capability_status()
+
+
+@router.post("/focus/ocr-extract")
+async def api_focus_ocr_extract(
+    file: UploadFile = File(...), user: dict = Depends(get_current_user)
+) -> dict[str, Any]:
+    _ = user
+    if not get_edition().enable_focus_ocr:
+        raise HTTPException(status_code=404, detail="Module not available in this edition")
+    return await extract_focus_candidates_from_upload(file)
+
+
+@router.post("/focus/ocr-confirm")
+def api_focus_ocr_confirm(
+    body: FocusOcrConfirmPayload, user: dict = Depends(get_current_user)
+) -> dict[str, Any]:
+    if not get_edition().enable_focus_ocr:
+        raise HTTPException(status_code=404, detail="Module not available in this edition")
+    return confirm_ocr_candidates(
+        user["id"],
+        [x.model_dump() for x in body.items],
+        project_id=body.project_id,
     )
 
 

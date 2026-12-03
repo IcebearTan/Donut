@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-labelledby="asset-title">
+  <title id="asset-title">Will — 白底绿色与暖黄 App 图标候选</title>
+  <rect id="icon-background" x="0.75" y="0.75" width="238.5" height="238.5" rx="63.25" fill="#FFFFFF" stroke="#E3EAE3" stroke-width="1.5"/>
+  <g id="icon-glyph" transform="translate(11 62) scale(.8)">
+    <g id="letter-w" fill="none" stroke="#518266" stroke-width="36" stroke-linecap="round">
+    <path id="w-stroke-1" d="M36 37 L68 102"/>
+    <path id="w-stroke-2" d="M68 102 L102 50"/>
+    <path id="w-stroke-3" d="M102 50 L136 102"/>
+    <path id="w-stroke-4" d="M136 102 L168 37"/>
+  </g>
+  <circle id="terminal-dot" cx="231" cy="102" r="18" fill="#E3BE55"/>
+  </g>
+</svg>

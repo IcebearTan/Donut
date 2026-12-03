@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from .auth import get_current_user
-from .config import COOKIE_NAME, USER_AGENT_MAP, load_openclaw_token
+from .config import COOKIE_NAME, load_openclaw_token, resolve_user_id_for_agent
 from .notifications import (
     dismiss_all_notifications,
     dismiss_notification,
@@ -31,10 +31,7 @@ def _resolve_agent_user(agent_id: str) -> Optional[str]:
     clean = (agent_id or "").strip()
     if not clean:
         return None
-    for uid, mapped in USER_AGENT_MAP.items():
-        if mapped == clean:
-            return uid
-    return None
+    return resolve_user_id_for_agent(clean)
 
 
 def _resolve_notify_caller_uid(request: Request) -> str:

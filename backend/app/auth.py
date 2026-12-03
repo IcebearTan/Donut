@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import secrets
 from typing import Any, Optional
 
@@ -11,9 +12,10 @@ from fastapi import Cookie, HTTPException, Response
 
 from .config import COOKIE_MAX_AGE, COOKIE_NAME, COOKIE_SECURE, DEFAULT_SEED_USERS, SECRET_KEY
 from .db import db_session, now_ms
+from .edition import get_edition
 
 # Profile fields safe to hand back to clients; token_version is deliberately excluded.
-USER_PUBLIC_FIELDS = ("id", "display_name", "avatar_emoji", "assistant_name", "assistant_emoji")
+USER_PUBLIC_FIELDS = ("id", "display_name", "avatar_emoji", "assistant_name", "assistant_emoji", "role")
 _TOKEN_TTL_MS = COOKIE_MAX_AGE * 1000
 
 
@@ -35,9 +37,16 @@ def verify_password(password: str, stored: str) -> bool:
 
 
 def seed_users() -> None:
+    ed = get_edition()
+    # In invite-registration mode (`will`), never auto-seed personal `bear`/`her` accounts
+    # unless PORTAL_SEED_USERS is explicitly provided in the environment.
+    env_seed = os.environ.get("PORTAL_SEED_USERS", "").strip()
+    if ed.auth_mode == "invite" and not env_seed:
+        return
+    seed_spec = env_seed if (ed.auth_mode == "invite" and env_seed) else DEFAULT_SEED_USERS
     avatar_defaults = {"bear": "🐻", "her": "🌸"}
     with db_session() as conn:
-        for item in DEFAULT_SEED_USERS.split(","):
+        for item in seed_spec.split(","):
             item = item.strip()
             if not item:
                 continue
@@ -47,17 +56,20 @@ def seed_users() -> None:
             uid, raw_pw, display_name = parts[0].strip(), parts[1].strip(), parts[2].strip()
             existing = conn.execute("SELECT id FROM users WHERE id = ?", (uid,)).fetchone()
             if existing is None:
+                role = "admin" if uid == "bear" else "user"
                 conn.execute(
                     """
-                    INSERT INTO users (id, display_name, pass_hash, avatar_emoji, assistant_name, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT INTO users (id, display_name, pass_hash, avatar_emoji, assistant_name, assistant_emoji, role, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         uid,
                         display_name,
                         hash_password(raw_pw),
                         avatar_defaults.get(uid, "✨"),
-                        "Donut",
+                        ed.default_assistant_name,
+                        ed.default_assistant_emoji,
+                        role,
                         now_ms(),
                     ),
                 )
@@ -151,7 +163,7 @@ def get_current_user(portal_session: Optional[str] = Cookie(default=None, alias=
     uid, token_ver = verified
     with db_session() as conn:
         row = conn.execute(
-            "SELECT id, display_name, avatar_emoji, assistant_name, assistant_emoji, token_version"
+            "SELECT id, display_name, avatar_emoji, assistant_name, assistant_emoji, role, token_version"
             " FROM users WHERE id = ?",
             (uid,),
         ).fetchone()

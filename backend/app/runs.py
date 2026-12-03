@@ -10,6 +10,7 @@ from typing import Any, Optional
 from .db import db_session, now_ms
 from .openclaw_client import stream_openclaw_response
 from .titler import generate_smart_title
+from .usage_guard import record_usage
 
 
 @dataclass
@@ -153,6 +154,12 @@ def start_detached_run(
             ]
             if not run.usage:
                 run.usage = {"elapsed_ms": int((time.monotonic() - run.started_mono) * 1000)}
+            record_usage(
+                user_id=user_id,
+                usage=run.usage,
+                latency_ms=int(run.usage.get("elapsed_ms") or 0),
+                status="error" if (run.error or cancelled) else "ok",
+            )
 
             # Always persist assistant output to SQLite even if browser refreshed/disconnected!
             if final_content or final_thinking or final_tools:
