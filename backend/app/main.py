@@ -27,6 +27,7 @@ from .auth import (
     seed_users,
     set_auth_cookie,
     stored_token_version,
+    touch_user_last_active,
     validate_email,
     verify_password,
 )
@@ -89,6 +90,7 @@ from .status import get_companion_status
 from .titler import generate_smart_title
 from .usage_guard import check_daily_quota, router as usage_admin_router
 from .will_beta import router as will_beta_router
+from .will_users_admin import router as will_users_admin_router
 from .workbench_cockpit_routes import agent_router as cockpit_agent_router
 from .multidb_routes import agent_router as multidb_agent_router
 from .multidb_routes import user_router as multidb_user_router
@@ -139,6 +141,7 @@ app.include_router(email_verification_router)
 app.include_router(source_router)
 app.include_router(usage_admin_router)
 app.include_router(will_beta_router)
+app.include_router(will_users_admin_router)
 # CSRF origin check on mutating /portal-api/* calls + nosniff / no-referrer response headers.
 app.add_middleware(SecurityMiddleware)
 
@@ -314,8 +317,13 @@ def login(body: LoginRequest, request: Request, response: Response) -> dict:
             status_code=401,
             detail="邮箱或密码不正确" if ed.allow_register else "账号或密码不正确",
         )
+    if (row["status"] if "status" in row.keys() else "active") == "disabled":
+        reason = (row["disabled_reason"] if "disabled_reason" in row.keys() else "") or ""
+        detail = f"该账号已被管理员停用（{reason}）" if reason.strip() else "该账号已被管理员停用，如有疑问请联系管理员"
+        raise HTTPException(status_code=403, detail=detail)
     for limiter, key in attempts:
         limiter.reset(key)
+    touch_user_last_active(row["id"], force=True)
     set_auth_cookie(response, row["id"], stored_token_version(row))
     return {
         "user": {

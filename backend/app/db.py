@@ -230,6 +230,30 @@ def init_db() -> None:
             )
         if "email" not in user_cols:
             conn.execute("ALTER TABLE users ADD COLUMN email TEXT DEFAULT NULL")
+        if "status" not in user_cols:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'"
+            )
+        if "disabled_reason" not in user_cols:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN disabled_reason TEXT NOT NULL DEFAULT ''"
+            )
+        if "daily_turns_limit" not in user_cols:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN daily_turns_limit INTEGER DEFAULT NULL"
+            )
+        if "daily_tokens_limit" not in user_cols:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN daily_tokens_limit INTEGER DEFAULT NULL"
+            )
+        if "admin_note" not in user_cols:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN admin_note TEXT NOT NULL DEFAULT ''"
+            )
+        if "last_active_at" not in user_cols:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN last_active_at INTEGER DEFAULT NULL"
+            )
         conn.execute(
             """
             CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower

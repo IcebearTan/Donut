@@ -29,6 +29,27 @@ USER_PUBLIC_FIELDS = (
 )
 _TOKEN_TTL_MS = COOKIE_MAX_AGE * 1000
 _EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+_LAST_ACTIVE_THROTTLE_MS = 5 * 60 * 1000
+_last_active_cache: dict[str, int] = {}
+
+
+def touch_user_last_active(user_id: str, *, force: bool = False) -> None:
+    """Throttled update of users.last_active_at (at most once every 5 min unless forced)."""
+    if not user_id:
+        return
+    now = now_ms()
+    prev = _last_active_cache.get(user_id, 0)
+    if not force and (now - prev) < _LAST_ACTIVE_THROTTLE_MS:
+        return
+    _last_active_cache[user_id] = now
+    try:
+        with db_session() as conn:
+            conn.execute(
+                "UPDATE users SET last_active_at = ? WHERE id = ?",
+                (now, user_id),
+            )
+    except Exception:
+        pass
 
 
 def normalize_email(raw: Optional[str]) -> str:
@@ -224,13 +245,18 @@ def get_current_user(portal_session: Optional[str] = Cookie(default=None, alias=
     with db_session() as conn:
         row = conn.execute(
             "SELECT id, display_name, avatar_emoji, avatar_url, assistant_name, assistant_emoji,"
-            " assistant_avatar_url, email, role, token_version"
+            " assistant_avatar_url, email, role, token_version, status, disabled_reason"
             " FROM users WHERE id = ?",
             (uid,),
         ).fetchone()
     if not row:
         raise HTTPException(status_code=401, detail="User not found")
+    if (row["status"] or "active") == "disabled":
+        reason = (row["disabled_reason"] or "").strip()
+        detail = f"该账号已被管理员停用（{reason}）" if reason else "该账号已被管理员停用，如有疑问请联系管理员"
+        raise HTTPException(status_code=403, detail=detail)
     if stored_token_version(row) != token_ver:
         # Cookie predates a password change or logout-all: revoked server-side.
         raise HTTPException(status_code=401, detail="Session revoked")
+    touch_user_last_active(uid)
     return {field: row[field] for field in USER_PUBLIC_FIELDS}
