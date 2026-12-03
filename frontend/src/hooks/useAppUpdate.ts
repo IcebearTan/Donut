@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   getNativeAppInfo,
   installDownloadedUpdateNative,
@@ -82,6 +82,14 @@ export function useAppUpdate(enabled: boolean): AppUpdateController {
   const [bannerOpen, setBannerOpen] = useState(false)
   const [promptOpen, setPromptOpen] = useState(false)
   const [progress, setProgress] = useState<NativeUpdateProgress>({ state: 'idle', percent: 0 })
+  const stallTimerRef = useRef<number | null>(null)
+
+  const clearStallTimer = useCallback(() => {
+    if (stallTimerRef.current !== null) {
+      window.clearTimeout(stallTimerRef.current)
+      stallTimerRef.current = null
+    }
+  }, [])
 
   const latestCode = latest?.available ? Number(latest.version_code || 0) : 0
   const currentCode = nativeInfo?.versionCode ?? 0
@@ -91,7 +99,10 @@ export function useAppUpdate(enabled: boolean): AppUpdateController {
 
   useEffect(() => {
     if (!isNative) return
-    return subscribeNativeUpdateProgress((ev) => {
+    const unsub = subscribeNativeUpdateProgress((ev) => {
+      if (ev.state !== 'downloading' || ev.percent > 0) {
+        clearStallTimer()
+      }
       setProgress(ev)
       if (ev.state === 'permission_required') {
         // Surface permission guide even if download was started in the background
@@ -104,7 +115,11 @@ export function useAppUpdate(enabled: boolean): AppUpdateController {
         setLastError(null)
       }
     })
-  }, [isNative])
+    return () => {
+      clearStallTimer()
+      unsub()
+    }
+  }, [isNative, clearStallTimer])
 
   const checkForUpdate = useCallback(
     async (manual = false): Promise<'update' | 'latest' | 'unavailable' | 'error'> => {
@@ -155,22 +170,36 @@ export function useAppUpdate(enabled: boolean): AppUpdateController {
   const startUpdate = useCallback(() => {
     if (!latest?.available || !latest.apk_url || !latest.version_name) return
     setLastError(null)
+    clearStallTimer()
     if (supportsInAppApkUpdate()) {
       setProgress({ state: 'downloading', percent: 0, message: '正在连接服务器…' })
-      const started = startNativeAppUpdate(
-        latest.apk_url,
-        latest.sha256 || '',
-        latest.version_name,
-        latest.size_bytes || 0,
-      )
-      if (!started) {
-        setProgress({ state: 'error', percent: 0, message: '无法启动应用内更新下载' })
+      let started = false
+      try {
+        started = startNativeAppUpdate(
+          latest.apk_url,
+          latest.sha256 || '',
+          latest.version_name,
+          latest.size_bytes || 0,
+        )
+      } catch {
+        started = false
       }
+      if (!started) {
+        setProgress({ state: 'error', percent: 0, message: '无法启动应用内更新下载，请重试或前往浏览器下载' })
+        return
+      }
+      stallTimerRef.current = window.setTimeout(() => {
+        setProgress((prev) =>
+          prev.state === 'downloading' && prev.percent === 0
+            ? { state: 'error', percent: 0, message: '连接下载服务器超时，请检查网络后重试' }
+            : prev,
+        )
+      }, 20_000)
       return
     }
     // Graceful fallback for older v1.1.x APK shells without in-app installer bridge
     window.location.href = latest.apk_url
-  }, [latest])
+  }, [latest, clearStallTimer])
 
   const installDownloaded = useCallback(() => {
     return installDownloadedUpdateNative()

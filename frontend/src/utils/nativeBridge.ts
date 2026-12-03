@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react'
  * module so UI components stay clean and platform-agnostic.
  */
 
-export const PORTAL_WEB_VERSION = 'v46'
+export const PORTAL_WEB_VERSION = 'v48'
 
 export interface NativeAppInfo {
   versionName: string
@@ -192,14 +192,31 @@ export function startNativeAppUpdate(
   expectedSizeBytes = 0,
 ): boolean {
   if (typeof window === 'undefined') return false
+  const bridge = window.PortalAndroid
+  if (!bridge) return false
   const absoluteUrl = new URL(apkUrl, window.location.origin).toString()
-  const fnWithSize = window.PortalAndroid?.downloadAndInstallUpdateWithSize
-  if (fnWithSize) {
-    return Boolean(fnWithSize(absoluteUrl, expectedSha256 || '', versionName, expectedSizeBytes))
+  // Android WebView @JavascriptInterface methods MUST stay bound to `window.PortalAndroid`;
+  // detaching them into a standalone variable throws `TypeError: Illegal invocation`.
+  try {
+    if (typeof bridge.downloadAndInstallUpdateWithSize === 'function') {
+      return Boolean(
+        bridge.downloadAndInstallUpdateWithSize(
+          absoluteUrl,
+          expectedSha256 || '',
+          versionName,
+          Math.max(0, Math.round(expectedSizeBytes || 0)),
+        ),
+      )
+    }
+    if (typeof bridge.downloadAndInstallUpdate === 'function') {
+      return Boolean(
+        bridge.downloadAndInstallUpdate(absoluteUrl, expectedSha256 || '', versionName),
+      )
+    }
+  } catch {
+    return false
   }
-  const fn = window.PortalAndroid?.downloadAndInstallUpdate
-  if (!fn) return false
-  return Boolean(fn(absoluteUrl, expectedSha256 || '', versionName))
+  return false
 }
 
 export function installDownloadedUpdateNative(): boolean {
@@ -274,8 +291,8 @@ function triggerWebBlobDownload(blob: Blob, filename: string): void {
  * serializes the Blob to base64 and delegates to `PortalAndroid.saveBase64File`.
  */
 export function downloadBlobNative(blob: Blob, filename: string): Promise<void> {
-  const nativeSave = typeof window !== 'undefined' ? window.PortalAndroid?.saveBase64File : undefined
-  if (!nativeSave) {
+  const bridge = typeof window !== 'undefined' ? window.PortalAndroid : undefined
+  if (!bridge || typeof bridge.saveBase64File !== 'function') {
     triggerWebBlobDownload(blob, filename)
     return Promise.resolve()
   }
@@ -288,7 +305,7 @@ export function downloadBlobNative(blob: Blob, filename: string): Promise<void> 
         const commaIdx = result.indexOf(',')
         const base64 = commaIdx >= 0 ? result.slice(commaIdx + 1) : result
         const mime = blob.type || 'application/octet-stream'
-        const ok = nativeSave(base64, filename, mime)
+        const ok = bridge.saveBase64File!(base64, filename, mime)
         if (!ok) {
           reject(new Error('保存到手机下载目录失败'))
           return
