@@ -1620,6 +1620,54 @@ export const api = {
       `/portal-api/sources/${encodeURIComponent(sourceId)}/test?limit=${limit}`,
       { method: 'POST' },
     ),
+
+  // Will-only admin beta application review
+  listBetaApplications: (params?: { status?: string; q?: string }) => {
+    const qs = new URLSearchParams()
+    if (params?.status) qs.set('status', params.status)
+    if (params?.q) qs.set('q', params.q)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    return request<BetaApplicationsListResponse>(`/portal-api/admin/beta-applications${suffix}`)
+  },
+  reviewBetaApplication: (
+    appId: string,
+    payload: { status?: 'pending' | 'approved' | 'rejected'; admin_note?: string },
+  ) =>
+    request<{ ok: boolean; item: BetaApplicationItem }>(
+      `/portal-api/admin/beta-applications/${encodeURIComponent(appId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      },
+    ),
+  deleteBetaApplication: (appId: string) =>
+    request<{ ok: boolean }>(`/portal-api/admin/beta-applications/${encodeURIComponent(appId)}`, {
+      method: 'DELETE',
+    }),
+}
+
+export interface BetaApplicationItem {
+  id: string
+  receipt_code: string
+  name: string
+  email: string
+  affiliation: string
+  role_type: string
+  scenarios: string[]
+  platform_pref: string
+  note: string
+  status: 'pending' | 'approved' | 'rejected'
+  admin_note: string
+  reviewed_by?: string | null
+  reviewed_at?: number | null
+  created_at: number
+  updated_at: number
+}
+
+export interface BetaApplicationsListResponse {
+  counts: { all: number; pending: number; approved: number; rejected: number }
+  invite_code: string
+  items: BetaApplicationItem[]
 }
 
 export async function subscribePortalEvents(

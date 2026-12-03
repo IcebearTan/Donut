@@ -24,7 +24,7 @@ export const PORTAL_BUILTIN_APP_IDS: readonly string[] = ['donut', 'workbench', 
 
 /** Sections allowed in the hash; empty `#settings` resolves to `'hub'` (mobile grouped menu / desktop overview). */
 const SETTINGS_SECTIONS: readonly SettingsSection[] = [
-  'hub', 'overview', 'assistant', 'skills', 'appearance', 'account', 'about',
+  'hub', 'overview', 'assistant', 'skills', 'appearance', 'account', 'about', 'beta',
 ]
 
 /** sessionStorage fallback for contexts that lose the hash on reload. */
@@ -57,6 +57,8 @@ export function getSettingsSectionTitle(section: SettingsSection, brandName: str
       return '账号与安全'
     case 'about':
       return `关于 ${brandName}`
+    case 'beta':
+      return '内测资格申请'
     default:
       return ''
   }

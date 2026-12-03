@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import {
   CalendarDays,
   Info,
@@ -6,10 +6,11 @@ import {
   Palette,
   ShieldCheck,
   Sparkles,
+  UserCheck,
   type LucideIcon,
 } from 'lucide-react'
 import { api, type AnnualActivityResponse, type UserProfile } from '../api/client'
-import { EDITION_CONFIG } from '../edition'
+import { EDITION_CONFIG, IS_WILL } from '../edition'
 import type { AppUpdateController } from '../hooks/useAppUpdate'
 import { BACK_PRIORITY, useBackHandler } from '../utils/nativeBridge'
 import type { ResolvedTheme, ThemePreference } from '../utils/theme'
@@ -21,6 +22,10 @@ import { AssistantPersonaSection } from './settings/AssistantPersonaSection'
 import { MobileSettingsHub } from './settings/MobileSettingsHub'
 import { ProfileOverviewSection } from './settings/ProfileOverviewSection'
 
+const WillBetaAdminSection = IS_WILL
+  ? lazy(() => import('../edition/will/WillBetaAdminSection').then((m) => ({ default: m.WillBetaAdminSection })))
+  : null
+
 export type SettingsSection =
   | 'hub'
   | 'overview'
@@ -29,6 +34,7 @@ export type SettingsSection =
   | 'appearance'
   | 'account'
   | 'about'
+  | 'beta'
 
 type DetailSection = Exclude<SettingsSection, 'hub'>
 
@@ -87,6 +93,7 @@ export const SETTINGS_SECTION_TITLES: Record<DetailSection, string> = {
   appearance: '外观与主题',
   account: '账号与安全',
   about: `关于 ${EDITION_CONFIG.brandName}`,
+  beta: '内测资格申请',
 }
 
 export function ProfileSettingsView({
@@ -151,7 +158,19 @@ export function ProfileSettingsView({
     loadActivity(selectedYear)
   }, [loadActivity, selectedYear])
 
-  const desktopActive: DetailSection = section === 'hub' ? 'overview' : section
+  const isWillAdmin = IS_WILL && user.role === 'admin'
+  const navGroups: NavGroup[] = isWillAdmin
+    ? [
+        ...NAV_GROUPS,
+        {
+          heading: '站点管理',
+          items: [{ id: 'beta', label: '内测申请审核', icon: UserCheck }],
+        },
+      ]
+    : NAV_GROUPS
+
+  const desktopActive: DetailSection =
+    section === 'hub' || (section === 'beta' && !isWillAdmin) ? 'overview' : section
   const containerWidth = desktopActive === 'skills' ? 'max-w-7xl' : 'max-w-5xl'
 
   const renderDetailSection = (target: DetailSection) => {
@@ -204,6 +223,21 @@ export function ProfileSettingsView({
         )
       case 'about':
         return <AboutAppSection updater={updater} onToast={onToast} />
+      case 'beta':
+        if (isWillAdmin && WillBetaAdminSection) {
+          return (
+            <Suspense
+              fallback={
+                <div className="py-12 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                  正在加载内测审核面板…
+                </div>
+              }
+            >
+              <WillBetaAdminSection onToast={onToast} />
+            </Suspense>
+          )
+        }
+        return <AboutAppSection updater={updater} onToast={onToast} />
     }
   }
 
@@ -239,7 +273,7 @@ export function ProfileSettingsView({
 
         <div className="grid grid-cols-[208px_minmax(0,1fr)] gap-8 items-start">
           <nav aria-label="设置导航" className="sticky top-8 space-y-5 select-none">
-            {NAV_GROUPS.map((group) => (
+            {navGroups.map((group) => (
               <div key={group.heading} className="space-y-1">
                 <div
                   className="px-3 pb-1 text-[11px] font-medium tracking-wider uppercase"

@@ -307,12 +307,23 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
         </div>
       </main>
 
-      <footer
-        className="flex items-center justify-center gap-1.5 text-[11px]"
-        style={{ color: 'var(--text-muted)' }}
-      >
-        <ShieldCheck size={12} />
-        <span>校内私有部署 · 账号数据独立隔离</span>
+      <footer className="flex flex-col items-center gap-2 text-center">
+        <a
+          href="https://ameii-will.top"
+          target="_blank"
+          rel="noreferrer"
+          className="text-xs font-medium hover:underline transition-opacity opacity-85 hover:opacity-100"
+          style={{ color: 'var(--accent)' }}
+        >
+          还没有邀请码？前往 Will 官网申请内测或下载客户端 →
+        </a>
+        <div
+          className="flex items-center justify-center gap-1.5 text-[11px]"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <ShieldCheck size={12} />
+          <span>校内私有部署 · 账号数据独立隔离</span>
+        </div>
       </footer>
     </div>
   )

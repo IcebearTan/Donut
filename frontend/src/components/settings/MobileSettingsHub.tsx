@@ -10,10 +10,11 @@ import {
   Palette,
   ShieldCheck,
   Sparkles,
+  UserCheck,
   type LucideIcon,
 } from 'lucide-react'
 import type { AnnualActivityResponse, UserProfile } from '../../api/client'
-import { EDITION_CONFIG } from '../../edition'
+import { EDITION_CONFIG, IS_WILL } from '../../edition'
 import type { AppUpdateController } from '../../hooks/useAppUpdate'
 import { BACK_PRIORITY, useBackHandler } from '../../utils/nativeBridge'
 import { getClientVersionDisplay } from '../../utils/versionInfo'
@@ -156,6 +157,19 @@ export function MobileSettingsHub({
     {
       id: 'software',
       rows: [
+        ...(IS_WILL && user.role === 'admin'
+          ? [
+              {
+                id: 'beta',
+                label: '内测申请审核',
+                subtitle: '查看官网提交的内测资格申请',
+                icon: UserCheck,
+                iconBg: 'var(--notion-emerald-bg)',
+                iconColor: 'var(--notion-emerald-text)',
+                onClick: () => onSelectSection('beta'),
+              },
+            ]
+          : []),
         {
           id: 'about',
           label: `关于 ${EDITION_CONFIG.brandName}`,
