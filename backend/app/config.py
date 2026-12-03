@@ -19,6 +19,7 @@ DATA_DIR = Path(
 UPLOAD_DIR = DATA_DIR / "uploads"
 GENERATED_DIR = DATA_DIR / "generated"
 VAULT_DIR = DATA_DIR / "vault"
+MOBILE_RELEASES_DIR = DATA_DIR / "mobile-releases"
 DB_PATH = DATA_DIR / "portal.db"
 FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
 
@@ -26,6 +27,7 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 GENERATED_DIR.mkdir(parents=True, exist_ok=True)
 VAULT_DIR.mkdir(parents=True, exist_ok=True)
+MOBILE_RELEASES_DIR.mkdir(parents=True, exist_ok=True)
 
 COOKIE_NAME = "portal_session"
 COOKIE_SECURE = (

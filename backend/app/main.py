@@ -66,6 +66,7 @@ from .cron_service import (
     run_user_cron_job,
     update_user_cron_job,
 )
+from .mobile_update import router as mobile_update_router
 from .notify_routes import router as notify_router
 from .runs import cancel_active_run, get_active_run, start_detached_run
 from .security_middleware import SecurityMiddleware
@@ -122,6 +123,7 @@ app.include_router(cockpit_agent_router)
 app.include_router(multidb_user_router)
 app.include_router(multidb_agent_router)
 app.include_router(notify_router)
+app.include_router(mobile_update_router)
 app.include_router(source_router)
 app.include_router(usage_admin_router)
 # CSRF origin check on mutating /portal-api/* calls + nosniff / no-referrer response headers.
