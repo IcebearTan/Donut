@@ -83,6 +83,7 @@ from .source_routes import router as source_router
 from .status import get_companion_status
 from .titler import generate_smart_title
 from .usage_guard import check_daily_quota, router as usage_admin_router
+from .will_beta import router as will_beta_router
 from .workbench_cockpit_routes import agent_router as cockpit_agent_router
 from .multidb_routes import agent_router as multidb_agent_router
 from .multidb_routes import user_router as multidb_user_router
@@ -130,6 +131,7 @@ app.include_router(mobile_update_router)
 app.include_router(avatars_router)
 app.include_router(source_router)
 app.include_router(usage_admin_router)
+app.include_router(will_beta_router)
 # CSRF origin check on mutating /portal-api/* calls + nosniff / no-referrer response headers.
 app.add_middleware(SecurityMiddleware)
 

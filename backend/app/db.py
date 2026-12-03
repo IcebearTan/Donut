@@ -158,6 +158,30 @@ def init_db() -> None:
 
             CREATE INDEX IF NOT EXISTS idx_llm_usage_user_created
                 ON llm_usage_logs(user_id, created_at DESC);
+
+            CREATE TABLE IF NOT EXISTS beta_applications (
+                id TEXT PRIMARY KEY,
+                receipt_code TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                affiliation TEXT NOT NULL DEFAULT '',
+                role_type TEXT NOT NULL DEFAULT '',
+                scenarios_json TEXT NOT NULL DEFAULT '[]',
+                platform_pref TEXT NOT NULL DEFAULT 'web',
+                note TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'pending',
+                admin_note TEXT NOT NULL DEFAULT '',
+                reviewed_by TEXT DEFAULT NULL,
+                reviewed_at INTEGER DEFAULT NULL,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_beta_apps_status_created
+                ON beta_applications(status, created_at DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_beta_apps_email_lower
+                ON beta_applications(LOWER(email));
             """
         )
         # Idempotent schema migrations for existing SQLite databases

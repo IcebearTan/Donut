@@ -14,9 +14,12 @@ PROTECTED_PATH_PREFIX = "/portal-api/"
 DEFAULT_ALLOWED_ORIGINS = (
     "https://icebear-yearning.fun",
     "http://43.139.111.113:8443",
+    "https://ameii-will.top",
+    "https://ameii-will.top:18760",
     "http://localhost:5173",
     "http://127.0.0.1:8081",
     "http://localhost:5175",  # frontend/vite.config.ts dev server
+    "http://localhost:5176",  # website/vite.config.ts dev server
 )
 DEFENSIVE_HEADERS = (
     ("x-content-type-options", "nosniff"),
