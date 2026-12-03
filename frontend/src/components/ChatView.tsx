@@ -11,6 +11,7 @@ import {
   Clock,
   Copy,
   Download,
+  Eye,
   FileArchive,
   FileCode,
   FileSpreadsheet,
@@ -36,6 +37,7 @@ import {
 import { AssistantAvatar } from './BrandAssistantAvatar'
 import { CompactContextPill } from './CompactContextPill'
 import { ChatBriefingCard } from './workbench/briefings/ChatBriefingCard'
+import { extractFilenameFromUrl, openFilePreview } from '../utils/filePreviewBus'
 
 interface Props {
   sessionKey: string
@@ -270,31 +272,51 @@ const MARKDOWN_COMPONENTS: React.ComponentProps<typeof ReactMarkdown>['component
       href &&
       (href.startsWith('/portal-api/files/') || href.startsWith('/portal-api/vault/download/'))
     ) {
+      const labelText = typeof children === 'string' ? children : ''
+      const fileName = extractFilenameFromUrl(href, labelText || '文件')
       return (
-        <a
-          href={href}
-          download
-          className="my-2 inline-flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium no-underline pressable"
+        <span
+          className="my-2 inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 rounded-xl text-sm font-medium align-middle"
           style={{
             background: 'var(--bg-surface)',
             border: '1px solid var(--border-strong)',
             color: 'var(--text-primary)',
-            textDecoration: 'none',
           }}
         >
-          <FileText size={16} className="shrink-0 opacity-80" />
-          <span className="truncate max-w-[220px] sm:max-w-[340px]">{children}</span>
-          <span
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs shrink-0"
+          <button
+            type="button"
+            onClick={() => openFilePreview({ url: href, name: fileName })}
+            title={`点击预览 ${fileName}`}
+            className="inline-flex items-center gap-2 min-w-0 cursor-pointer pressable bg-transparent border-0 p-0 text-left"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            <FileText size={16} className="shrink-0 opacity-80" />
+            <span className="truncate max-w-[180px] sm:max-w-[300px]">{children}</span>
+            <span
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs shrink-0"
+              style={{
+                background: 'var(--accent)',
+                color: 'var(--accent-contrast)',
+              }}
+            >
+              <Eye size={11} />
+              <span>预览</span>
+            </span>
+          </button>
+          <a
+            href={href}
+            download={fileName}
+            title={`下载 ${fileName}`}
+            aria-label={`下载 ${fileName}`}
+            className="p-1.5 rounded-lg no-underline sidebar-row pressable shrink-0"
             style={{
-              background: 'var(--accent)',
-              color: 'var(--accent-contrast)',
+              color: 'var(--text-secondary)',
+              textDecoration: 'none',
             }}
           >
-            <Download size={11} />
-            <span>下载</span>
-          </span>
-        </a>
+            <Download size={13} />
+          </a>
+        </span>
       )
     }
     return (
@@ -723,14 +745,14 @@ const UserBubble = memo(function UserBubble({
           <div className="flex flex-wrap justify-end gap-1.5 max-w-full">
             {files.map((fileName) => {
               const ext = getFileExt(fileName)
+              const fileUrl = `/portal-api/vault/download/inbox/${encodeURIComponent(fileName)}`
               return (
-                <a
+                <div
                   key={fileName}
-                  href={`/portal-api/vault/download/inbox/${encodeURIComponent(fileName)}`}
-                  download={fileName}
                   data-testid="user-attachment-chip"
-                  title={`点击下载 ${fileName}`}
-                  className="group inline-flex items-center gap-2 pl-2.5 pr-3 py-1.5 rounded-2xl text-[12.5px] no-underline sidebar-row pressable max-w-[260px] sm:max-w-[300px]"
+                  onClick={() => openFilePreview({ url: fileUrl, name: fileName, ext })}
+                  title={`点击预览 ${fileName}`}
+                  className="group inline-flex items-center gap-2 pl-2.5 pr-2 py-1.5 rounded-2xl text-[12.5px] sidebar-row pressable cursor-pointer max-w-[260px] sm:max-w-[300px]"
                   style={{
                     background: 'var(--bg-surface)',
                     border: '1px solid var(--border-subtle)',
@@ -754,16 +776,22 @@ const UserBubble = memo(function UserBubble({
                         className="text-[10px] uppercase tracking-wide mt-0.5"
                         style={{ color: 'var(--text-muted)' }}
                       >
-                        {ext} 文件
+                        {ext} 文件 · 点击预览
                       </span>
                     )}
                   </span>
-                  <Download
-                    size={12}
-                    className="shrink-0 opacity-45 group-hover:opacity-90 transition-opacity ml-0.5"
+                  <a
+                    href={fileUrl}
+                    download={fileName}
+                    onClick={(e) => e.stopPropagation()}
+                    title={`下载 ${fileName}`}
+                    aria-label={`下载 ${fileName}`}
+                    className="p-1 rounded-lg no-underline opacity-55 group-hover:opacity-100 transition-opacity ml-0.5 shrink-0"
                     style={{ color: 'var(--text-muted)' }}
-                  />
-                </a>
+                  >
+                    <Download size={12} />
+                  </a>
+                </div>
               )
             })}
           </div>

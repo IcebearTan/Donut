@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Archive,
   Download,
+  Eye,
   FileArchive,
   FileSpreadsheet,
   FileText,
@@ -23,6 +24,7 @@ import {
   type VaultFilesResponse,
 } from '../api/client'
 import { SlidingTabs } from './ui/SlidingTabs'
+import { openFilePreview } from '../utils/filePreviewBus'
 
 export type VaultTab = 'inbox' | 'artifacts' | 'archive' | 'skills'
 
@@ -405,7 +407,18 @@ export function VaultModal({ user, initialTab = 'artifacts', onChanged, onClose 
                 return (
                   <div
                     key={key}
-                    className="flex items-center gap-3 p-2.5 rounded-xl"
+                    onClick={() =>
+                      openFilePreview(
+                        { url: item.url, name: item.name, ext: item.ext, size: item.size },
+                        activeFiles.map((f) => ({
+                          url: f.url,
+                          name: f.name,
+                          ext: f.ext,
+                          size: f.size,
+                        })),
+                      )
+                    }
+                    className="flex items-center gap-3 p-2.5 rounded-xl cursor-pointer sidebar-row"
                     style={{
                       background: 'var(--bg-sidebar)',
                       border: '1px solid var(--border-subtle)',
@@ -432,19 +445,44 @@ export function VaultModal({ user, initialTab = 'artifacts', onChanged, onClose 
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <a
-                        href={item.url}
-                        download={item.name}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium no-underline pressable"
+                    <div
+                      className="flex items-center gap-1 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openFilePreview(
+                            { url: item.url, name: item.name, ext: item.ext, size: item.size },
+                            activeFiles.map((f) => ({
+                              url: f.url,
+                              name: f.name,
+                              ext: f.ext,
+                              size: f.size,
+                            })),
+                          )
+                        }
+                        title="预览"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium pressable cursor-pointer"
                         style={{
                           background: 'var(--bg-surface)',
                           border: '1px solid var(--border-subtle)',
                           color: 'var(--text-primary)',
                         }}
                       >
-                        <Download size={12} />
-                        <span className="hidden sm:inline">下载</span>
+                        <Eye size={12} />
+                        <span className="hidden sm:inline">预览</span>
+                      </button>
+                      <a
+                        href={item.url}
+                        download={item.name}
+                        title="下载"
+                        className="p-1.5 rounded-lg no-underline sidebar-row pressable"
+                        style={{
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        <Download size={13} />
                       </a>
                       {!item.url.startsWith('/portal-api/files/') && (
                         <button

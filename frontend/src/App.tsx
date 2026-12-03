@@ -24,6 +24,7 @@ import { SessionSidebar } from './components/SessionSidebar'
 import { ChatView } from './components/ChatView'
 import { CompanionPanel, type LiveStreamState } from './components/CompanionPanel'
 import { NotificationStack } from './components/NotificationStack'
+import { FilePreviewHost } from './components/preview/FilePreviewModal'
 import { PortalToast } from './components/PortalToast'
 import type { SettingsSection } from './components/ProfileSettingsView'
 import { EDITION_CONFIG, IS_WILL } from './edition'
@@ -1867,6 +1868,8 @@ export function App() {
           <AppUpdateModal updater={appUpdater} onToast={showToast} />
         </Suspense>
       )}
+
+      <FilePreviewHost />
     </div>
   )
 }

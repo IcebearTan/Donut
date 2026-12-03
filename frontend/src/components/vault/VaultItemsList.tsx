@@ -1,6 +1,7 @@
 import {
   ChevronRight,
   Download,
+  Eye,
   FileArchive,
   FileCode,
   FileSpreadsheet,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react'
 import type { VaultFileItem, VaultFolderItem } from '../../api/client'
 import { parentDirOf, scopeDisplayLabel, type VaultScope } from '../../hooks/useVaultData'
+import { openFilePreview, type PreviewFileTarget } from '../../utils/filePreviewBus'
 
 export type VaultViewMode = 'list' | 'grid'
 
@@ -99,6 +101,19 @@ export function VaultItemsList({
 }: Props) {
   const folderCount = totalFolders ?? folders.length
   const fileCount = totalFiles ?? files.length
+  const previewSiblings: PreviewFileTarget[] = files.map((f) => ({
+    url: f.url,
+    name: f.name,
+    ext: f.ext,
+    size: f.size,
+  }))
+
+  function handlePreviewFile(item: VaultFileItem) {
+    openFilePreview(
+      { url: item.url, name: item.name, ext: item.ext, size: item.size },
+      previewSiblings,
+    )
+  }
 
   return (
     <div className="space-y-5">
@@ -192,7 +207,9 @@ export function VaultItemsList({
                   <div
                     key={`${item.scope}:${item.path}`}
                     data-testid="vault-file-row"
-                    className="flex items-center gap-3 p-3 rounded-2xl transition-colors"
+                    onClick={() => handlePreviewFile(item)}
+                    title={`点击预览 ${item.name}`}
+                    className="group flex items-center gap-3 p-3 rounded-2xl transition-colors cursor-pointer sidebar-row"
                     style={{
                       background: 'var(--bg-surface)',
                       border: '1px solid var(--border-subtle)',
@@ -223,7 +240,10 @@ export function VaultItemsList({
                           (subDir ? (
                             <button
                               type="button"
-                              onClick={() => onOpenFolder(item.scope, subDir)}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                onOpenFolder(item.scope, subDir)
+                              }}
                               className="px-1.5 py-0.5 rounded-md text-[10.5px] hover:underline cursor-pointer"
                               style={{
                                 background: 'var(--bg-elevated)',
@@ -249,19 +269,33 @@ export function VaultItemsList({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <a
-                        href={item.url}
-                        download={item.name}
-                        title="下载"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium no-underline sidebar-row pressable"
+                    <div
+                      className="flex items-center gap-1 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handlePreviewFile(item)}
+                        title="预览"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium sidebar-row pressable cursor-pointer"
                         style={{
                           background: 'var(--bg-elevated)',
                           color: 'var(--text-primary)',
                         }}
                       >
-                        <Download size={13} />
-                        <span className="hidden sm:inline">下载</span>
+                        <Eye size={13} />
+                        <span className="hidden sm:inline">预览</span>
+                      </button>
+                      <a
+                        href={item.url}
+                        download={item.name}
+                        title="下载"
+                        className="p-2 rounded-xl no-underline sidebar-row pressable"
+                        style={{
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        <Download size={14} />
                       </a>
                       <button
                         type="button"
@@ -294,7 +328,9 @@ export function VaultItemsList({
                   <div
                     key={`${item.scope}:${item.path}`}
                     data-testid="vault-file-card"
-                    className="flex flex-col justify-between gap-3 p-3.5 rounded-2xl"
+                    onClick={() => handlePreviewFile(item)}
+                    title={`点击预览 ${item.name}`}
+                    className="flex flex-col justify-between gap-3 p-3.5 rounded-2xl cursor-pointer sidebar-row"
                     style={{
                       background: 'var(--bg-surface)',
                       border: '1px solid var(--border-subtle)',
@@ -319,7 +355,10 @@ export function VaultItemsList({
                         {showOriginTag && subDir && (
                           <button
                             type="button"
-                            onClick={() => onOpenFolder(item.scope, subDir)}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              onOpenFolder(item.scope, subDir)
+                            }}
                             className="mt-1 text-[10.5px] truncate max-w-full hover:underline cursor-pointer block"
                             style={{ color: 'var(--text-secondary)' }}
                           >
@@ -331,15 +370,27 @@ export function VaultItemsList({
                     <div
                       className="flex items-center justify-end gap-1 pt-2"
                       style={{ borderTop: '1px solid var(--border-subtle)' }}
+                      onClick={(e) => e.stopPropagation()}
                     >
+                      <button
+                        type="button"
+                        onClick={() => handlePreviewFile(item)}
+                        title="预览"
+                        className="p-1.5 rounded-lg sidebar-row pressable cursor-pointer"
+                        style={{
+                          background: 'var(--bg-elevated)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        <Eye size={13} />
+                      </button>
                       <a
                         href={item.url}
                         download={item.name}
                         title="下载"
                         className="p-1.5 rounded-lg no-underline sidebar-row pressable"
                         style={{
-                          background: 'var(--bg-elevated)',
-                          color: 'var(--text-primary)',
+                          color: 'var(--text-secondary)',
                         }}
                       >
                         <Download size={13} />

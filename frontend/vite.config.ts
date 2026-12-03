@@ -1,6 +1,29 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+
+function pdfjsStaticAssetsPlugin(): Plugin {
+  let rootDir = process.cwd()
+  let outDir = 'dist'
+  return {
+    name: 'portal-pdfjs-static-assets',
+    configResolved(cfg) {
+      rootDir = cfg.root
+      outDir = cfg.build.outDir
+    },
+    writeBundle() {
+      const pdfRoot = path.resolve(rootDir, 'node_modules/pdfjs-dist')
+      const destBase = path.resolve(rootDir, outDir, 'portal-assets/pdfjs')
+      for (const sub of ['cmaps', 'standard_fonts']) {
+        const src = path.join(pdfRoot, sub)
+        if (!fs.existsSync(src)) continue
+        fs.cpSync(src, path.join(destBase, sub), { recursive: true })
+      }
+    },
+  }
+}
 
 function editionHtmlPlugin(): Plugin {
   const isWill = process.env.VITE_EDITION === 'will'
@@ -25,7 +48,7 @@ function editionHtmlPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), editionHtmlPlugin()],
+  plugins: [react(), tailwindcss(), editionHtmlPlugin(), pdfjsStaticAssetsPlugin()],
   build: {
     assetsDir: 'portal-assets',
     rollupOptions: {
