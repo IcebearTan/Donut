@@ -1,0 +1,30 @@
+{
+  "appId": "top.ameii.will",
+  "appName": "Will",
+  "webDir": "www",
+  "server": {
+    "url": "https://ameii-will.top:18760",
+    "cleartext": false,
+    "allowNavigation": [
+      "ameii-will.top",
+      "*.ameii-will.top"
+    ],
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": true,
+      "launchShowDuration": 600,
+      "backgroundColor": "#FBFCF9",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "overlaysWebView": false
+    }
+  }
+}

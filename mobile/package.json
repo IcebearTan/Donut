@@ -1,0 +1,21 @@
+{
+  "name": "portal-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Capacitor 7 Android dual-flavor wrapper for Donut (personal cloud) and Will (SYSU campus)",
+  "scripts": {
+    "sync:flavors": "node scripts/sync_flavor_configs.mjs",
+    "cap:sync": "cap sync android && node scripts/sync_flavor_configs.mjs",
+    "icons:generate": "node scripts/generate_android_icons.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/app": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/splash-screen": "^7.0.0",
+    "@capacitor/status-bar": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}

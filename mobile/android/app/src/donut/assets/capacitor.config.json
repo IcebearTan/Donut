@@ -1,0 +1,31 @@
+{
+  "appId": "fun.icebear.donut",
+  "appName": "Donut",
+  "webDir": "www",
+  "server": {
+    "url": "http://43.139.111.113:8443",
+    "cleartext": true,
+    "allowNavigation": [
+      "43.139.111.113",
+      "icebear-yearning.fun",
+      "*.icebear-yearning.fun"
+    ],
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": true,
+      "launchShowDuration": 600,
+      "backgroundColor": "#FFFFFF",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "overlaysWebView": false
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "donut": {
+    "appId": "fun.icebear.donut",
+    "appName": "Donut",
+    "serverUrl": "http://43.139.111.113:8443",
+    "cleartext": true,
+    "allowNavigation": [
+      "43.139.111.113",
+      "icebear-yearning.fun",
+      "*.icebear-yearning.fun"
+    ],
+    "splashBg": "#FFFFFF",
+    "splashBgDark": "#212121"
+  },
+  "will": {
+    "appId": "top.ameii.will",
+    "appName": "Will",
+    "serverUrl": "https://ameii-will.top:18760",
+    "cleartext": false,
+    "allowNavigation": [
+      "ameii-will.top",
+      "*.ameii-will.top"
+    ],
+    "splashBg": "#FBFCF9",
+    "splashBgDark": "#141A16"
+  }
+}

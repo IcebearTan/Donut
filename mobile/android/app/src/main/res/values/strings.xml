@@ -1,0 +1,4 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- App identity strings (app_name, package_name, etc.) are supplied per flavor via build.gradle resValue -->
+</resources>

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>正在连接</title>
+    <style>
+      :root {
+        --bg: #ffffff;
+        --card: #f7f7f5;
+        --text: #1c1c1e;
+        --muted: #6e6e73;
+        --accent: #202024;
+        --accent-fg: #ffffff;
+        --border: #e5e5e0;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #171717;
+          --card: #222225;
+          --text: #ecece8;
+          --muted: #9b9ba0;
+          --accent: #eae8e3;
+          --accent-fg: #171717;
+          --border: #303036;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        height: 100%;
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .card {
+        width: 100%;
+        max-width: 340px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 28px 22px;
+        text-align: center;
+      }
+      h1 {
+        font-size: 18px;
+        font-weight: 600;
+        margin: 0 0 8px;
+      }
+      p {
+        font-size: 13.5px;
+        line-height: 1.6;
+        color: var(--muted);
+        margin: 0 0 22px;
+      }
+      button {
+        width: 100%;
+        padding: 11px 16px;
+        border: none;
+        border-radius: 12px;
+        background: var(--accent);
+        color: var(--accent-fg);
+        font-size: 14px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      button:active { opacity: 0.85; transform: scale(0.98); }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>暂时无法连接到服务</h1>
+      <p>请确认当前网络畅通（如使用校园内网版，请确认已接入校园网或 VPN），然后点击下方重试。</p>
+      <button type="button" onclick="window.location.reload()">重新连接</button>
+    </main>
+  </body>
+</html>
