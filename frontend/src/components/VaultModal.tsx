@@ -22,6 +22,7 @@ import {
   type VaultFileItem,
   type VaultFilesResponse,
 } from '../api/client'
+import { SlidingTabs } from './ui/SlidingTabs'
 
 export type VaultTab = 'inbox' | 'artifacts' | 'archive' | 'skills'
 
@@ -230,27 +231,28 @@ export function VaultModal({ user, initialTab = 'artifacts', onChanged, onClose 
 
         {/* Tabs */}
         <div
-          className="px-4 py-2.5 flex items-center gap-1.5 overflow-x-auto shrink-0"
+          className="px-4 py-2.5 shrink-0"
           style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-sidebar)' }}
         >
-          {tabs.map((t) => {
-            const active = tab === t.id
-            return (
-              <button
-                key={t.id}
-                type="button"
-                data-testid={`vault-tab-${t.id}`}
-                onClick={() => setTab(t.id)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap pressable cursor-pointer transition-colors"
-                style={{
-                  background: active ? 'var(--bg-surface)' : 'transparent',
-                  color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  boxShadow: active ? 'var(--shadow-sm)' : 'none',
-                  border: active ? '1px solid var(--border-subtle)' : '1px solid transparent',
-                }}
-              >
-                {t.icon}
-                <span>{t.label}</span>
+          <SlidingTabs<VaultTab>
+            variant="pill"
+            layout="scroll"
+            rounded="xl"
+            size="sm"
+            thumbBorder
+            thumbShadow
+            className="gap-1.5"
+            buttonClassName="!px-3 pressable"
+            value={tab}
+            onChange={setTab}
+            items={tabs.map((t) => ({
+              id: t.id,
+              label: t.label,
+              icon: t.icon,
+              testId: `vault-tab-${t.id}`,
+              activeBg: 'var(--bg-surface)',
+              activeColor: 'var(--text-primary)',
+              badge: (
                 <span
                   className="text-[11px] px-1.5 py-0.2 rounded-full tabular-nums"
                   style={{
@@ -260,9 +262,9 @@ export function VaultModal({ user, initialTab = 'artifacts', onChanged, onClose 
                 >
                   {t.count}
                 </span>
-              </button>
-            )
-          })}
+              ),
+            }))}
+          />
         </div>
 
         {/* Body */}

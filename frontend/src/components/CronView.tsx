@@ -25,11 +25,13 @@ import {
   type UserProfile,
 } from '../api/client'
 import { PORTAL_RESUME_EVENT } from '../hooks/usePortalRealtime'
+import { SlidingTabs } from './ui/SlidingTabs'
 
 interface Props {
   user: UserProfile
   embedded?: boolean
   onChanged?: () => void
+  onToast?: (msg: string) => void
 }
 
 type ScheduleMode = 'cron' | 'every' | 'at'
@@ -129,7 +131,7 @@ function toLocalInputValue(iso?: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-export function CronView({ user, embedded = false, onChanged }: Props) {
+export function CronView({ user, embedded = false, onChanged, onToast }: Props) {
   const [scheduler, setScheduler] = useState<CronSchedulerStatus | null>(null)
   const [jobs, setJobs] = useState<CronJobItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -166,12 +168,19 @@ export function CronView({ user, embedded = false, onChanged }: Props) {
 
   const assistantName = user.assistant_name || 'Donut'
 
-  const showNotice = useCallback((text: string) => {
-    setToastMsg(text)
-    window.setTimeout(() => {
-      setToastMsg((prev) => (prev === text ? '' : prev))
-    }, 2800)
-  }, [])
+  const showNotice = useCallback(
+    (text: string) => {
+      if (onToast) {
+        onToast(text)
+        return
+      }
+      setToastMsg(text)
+      window.setTimeout(() => {
+        setToastMsg((prev) => (prev === text ? '' : prev))
+      }, 2800)
+    },
+    [onToast],
+  )
 
   const loadJobs = useCallback(async () => {
     setLoading(true)
@@ -821,29 +830,20 @@ export function CronView({ user, embedded = false, onChanged }: Props) {
                 <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
                   触发频率
                 </label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      ['cron', '周期时间 (Cron)'],
-                      ['every', '固定间隔'],
-                      ['at', '指定时间单次'],
-                    ] as Array<[ScheduleMode, string]>
-                  ).map(([modeKey, label]) => (
-                    <button
-                      key={modeKey}
-                      type="button"
-                      onClick={() => setFormMode(modeKey)}
-                      className="px-2.5 py-2 rounded-xl text-xs font-medium pressable cursor-pointer"
-                      style={{
-                        background: formMode === modeKey ? 'var(--accent)' : 'var(--bg-elevated)',
-                        color:
-                          formMode === modeKey ? 'var(--accent-contrast)' : 'var(--text-primary)',
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <SlidingTabs<ScheduleMode>
+                  variant="accent"
+                  layout="grid"
+                  rounded="xl"
+                  size="sm"
+                  buttonClassName="py-2 pressable"
+                  value={formMode}
+                  onChange={setFormMode}
+                  items={[
+                    { id: 'cron', label: '周期时间 (Cron)' },
+                    { id: 'every', label: '固定间隔' },
+                    { id: 'at', label: '指定时间单次' },
+                  ]}
+                />
 
                 {formMode === 'cron' && (
                   <div className="space-y-2 pt-1">

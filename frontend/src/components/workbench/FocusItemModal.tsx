@@ -8,6 +8,7 @@ import {
   type FocusUrgency,
 } from '../../api/client'
 import { TAG_COLOR_META, URGENCY_META } from './focusMeta'
+import { SlidingTabs } from '../ui/SlidingTabs'
 
 export function FocusItemModal({
   editing,
@@ -123,26 +124,20 @@ export function FocusItemModal({
             <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
               紧急层级
             </span>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(['must', 'soon', 'plan'] as FocusUrgency[]).map((u) => {
-                const active = urgency === u
-                const meta = URGENCY_META[u]
-                return (
-                  <button
-                    key={u}
-                    type="button"
-                    onClick={() => setUrgency(u)}
-                    className="px-2.5 py-2 rounded-xl text-xs font-medium pressable cursor-pointer"
-                    style={{
-                      background: active ? 'var(--accent)' : 'var(--bg-elevated)',
-                      color: active ? 'var(--accent-contrast)' : meta.color,
-                    }}
-                  >
-                    {meta.label}
-                  </button>
-                )
-              })}
-            </div>
+            <SlidingTabs<FocusUrgency>
+              variant="accent"
+              layout="grid"
+              rounded="xl"
+              size="sm"
+              buttonClassName="py-2 pressable"
+              value={urgency}
+              onChange={setUrgency}
+              items={(['must', 'soon', 'plan'] as FocusUrgency[]).map((u) => ({
+                id: u,
+                label: URGENCY_META[u].label,
+                inactiveColor: URGENCY_META[u].color,
+              }))}
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">

@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import { Check, Code2, Eye, ShieldCheck, Sparkles } from 'lucide-react'
 import { api, type PersonaPreset, type UserProfile } from '../../api/client'
 import { InlineErrorBanner, SectionHeader, SettingsCard, StickySaveBar } from './SettingsPrimitives'
+import { SlidingTabs } from '../ui/SlidingTabs'
 
 const ASSISTANT_EMOJIS = ['🍩', '🐻', '🐱', '🐰', '🦊', '🍓', '🍑', '✨', '🌙', '🌿', '☕', '🫶']
 
@@ -325,35 +326,18 @@ function MarkdownEditorField({
           <span className="text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
             {value.length} 字
           </span>
-          <div
-            className="inline-flex p-0.5 rounded-lg text-[11px]"
-            style={{ background: 'var(--bg-elevated)' }}
-          >
-            <button
-              type="button"
-              onClick={() => onModeChange('edit')}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md cursor-pointer transition-colors"
-              style={{
-                background: mode === 'edit' ? 'var(--bg-surface)' : 'transparent',
-                color: mode === 'edit' ? 'var(--text-primary)' : 'var(--text-muted)',
-              }}
-            >
-              <Code2 size={11} />
-              <span>编辑</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onModeChange('preview')}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md cursor-pointer transition-colors"
-              style={{
-                background: mode === 'preview' ? 'var(--bg-surface)' : 'transparent',
-                color: mode === 'preview' ? 'var(--text-primary)' : 'var(--text-muted)',
-              }}
-            >
-              <Eye size={11} />
-              <span>预览</span>
-            </button>
-          </div>
+          <SlidingTabs<'edit' | 'preview'>
+            rounded="lg"
+            size="xs"
+            className="!p-0.5"
+            buttonClassName="!px-2 !py-0.5 !gap-1"
+            value={mode}
+            onChange={onModeChange}
+            items={[
+              { id: 'edit', label: '编辑', icon: <Code2 size={11} /> },
+              { id: 'preview', label: '预览', icon: <Eye size={11} /> },
+            ]}
+          />
         </div>
       </div>
 

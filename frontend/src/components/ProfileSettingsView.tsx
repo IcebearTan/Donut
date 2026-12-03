@@ -7,6 +7,7 @@ import { AccountSecuritySection } from './settings/AccountSecuritySection'
 import { AppearanceSection } from './settings/AppearanceSection'
 import { AssistantPersonaSection } from './settings/AssistantPersonaSection'
 import { ProfileOverviewSection } from './settings/ProfileOverviewSection'
+import { SlidingTabs } from './ui/SlidingTabs'
 
 export type SettingsSection = 'overview' | 'assistant' | 'skills' | 'appearance' | 'account'
 
@@ -118,29 +119,24 @@ export function ProfileSettingsView({
         </header>
 
         {/* Mobile Horizontal Segmented Tabs */}
-        <nav
-          aria-label="设置导航"
-          className="flex lg:hidden items-center gap-1.5 overflow-x-auto pb-3 mb-4"
-        >
-          {FLAT_NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-            const active = section === id
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => selectSection(id)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[13px] font-medium whitespace-nowrap shrink-0 pressable cursor-pointer transition-colors"
-                style={{
-                  background: active ? 'var(--bg-elevated)' : 'transparent',
-                  border: `1px solid ${active ? 'var(--border-subtle)' : 'transparent'}`,
-                  color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-                }}
-              >
-                <Icon size={14} className="shrink-0 opacity-85" />
-                <span>{label}</span>
-              </button>
-            )
-          })}
+        <nav aria-label="设置导航" className="lg:hidden pb-3 mb-4">
+          <SlidingTabs
+            variant="pill"
+            subtleThumb
+            thumbBorder
+            layout="scroll"
+            rounded="xl"
+            size="md"
+            className="gap-1.5"
+            buttonClassName="pressable"
+            value={section}
+            onChange={selectSection}
+            items={FLAT_NAV_ITEMS.map(({ id, label, icon: Icon }) => ({
+              id,
+              label,
+              icon: <Icon size={14} className="shrink-0 opacity-85" />,
+            }))}
+          />
         </nav>
 
         <div className="grid grid-cols-1 lg:grid-cols-[208px_minmax(0,1fr)] gap-8 items-start">

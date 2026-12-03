@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
-import { Check, Menu, PanelLeftOpen } from 'lucide-react'
+import { Menu, PanelLeftOpen } from 'lucide-react'
 import {
   api,
   attachSessionStream,
@@ -21,6 +21,7 @@ import { SessionSidebar } from './components/SessionSidebar'
 import { ChatView } from './components/ChatView'
 import { CompanionPanel, type LiveStreamState } from './components/CompanionPanel'
 import { NotificationStack } from './components/NotificationStack'
+import { PortalToast } from './components/PortalToast'
 import { EDITION_CONFIG, IS_WILL } from './edition'
 import { usePortalRealtime } from './hooks/usePortalRealtime'
 import { PORTAL_BUILTIN_APP_IDS, usePortalRoute } from './utils/portalRoute'
@@ -137,6 +138,7 @@ export function App() {
   const [pwaModalOpen, setPwaModalOpen] = useState(false)
 
   const [toast, setToast] = useState<string | null>(null)
+  const [toastNonce, setToastNonce] = useState(0)
   const toastTimerRef = useRef<number | null>(null)
   const abortRef = useRef<AbortController | null>(null)
   const activeSessionIdRef = useRef<string | null>(null)
@@ -165,6 +167,7 @@ export function App() {
 
   const showToast = useCallback((text: string) => {
     setToast(text)
+    setToastNonce((n) => n + 1)
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600)
   }, [])
@@ -1331,21 +1334,8 @@ export function App() {
 
   return (
     <div className="h-full flex overflow-hidden relative" style={{ background: 'var(--bg-page)' }}>
-      {/* Calm top-center floating toast */}
-      {toast && (
-        <div
-          data-testid="toast-banner"
-          className="fixed top-4 left-1/2 z-50 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium animate-toast-in pointer-events-none"
-          style={{
-            background: 'var(--accent)',
-            color: 'var(--accent-contrast)',
-            boxShadow: 'var(--shadow-md)',
-          }}
-        >
-          <Check size={13} />
-          <span>{toast}</span>
-        </div>
-      )}
+      {/* Calm top-center floating toast (retracts smoothly to the right on close) */}
+      <PortalToast message={toast} nonce={toastNonce} />
 
       {/* macOS-style right-side sliding notification stack */}
       <NotificationStack

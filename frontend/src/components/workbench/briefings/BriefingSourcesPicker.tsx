@@ -16,6 +16,7 @@ import {
   type SourceAdapterType,
   type SourceItem,
 } from '../../../api/client'
+import { SlidingTabs } from '../../ui/SlidingTabs'
 
 const MAX_MOUNTED_SOURCES = 6
 
@@ -304,23 +305,19 @@ export function BriefingSourcesPicker({
           className="p-2.5 rounded-xl space-y-2"
           style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-strong)' }}
         >
-          <div className="flex items-center gap-1.5">
-            {(['arxiv', 'rss'] as SourceAdapterType[]).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setAdapter(t)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer"
-                style={{
-                  background: adapter === t ? 'var(--accent)' : 'var(--bg-elevated)',
-                  color: adapter === t ? 'var(--accent-contrast)' : 'var(--text-secondary)',
-                }}
-              >
-                {t === 'arxiv' ? <BookOpen size={11} /> : <Rss size={11} />}
-                <span>{t === 'arxiv' ? 'arXiv 学术论文' : 'RSS / Atom 订阅'}</span>
-              </button>
-            ))}
-          </div>
+          <SlidingTabs<SourceAdapterType>
+            variant="accent"
+            rounded="full"
+            size="xs"
+            className="!p-0.5"
+            buttonClassName="!gap-1"
+            value={adapter}
+            onChange={setAdapter}
+            items={[
+              { id: 'arxiv', label: 'arXiv 学术论文', icon: <BookOpen size={11} /> },
+              { id: 'rss', label: 'RSS / Atom 订阅', icon: <Rss size={11} /> },
+            ]}
+          />
 
           <input
             type="text"

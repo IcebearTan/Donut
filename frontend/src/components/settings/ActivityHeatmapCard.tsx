@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { ActivityDayItem, AnnualActivityResponse } from '../../api/client'
+import { SlidingTabs } from '../ui/SlidingTabs'
 
 const MONTH_LABELS = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月']
 
@@ -178,32 +179,19 @@ export function ActivityHeatmapCard({ activity, loading, onSelectYear }: Props) 
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <div
-            className="inline-flex p-0.5 rounded-xl text-xs"
-            style={{ background: 'var(--bg-elevated)' }}
-          >
-            {(
-              [
-                ['score', '综合'],
-                ['turns', '对话'],
-                ['tasks', '任务'],
-              ] as const
-            ).map(([mId, mLabel]) => (
-              <button
-                key={mId}
-                type="button"
-                onClick={() => setMetric(mId)}
-                className="px-2.5 py-1 rounded-lg cursor-pointer transition-colors"
-                style={{
-                  background: metric === mId ? 'var(--bg-surface)' : 'transparent',
-                  color: metric === mId ? 'var(--text-primary)' : 'var(--text-muted)',
-                  boxShadow: metric === mId ? 'var(--shadow-sm)' : 'none',
-                }}
-              >
-                {mLabel}
-              </button>
-            ))}
-          </div>
+          <SlidingTabs<HeatmapMetric>
+            rounded="xl"
+            size="sm"
+            className="!p-0.5"
+            buttonClassName="!py-1"
+            value={metric}
+            onChange={setMetric}
+            items={[
+              { id: 'score', label: '综合' },
+              { id: 'turns', label: '对话' },
+              { id: 'tasks', label: '任务' },
+            ]}
+          />
 
           {activity && activity.available_years.length > 1 && (
             <select

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { CheckCircle2, Circle, Flame, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
+import { SlidingTabs } from '../../ui/SlidingTabs'
 
 export interface ChecklistItem {
   id: string
@@ -123,23 +124,19 @@ export function ChecklistTemplate({ data, saving, onSave, onRefresh }: Props) {
 
           <div className="flex items-center gap-2 flex-wrap">
             {groups.length > 0 && (
-              <div className="flex items-center gap-1 flex-wrap">
-                {['ALL', ...groups].map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    onClick={() => setGroupFilter(g)}
-                    className="px-2.5 py-1 rounded-full text-xs cursor-pointer pressable"
-                    style={{
-                      background: groupFilter === g ? 'var(--accent)' : 'var(--bg-sidebar)',
-                      color: groupFilter === g ? 'var(--accent-contrast)' : 'var(--text-secondary)',
-                      border: '1px solid var(--border-subtle)',
-                    }}
-                  >
-                    {g === 'ALL' ? '全部' : g}
-                  </button>
-                ))}
-              </div>
+              <SlidingTabs<string>
+                variant="pill"
+                layout="wrap"
+                rounded="full"
+                size="sm"
+                buttonClassName="!py-1 pressable"
+                value={groupFilter}
+                onChange={setGroupFilter}
+                items={['ALL', ...groups].map((g) => ({
+                  id: g,
+                  label: g === 'ALL' ? '全部' : g,
+                }))}
+              />
             )}
             <button
               type="button"

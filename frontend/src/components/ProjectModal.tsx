@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BookOpen, Check, FileText, Loader2, Sparkles, Trash2, X } from 'lucide-react'
 import { api, type ProjectDetail, type ProjectItem } from '../api/client'
+import { SlidingTabs } from './ui/SlidingTabs'
 
 interface Props {
   projectId: string | null // null => create new project
@@ -259,38 +260,18 @@ export function ProjectModal({
             ) : (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div
-                    className="inline-flex p-0.5 rounded-xl text-xs"
-                    style={{ background: 'var(--bg-elevated)' }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setActiveDoc('memory')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium pressable cursor-pointer"
-                      style={{
-                        background: activeDoc === 'memory' ? 'var(--bg-surface)' : 'transparent',
-                        color:
-                          activeDoc === 'memory' ? 'var(--text-primary)' : 'var(--text-muted)',
-                        boxShadow: activeDoc === 'memory' ? 'var(--shadow-sm)' : 'none',
-                      }}
-                    >
-                      <BookOpen size={12} />
-                      <span>项目记忆 MEMORY.md</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveDoc('brief')}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium pressable cursor-pointer"
-                      style={{
-                        background: activeDoc === 'brief' ? 'var(--bg-surface)' : 'transparent',
-                        color: activeDoc === 'brief' ? 'var(--text-primary)' : 'var(--text-muted)',
-                        boxShadow: activeDoc === 'brief' ? 'var(--shadow-sm)' : 'none',
-                      }}
-                    >
-                      <FileText size={12} />
-                      <span>项目规范 BRIEF.md</span>
-                    </button>
-                  </div>
+                  <SlidingTabs<'memory' | 'brief'>
+                    rounded="xl"
+                    size="sm"
+                    className="!p-0.5"
+                    buttonClassName="!px-3 pressable"
+                    value={activeDoc}
+                    onChange={setActiveDoc}
+                    items={[
+                      { id: 'memory', label: '项目记忆 MEMORY.md', icon: <BookOpen size={12} /> },
+                      { id: 'brief', label: '项目规范 BRIEF.md', icon: <FileText size={12} /> },
+                    ]}
+                  />
 
                   {activeSessionId && activeSessionInThisProject && (
                     <button

@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import type { CockpitProject, CockpitState } from '../../../api/client'
+import { SlidingTabs } from '../../ui/SlidingTabs'
 import { CockpitKpiStrip } from './CockpitKpiStrip'
 import { CockpitProjectCard } from './CockpitProjectCard'
 import { CockpitQuietList } from './CockpitQuietList'
@@ -75,69 +76,45 @@ export function CockpitOverview({
 
       {/* 2. Restrained Monochrome Domain Filter + Sort */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1">
-          {domainOptions.map((domain) => {
+        <SlidingTabs<string>
+          variant="pill"
+          layout="wrap"
+          rounded="full"
+          size="sm"
+          buttonClassName="!px-3.5 pressable"
+          value={activeDomain}
+          onChange={onChangeDomain}
+          items={domainOptions.map((domain) => {
             const active = activeDomain === domain
             const isAll = domain === '全部'
             const tone = getDomainTone(domain)
             const count = domainCounts[domain] ?? 0
-            return (
-              <button
-                key={domain}
-                type="button"
-                onClick={() => onChangeDomain(domain)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs pressable cursor-pointer"
-                style={
-                  active
-                    ? {
-                        background: 'var(--accent)',
-                        color: 'var(--accent-contrast)',
-                        fontWeight: 500,
-                      }
-                    : {
-                        background: 'transparent',
-                        color: 'var(--text-secondary)',
-                        fontWeight: 400,
-                      }
-                }
-              >
-                {!isAll && (
-                  <span
-                    className="w-1.5 h-1.5 rounded-full shrink-0"
-                    style={{ background: active ? 'var(--accent-contrast)' : tone.accent }}
-                  />
-                )}
-                <span>{domain}</span>
-                <span className="text-[11px] tabular-nums opacity-60">{count}</span>
-              </button>
-            )
+            return {
+              id: domain,
+              label: domain,
+              icon: !isAll ? (
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ background: active ? 'var(--accent-contrast)' : tone.accent }}
+                />
+              ) : undefined,
+              badge: <span className="text-[11px] tabular-nums opacity-60">{count}</span>,
+            }
           })}
-        </div>
+        />
 
-        <div
-          className="inline-flex p-0.5 rounded-full text-xs"
-          style={{ background: 'var(--bg-elevated)' }}
-        >
-          {(['urgency', 'default'] as const).map((mode) => {
-            const active = sortMode === mode
-            return (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => onChangeSort(mode)}
-                className="px-3 py-1 rounded-full pressable cursor-pointer"
-                style={{
-                  background: active ? 'var(--cockpit-card)' : 'transparent',
-                  color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                  fontWeight: active ? 500 : 400,
-                  boxShadow: active ? 'var(--shadow-sm)' : 'none',
-                }}
-              >
-                {mode === 'urgency' ? '紧迫度' : '默认'}
-              </button>
-            )
-          })}
-        </div>
+        <SlidingTabs<'urgency' | 'default'>
+          rounded="full"
+          size="sm"
+          className="!p-0.5"
+          buttonClassName="!px-3 !py-1 pressable"
+          value={sortMode}
+          onChange={onChangeSort}
+          items={[
+            { id: 'urgency', label: '紧迫度', activeBg: 'var(--cockpit-card)' },
+            { id: 'default', label: '默认', activeBg: 'var(--cockpit-card)' },
+          ]}
+        />
       </div>
 
       {/* 3. Primary Gallery: Active / DDL-Bearing Projects */}

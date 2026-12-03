@@ -408,36 +408,88 @@ html[data-theme="dark"] {
   animation: avatar-halo 2s ease-in-out infinite;
 }
 
+.portal-toast-anchor {
+  left: 50%;
+  translate: -50% 0;
+}
+
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -10px) scale(0.96);
+    transform: translate3d(0, -10px, 0) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 .animate-toast-in {
   animation: toast-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes toast-out-right {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(56px, 0, 0) scale(0.96);
+  }
+}
+.animate-toast-out-right {
+  animation: toast-out-right 220ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
 @keyframes notify-slide-in {
   0% {
     opacity: 0;
-    transform: translateX(28px) scale(0.97);
+    transform: translate3d(28px, 0, 0) scale(0.97);
   }
   65% {
     opacity: 1;
-    transform: translateX(-2px) scale(1.005);
+    transform: translate3d(-2px, 0, 0) scale(1.005);
   }
   100% {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 .animate-notify-slide-in {
   animation: notify-slide-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes notify-slide-out-right {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(calc(100% + 28px), 0, 0) scale(0.97);
+  }
+}
+.animate-notify-slide-out-right {
+  animation: notify-slide-out-right 230ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+/* Sliding tab indicator thumb (shared across all segmented controls & tab bars) */
+.sliding-tab-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  will-change: transform, width;
+}
+.sliding-tab-thumb--animated {
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease,
+    border-color 200ms ease,
+    opacity 160ms ease;
 }
 
 @keyframes drawer-in {
@@ -660,7 +712,11 @@ html[data-theme="dark"] .login-brand-canvas {
   .animate-backdrop-in,
   .animate-msg-in,
   .animate-toast-in,
+  .animate-toast-out-right,
   .animate-notify-slide-in,
+  .animate-notify-slide-out-right,
+  .sliding-tab-thumb,
+  .sliding-tab-thumb--animated,
   .animate-drawer-in,
   .animate-bar-grow,
   .animate-slide-from-left,

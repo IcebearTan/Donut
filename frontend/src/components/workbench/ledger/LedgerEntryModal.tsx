@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Loader2 } from 'lucide-react'
 import { api, type LedgerEntry, type LedgerEntryType, type LedgerSource } from '../../../api/client'
+import { SlidingTabs } from '../../ui/SlidingTabs'
 import { LedgerChip, LedgerField } from './LedgerPrimitives'
 import { LedgerModalFrame, LedgerNotice } from './LedgerUi'
 import {
@@ -81,28 +82,21 @@ export function LedgerEntryModal({
       <form onSubmit={handleSubmit} className="space-y-3.5" data-testid="ledger-entry-form">
         {err && <LedgerNotice tone="danger">{err}</LedgerNotice>}
 
-        <div className="flex items-center gap-1.5">
-          {([['expense', '支出'], ['income', '收入']] as const).map(([val, label]) => (
-            <button
-              key={val}
-              type="button"
-              data-testid={`ledger-entry-type-${val}`}
-              aria-pressed={entryType === val}
-              onClick={() => switchType(val)}
-              className="flex-1 py-1.5 rounded-xl text-xs font-medium pressable cursor-pointer"
-              style={
-                entryType === val
-                  ? {
-                      background: val === 'income' ? 'var(--success)' : 'var(--accent)',
-                      color: '#fff',
-                    }
-                  : { background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
-              }
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <SlidingTabs<LedgerEntryType>
+          role="group"
+          ariaLabel="账目类型"
+          variant="accent"
+          layout="grid"
+          rounded="xl"
+          size="sm"
+          buttonClassName="pressable"
+          value={entryType}
+          onChange={switchType}
+          items={[
+            { id: 'expense', label: '支出', testId: 'ledger-entry-type-expense', activeBg: 'var(--accent)', activeColor: '#fff' },
+            { id: 'income', label: '收入', testId: 'ledger-entry-type-income', activeBg: 'var(--success)', activeColor: '#fff' },
+          ]}
+        />
 
         <div className="grid grid-cols-2 gap-2.5">
           <LedgerField label="日期">

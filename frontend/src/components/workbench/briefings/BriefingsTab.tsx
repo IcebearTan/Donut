@@ -19,6 +19,7 @@ import {
   type ChatBriefingMeta,
 } from '../../../api/client'
 import { PORTAL_RESUME_EVENT } from '../../../hooks/usePortalRealtime'
+import { SlidingTabs } from '../../ui/SlidingTabs'
 import { BriefingReader } from './BriefingReader'
 import { BriefingStreamModal, type BriefingStreamDraft } from './BriefingStreamModal'
 import { CADENCE_LABELS, formatIssueDate, formatStreamSchedule } from './briefingsMeta'
@@ -373,29 +374,19 @@ export function BriefingsTab({ userId, initialIssueId, onToast, onChatWithBriefi
             />
           </div>
 
-          <div className="flex flex-wrap gap-1">
-            {[
+          <SlidingTabs<string>
+            variant="pill"
+            layout="wrap"
+            rounded="full"
+            size="xs"
+            value={filterKey}
+            onChange={setFilterKey}
+            items={[
               { id: 'all', label: '全部' },
               { id: 'starred', label: '收藏' },
               ...streams.map((s) => ({ id: s.id, label: s.name })),
-            ].map((tab) => {
-              const active = filterKey === tab.id
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setFilterKey(tab.id)}
-                  className="px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer"
-                  style={{
-                    background: active ? 'var(--accent)' : 'var(--bg-elevated)',
-                    color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
-                  }}
-                >
-                  {tab.label}
-                </button>
-              )
-            })}
-          </div>
+            ]}
+          />
 
           <div className="space-y-1.5 max-h-[540px] overflow-y-auto chat-scroll pr-0.5">
             {filteredIssues.length === 0 ? (

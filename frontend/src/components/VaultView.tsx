@@ -33,6 +33,7 @@ import {
   type VaultFileItem,
   type VaultFolderItem,
 } from '../api/client'
+import { SlidingTabs } from './ui/SlidingTabs'
 
 type VaultScope = 'archive' | 'artifacts' | 'inbox'
 type ViewMode = 'list' | 'grid'
@@ -451,27 +452,23 @@ export function VaultView({ user, onChanged }: Props) {
         )}
 
         {/* Mobile Space Switcher */}
-        <div className="flex lg:hidden items-center gap-1.5 overflow-x-auto pb-1">
-          {spaces.map((s) => {
-            const active = !trimmedQuery && scope === s.id
-            return (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => navigateTo(s.id, '')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap pressable cursor-pointer"
-                style={{
-                  background: active ? 'var(--accent)' : 'var(--bg-sidebar)',
-                  color: active ? 'var(--accent-contrast)' : 'var(--text-secondary)',
-                  border: `1px solid ${active ? 'var(--accent)' : 'var(--border-subtle)'}`,
-                }}
-              >
-                {s.icon}
-                <span>{s.label}</span>
-                <span className="opacity-75 tabular-nums">{s.count}</span>
-              </button>
-            )
-          })}
+        <div className="lg:hidden pb-1">
+          <SlidingTabs<VaultScope>
+            variant="pill"
+            layout="scroll"
+            rounded="full"
+            size="sm"
+            className="gap-1.5"
+            buttonClassName="!px-3 pressable"
+            value={trimmedQuery ? ('' as VaultScope) : scope}
+            onChange={(sc) => navigateTo(sc, '')}
+            items={spaces.map((s) => ({
+              id: s.id,
+              label: s.label,
+              icon: s.icon,
+              badge: <span className="opacity-75 tabular-nums">{s.count}</span>,
+            }))}
+          />
         </div>
 
         {/* Dual-Pane Finder Layout */}
@@ -702,38 +699,20 @@ export function VaultView({ user, onChanged }: Props) {
                   )}
                 </div>
 
-                <div
-                  className="inline-flex items-center p-0.5 rounded-xl shrink-0"
-                  style={{
-                    background: 'var(--bg-surface)',
-                    border: '1px solid var(--border-subtle)',
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('list')}
-                    title="列表视图"
-                    className="p-1.5 rounded-lg cursor-pointer"
-                    style={{
-                      background: viewMode === 'list' ? 'var(--bg-elevated)' : 'transparent',
-                      color: viewMode === 'list' ? 'var(--text-primary)' : 'var(--text-muted)',
-                    }}
-                  >
-                    <List size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('grid')}
-                    title="网格视图"
-                    className="p-1.5 rounded-lg cursor-pointer"
-                    style={{
-                      background: viewMode === 'grid' ? 'var(--bg-elevated)' : 'transparent',
-                      color: viewMode === 'grid' ? 'var(--text-primary)' : 'var(--text-muted)',
-                    }}
-                  >
-                    <LayoutGrid size={14} />
-                  </button>
-                </div>
+                <SlidingTabs<ViewMode>
+                  rounded="xl"
+                  size="xs"
+                  bordered
+                  className="!p-0.5 shrink-0"
+                  buttonClassName="!p-1.5"
+                  ariaLabel="文件视图"
+                  value={viewMode}
+                  onChange={setViewMode}
+                  items={[
+                    { id: 'list', label: <span className="sr-only">列表视图</span>, icon: <List size={14} />, title: '列表视图' },
+                    { id: 'grid', label: <span className="sr-only">网格视图</span>, icon: <LayoutGrid size={14} />, title: '网格视图' },
+                  ]}
+                />
               </div>
             </div>
 
@@ -1137,25 +1116,22 @@ export function VaultView({ user, onChanged }: Props) {
                 <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
                   目标分区
                 </label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(['archive', 'artifacts', 'inbox'] as VaultScope[]).map((sc) => (
-                    <button
-                      key={sc}
-                      type="button"
-                      onClick={() => {
-                        setMoveScope(sc)
-                        if (sc !== 'archive') setMoveDir('')
-                      }}
-                      className="px-3 py-2 rounded-xl text-xs font-medium pressable cursor-pointer"
-                      style={{
-                        background: moveScope === sc ? 'var(--accent)' : 'var(--bg-elevated)',
-                        color: moveScope === sc ? 'var(--accent-contrast)' : 'var(--text-primary)',
-                      }}
-                    >
-                      {scopeLabel(sc)}
-                    </button>
-                  ))}
-                </div>
+                <SlidingTabs<VaultScope>
+                  variant="accent"
+                  layout="grid"
+                  rounded="xl"
+                  size="sm"
+                  buttonClassName="py-2 pressable"
+                  value={moveScope}
+                  onChange={(sc) => {
+                    setMoveScope(sc)
+                    if (sc !== 'archive') setMoveDir('')
+                  }}
+                  items={(['archive', 'artifacts', 'inbox'] as VaultScope[]).map((sc) => ({
+                    id: sc,
+                    label: scopeLabel(sc),
+                  }))}
+                />
               </div>
 
               <div className="space-y-1.5">

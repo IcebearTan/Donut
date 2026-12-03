@@ -31,6 +31,7 @@ import type { ChatSession, PortalAppItem, ProjectItem, UserProfile } from '../ap
 import type { SettingsSection } from './ProfileSettingsView'
 import type { ThemePreference } from '../utils/theme'
 import { MobileDrawerShell } from './MobileDrawerShell'
+import { SlidingTabs } from './ui/SlidingTabs'
 
 interface Props {
   user: UserProfile
@@ -747,40 +748,22 @@ export function SessionSidebar({
 
             {/* Appearance & Account Group */}
             <div className="space-y-1">
-              <div
+              <SlidingTabs<ThemePreference>
                 role="radiogroup"
-                aria-label="外观模式"
-                className="grid grid-cols-3 p-0.5 rounded-xl gap-0.5"
-                style={{ background: 'var(--bg-elevated)' }}
-              >
-                {(
-                  [
-                    { id: 'light' as const, label: '浅色', icon: Sun },
-                    { id: 'system' as const, label: '自动', icon: Monitor },
-                    { id: 'dark' as const, label: '深色', icon: Moon },
-                  ]
-                ).map(({ id, label, icon: Icon }) => {
-                  const active = theme === id
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => onSetTheme(id)}
-                      className="inline-flex items-center justify-center gap-1 py-1.5 rounded-[10px] text-[11.5px] font-medium pressable cursor-pointer transition-all"
-                      style={{
-                        background: active ? 'var(--bg-surface)' : 'transparent',
-                        color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                        boxShadow: active ? 'var(--shadow-sm)' : 'none',
-                      }}
-                    >
-                      <Icon size={12} />
-                      <span>{label}</span>
-                    </button>
-                  )
-                })}
-              </div>
+                ariaLabel="外观模式"
+                layout="grid"
+                rounded="xl"
+                size="xs"
+                className="!p-0.5 !gap-0.5"
+                buttonClassName="py-1.5 px-1 !gap-1 text-[11.5px] pressable"
+                value={theme}
+                onChange={onSetTheme}
+                items={[
+                  { id: 'light', label: '浅色', icon: <Sun size={12} /> },
+                  { id: 'system', label: '自动', icon: <Monitor size={12} /> },
+                  { id: 'dark', label: '深色', icon: <Moon size={12} /> },
+                ]}
+              />
 
               <button
                 type="button"

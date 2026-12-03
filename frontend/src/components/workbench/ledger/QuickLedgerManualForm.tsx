@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Check, Loader2 } from 'lucide-react'
 import { api, type LedgerCreateResult, type LedgerEntryType } from '../../../api/client'
 import { emitLedgerUpdated } from '../../../utils/portalRoute'
+import { SlidingTabs } from '../../ui/SlidingTabs'
 import { LedgerChip, LedgerField, ledgerAccentButtonStyle } from './LedgerPrimitives'
 import { LedgerNotice } from './LedgerUi'
 import {
@@ -80,28 +81,21 @@ export function QuickLedgerManualForm({
     <form onSubmit={handleSubmit} className="space-y-3" data-testid="quick-ledger-manual-form">
       {err && <LedgerNotice tone="danger">{err}</LedgerNotice>}
 
-      <div className="flex items-center gap-1.5">
-        {([['expense', '支出'], ['income', '收入']] as const).map(([val, label]) => (
-          <button
-            key={val}
-            type="button"
-            data-testid={`quick-ledger-type-${val}`}
-            aria-pressed={entryType === val}
-            onClick={() => switchType(val)}
-            className="flex-1 py-1.5 rounded-xl text-xs font-medium pressable cursor-pointer"
-            style={
-              entryType === val
-                ? {
-                    background: val === 'income' ? 'var(--success)' : 'var(--accent)',
-                    color: '#fff',
-                  }
-                : { background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }
-            }
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <SlidingTabs<LedgerEntryType>
+        role="group"
+        ariaLabel="账目类型"
+        variant="accent"
+        layout="grid"
+        rounded="xl"
+        size="sm"
+        buttonClassName="pressable"
+        value={entryType}
+        onChange={switchType}
+        items={[
+          { id: 'expense', label: '支出', testId: 'quick-ledger-type-expense', activeBg: 'var(--accent)', activeColor: '#fff' },
+          { id: 'income', label: '收入', testId: 'quick-ledger-type-income', activeBg: 'var(--success)', activeColor: '#fff' },
+        ]}
+      />
 
       <div className="flex items-end gap-2.5">
         <LedgerField label="日期">

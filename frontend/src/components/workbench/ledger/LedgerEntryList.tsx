@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Loader2, Plus, Search, X } from 'lucide-react'
 import type { LedgerEntry, LedgerEntryType } from '../../../api/client'
+import { SlidingTabs } from '../../ui/SlidingTabs'
 import { LedgerEntryRow } from './LedgerEntryRow'
 import {
   LEDGER_ALL_CATEGORIES,
@@ -77,46 +78,38 @@ export function LedgerEntryList({
       <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 px-4 py-3" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-sidebar)' }}>
         <div className="flex items-center gap-1.5 overflow-x-auto min-w-0 py-0.5">
           {hasIncome && (
-            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full shrink-0 mr-1" style={{ background: 'var(--bg-elevated)' }}>
-              {([['all', '全'], ['expense', '支'], ['income', '收']] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => {
-                    setTypeFilter(key)
-                    onCategory('')
-                  }}
-                  className="px-2 py-0.5 rounded-full text-[11px] font-medium cursor-pointer"
-                  style={
-                    typeFilter === key
-                      ? { background: key === 'income' ? 'var(--success)' : 'var(--accent)', color: '#fff' }
-                      : { color: 'var(--text-muted)' }
-                  }
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <SlidingTabs<'all' | LedgerEntryType>
+              variant="accent"
+              rounded="full"
+              size="xs"
+              className="!p-0.5 shrink-0 mr-1"
+              buttonClassName="!px-2 !py-0.5"
+              value={typeFilter}
+              onChange={(key) => {
+                setTypeFilter(key)
+                onCategory('')
+              }}
+              items={[
+                { id: 'all', label: '全', activeBg: 'var(--accent)', activeColor: '#fff' },
+                { id: 'expense', label: '支', activeBg: 'var(--accent)', activeColor: '#fff' },
+                { id: 'income', label: '收', activeBg: 'var(--success)', activeColor: '#fff' },
+              ]}
+            />
           )}
-          <button
-            type="button"
-            onClick={() => onCategory('')}
-            className="px-2.5 py-1 rounded-full text-[11.5px] font-medium shrink-0 pressable cursor-pointer"
-            style={category === '' ? { background: 'var(--accent)', color: 'var(--accent-contrast)' } : { background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-          >
-            全部
-          </button>
-          {present.map((name) => (
-            <button
-              key={name}
-              type="button"
-              onClick={() => onCategory(category === name ? '' : name)}
-              className="px-2.5 py-1 rounded-full text-[11.5px] font-medium shrink-0 pressable cursor-pointer"
-              style={category === name ? { background: 'var(--accent)', color: 'var(--accent-contrast)' } : { background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-            >
-              {name}
-            </button>
-          ))}
+          <SlidingTabs<string>
+            variant="pill"
+            layout="inline"
+            rounded="full"
+            size="xs"
+            className="gap-1.5"
+            buttonClassName="!text-[11.5px] pressable"
+            value={category}
+            onChange={(next) => onCategory(next === category && next !== '' ? '' : next)}
+            items={[
+              { id: '', label: '全部' },
+              ...present.map((name) => ({ id: name, label: name })),
+            ]}
+          />
         </div>
         <div className="relative shrink-0 sm:ml-auto sm:w-44">
           <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--text-muted)' }} />

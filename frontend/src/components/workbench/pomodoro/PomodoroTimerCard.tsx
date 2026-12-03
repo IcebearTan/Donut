@@ -1,5 +1,6 @@
 import { Maximize2, Pause, Play, RotateCcw, SkipForward, SlidersHorizontal, SunMedium } from 'lucide-react'
 import type { PomodoroSettings } from '../../../api/client'
+import { SlidingTabs } from '../../ui/SlidingTabs'
 import { formatClock } from './pomodoroAudio'
 import type { PomodoroPhase } from './PomodoroDeskOverlay'
 import { POMODORO_PRESETS, TomatoIcon } from './TomatoGraphic'
@@ -65,29 +66,20 @@ export function PomodoroTimerCard({
       style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div
-          className="inline-flex items-center p-1 rounded-xl gap-1"
-          style={{ background: 'var(--bg-elevated)' }}
-        >
-          {PHASE_OPTIONS.map((opt) => {
-            const active = opt.id === phase
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onSelectPhase(opt.id)}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer"
-                style={{
-                  background: active ? 'var(--bg-surface)' : 'transparent',
-                  color: active ? opt.color : 'var(--text-secondary)',
-                  boxShadow: active ? '0 1px 2px rgba(0,0,0,0.06)' : undefined,
-                }}
-              >
-                {opt.label}
-              </button>
-            )
-          })}
-        </div>
+        <SlidingTabs<PomodoroPhase>
+          rounded="xl"
+          size="sm"
+          className="gap-1"
+          buttonClassName="!px-3"
+          value={phase}
+          onChange={onSelectPhase}
+          items={PHASE_OPTIONS.map((opt) => ({
+            id: opt.id,
+            label: opt.label,
+            activeColor: opt.color,
+            inactiveColor: 'var(--text-secondary)',
+          }))}
+        />
 
         <div className="flex items-center gap-1.5">
           <button

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { ExternalLink, Pencil, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
 import type { FocusTagColor } from '../../../api/client'
 import { TAG_COLOR_META } from '../focusMeta'
+import { SlidingTabs } from '../../ui/SlidingTabs'
 import { CardEditorModal } from './CardEditorModal'
 
 export interface CardItem {
@@ -78,23 +79,17 @@ export function CardsTemplate({ data, saving, onSave, onRefresh }: Props) {
   return (
     <div data-testid="microapp-template-cards" className="space-y-4 animate-msg-in">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setActiveCat(cat)}
-              className="px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer pressable"
-              style={{
-                background: activeCat === cat ? 'var(--accent)' : 'var(--bg-surface)',
-                color: activeCat === cat ? 'var(--accent-contrast)' : 'var(--text-secondary)',
-                border: '1px solid var(--border-subtle)',
-              }}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
+        <SlidingTabs<string>
+          variant="pill"
+          layout="wrap"
+          rounded="full"
+          size="sm"
+          className="gap-1.5"
+          buttonClassName="!px-3 pressable"
+          value={activeCat}
+          onChange={setActiveCat}
+          items={categories.map((cat) => ({ id: cat, label: cat }))}
+        />
 
         <div className="flex items-center gap-2">
           <div className="relative w-44">

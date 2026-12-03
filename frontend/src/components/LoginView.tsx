@@ -18,6 +18,7 @@ import {
 import { api, type LoginHintUser, type UserProfile } from '../api/client'
 import type { ThemePreference } from '../utils/theme'
 import { DonutLogo } from './DonutLogo'
+import { SlidingTabs } from './ui/SlidingTabs'
 
 interface Props {
   themePreference: ThemePreference
@@ -232,39 +233,24 @@ export function LoginView({ themePreference, onSetTheme, onLoggedIn }: Props) {
           </div>
           <div className="hidden lg:block" />
 
-          <div
+          <SlidingTabs
             role="radiogroup"
-            aria-label="界面主题"
-            className="inline-flex items-center p-0.5 rounded-full"
-            style={{
-              background: 'var(--bg-elevated)',
-              border: '1px solid var(--border-subtle)',
-            }}
-          >
-            {THEME_OPTIONS.map(({ id, label, icon: Icon }) => {
-              const active = themePreference === id
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  title={label}
-                  data-testid={`login-theme-${id}`}
-                  onClick={() => onSetTheme(id)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium transition-all pressable cursor-pointer"
-                  style={{
-                    background: active ? 'var(--bg-surface)' : 'transparent',
-                    color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                    boxShadow: active ? 'var(--shadow-sm)' : 'none',
-                  }}
-                >
-                  <Icon size={13} />
-                  <span className="hidden sm:inline">{label}</span>
-                </button>
-              )
-            })}
-          </div>
+            ariaLabel="界面主题"
+            rounded="full"
+            size="sm"
+            bordered
+            className="!p-0.5"
+            buttonClassName="pressable"
+            value={themePreference}
+            onChange={onSetTheme}
+            items={THEME_OPTIONS.map(({ id, label, icon: Icon }) => ({
+              id,
+              label: <span className="hidden sm:inline">{label}</span>,
+              icon: <Icon size={13} />,
+              title: label,
+              testId: `login-theme-${id}`,
+            }))}
+          />
         </div>
 
         {/* Centered Form Column */}

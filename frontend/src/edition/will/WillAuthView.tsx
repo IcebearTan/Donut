@@ -12,6 +12,7 @@ import {
   UserPlus,
 } from 'lucide-react'
 import { api, type UserProfile } from '../../api/client'
+import { SlidingTabs } from '../../components/ui/SlidingTabs'
 import type { ThemePreference } from '../../utils/theme'
 import { WillLogoStage } from './WillLogoStage'
 
@@ -78,31 +79,19 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
             <span className="text-[15px] font-semibold tracking-tight">Will</span>
           </div>
           <div className="hidden lg:block" />
-          <div
-            className="inline-flex items-center p-1 rounded-full"
-            style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}
-          >
-            {THEME_OPTIONS.map((opt) => {
+          <SlidingTabs
+            role="radiogroup"
+            ariaLabel="界面主题"
+            rounded="full"
+            size="xs"
+            bordered
+            value={themePreference}
+            onChange={onSetTheme}
+            items={THEME_OPTIONS.map((opt) => {
               const Icon = opt.icon
-              const active = themePreference === opt.id
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onSetTheme(opt.id)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer transition-colors"
-                  style={{
-                    background: active ? 'var(--bg-surface)' : 'transparent',
-                    color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                    boxShadow: active ? 'var(--shadow-sm)' : 'none',
-                  }}
-                >
-                  <Icon size={12} />
-                  <span>{opt.label}</span>
-                </button>
-              )
+              return { id: opt.id, label: opt.label, icon: <Icon size={12} /> }
             })}
-          </div>
+          />
         </div>
 
         <div className="w-full max-w-[390px] mx-auto my-8 space-y-6">
@@ -121,42 +110,21 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
             </p>
           </div>
 
-          <div
-            className="grid grid-cols-2 p-1 rounded-2xl text-xs font-medium"
-            style={{ background: 'var(--bg-elevated)' }}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login')
-                setError('')
-              }}
-              className="py-2 rounded-xl cursor-pointer transition-all"
-              style={{
-                background: mode === 'login' ? 'var(--bg-surface)' : 'transparent',
-                color: mode === 'login' ? 'var(--text-primary)' : 'var(--text-muted)',
-                boxShadow: mode === 'login' ? 'var(--shadow-sm)' : 'none',
-              }}
-            >
-              账号登录
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('register')
-                setError('')
-              }}
-              className="py-2 rounded-xl cursor-pointer transition-all inline-flex items-center justify-center gap-1.5"
-              style={{
-                background: mode === 'register' ? 'var(--bg-surface)' : 'transparent',
-                color: mode === 'register' ? 'var(--text-primary)' : 'var(--text-muted)',
-                boxShadow: mode === 'register' ? 'var(--shadow-sm)' : 'none',
-              }}
-            >
-              <UserPlus size={13} />
-              <span>邀请码注册</span>
-            </button>
-          </div>
+          <SlidingTabs<'login' | 'register'>
+            layout="grid"
+            rounded="2xl"
+            size="sm"
+            buttonClassName="py-2"
+            value={mode}
+            onChange={(next) => {
+              setMode(next)
+              setError('')
+            }}
+            items={[
+              { id: 'login', label: '账号登录' },
+              { id: 'register', label: '邀请码注册', icon: <UserPlus size={13} /> },
+            ]}
+          />
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">

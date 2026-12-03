@@ -24,6 +24,7 @@ import {
   type ToolScriptItem,
   type UserProfile,
 } from '../api/client'
+import { SlidingTabs } from './ui/SlidingTabs'
 
 interface Props {
   user: UserProfile
@@ -540,38 +541,18 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    <div
-                      className="inline-flex p-0.5 rounded-xl text-xs"
-                      style={{ background: 'var(--bg-elevated)' }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setMode('preview')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg cursor-pointer"
-                        style={{
-                          background: mode === 'preview' ? 'var(--bg-surface)' : 'transparent',
-                          color: mode === 'preview' ? 'var(--text-primary)' : 'var(--text-muted)',
-                          boxShadow: mode === 'preview' ? 'var(--shadow-sm)' : 'none',
-                        }}
-                      >
-                        <Eye size={13} />
-                        <span>阅读</span>
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="skill-edit-mode-btn"
-                        onClick={() => setMode('edit')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg cursor-pointer"
-                        style={{
-                          background: mode === 'edit' ? 'var(--bg-surface)' : 'transparent',
-                          color: mode === 'edit' ? 'var(--text-primary)' : 'var(--text-muted)',
-                          boxShadow: mode === 'edit' ? 'var(--shadow-sm)' : 'none',
-                        }}
-                      >
-                        <Pencil size={13} />
-                        <span>编辑</span>
-                      </button>
-                    </div>
+                    <SlidingTabs<'preview' | 'edit'>
+                      rounded="xl"
+                      size="sm"
+                      className="!p-0.5"
+                      buttonClassName="!gap-1"
+                      value={mode}
+                      onChange={setMode}
+                      items={[
+                        { id: 'preview', label: '阅读', icon: <Eye size={13} /> },
+                        { id: 'edit', label: '编辑', icon: <Pencil size={13} />, testId: 'skill-edit-mode-btn' },
+                      ]}
+                    />
 
                     {mode === 'edit' && (
                       <button

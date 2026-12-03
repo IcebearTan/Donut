@@ -358,9 +358,12 @@ export function CompanionPanel({
         }`}
         aria-hidden={!mobileOpen}
       >
-        {mobileOpen && (
-          <div className="absolute inset-0 bg-black/40 animate-backdrop-in" onClick={onCloseMobile} />
-        )}
+        <div
+          className={`absolute inset-0 bg-black/40 transition-opacity duration-200 ${
+            mobileOpen ? 'opacity-100' : 'opacity-0'
+          }`}
+          onClick={onCloseMobile}
+        />
         <div
           data-testid="mobile-companion-sheet"
           className="relative z-10 max-h-[82dvh] flex flex-col rounded-t-3xl overflow-hidden safe-pb transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChartPie, Coffee, PiggyBank } from 'lucide-react'
 import type { LedgerEntryType, LedgerOverview } from '../../../api/client'
+import { SlidingTabs } from '../../ui/SlidingTabs'
 import { LedgerSectionTitle, LedgerStatTile } from './LedgerPrimitives'
 import { ledgerSurfaceStyle, LEDGER_SLIDE_CLASS, money, type LedgerSlideDir } from './ledgerMeta'
 import { useAnimatedMoney, useAnimatedNumber } from './useAnimatedNumber'
@@ -245,23 +246,19 @@ export function LedgerSummaryCards({
               title="分类分布"
               extra={
                 hasIncome ? (
-                  <div className="inline-flex items-center gap-1 p-0.5 rounded-full" style={{ background: 'var(--bg-elevated)' }}>
-                    {([['expense', '支出'], ['income', '收入']] as const).map(([key, label]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => setCatTab(key)}
-                        className="px-2 py-0.5 rounded-full text-[11px] font-medium cursor-pointer"
-                        style={
-                          activeCatTab === key
-                            ? { background: key === 'income' ? 'var(--success)' : 'var(--accent)', color: '#fff' }
-                            : { color: 'var(--text-muted)' }
-                        }
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
+                  <SlidingTabs<LedgerEntryType>
+                    variant="accent"
+                    rounded="full"
+                    size="xs"
+                    className="!p-0.5"
+                    buttonClassName="!px-2 !py-0.5"
+                    value={activeCatTab}
+                    onChange={setCatTab}
+                    items={[
+                      { id: 'expense', label: '支出', activeBg: 'var(--accent)', activeColor: '#fff' },
+                      { id: 'income', label: '收入', activeBg: 'var(--success)', activeColor: '#fff' },
+                    ]}
+                  />
                 ) : undefined
               }
             />

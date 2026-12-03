@@ -144,7 +144,7 @@ export function WorkbenchView({
     if (id === 'cron' && LazyCronView) {
       return (
         <Suspense fallback={null}>
-          <LazyCronView user={user} embedded onChanged={onChanged} />
+          <LazyCronView user={user} embedded onChanged={onChanged} onToast={onToast} />
         </Suspense>
       )
     }

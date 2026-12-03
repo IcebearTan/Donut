@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, PenLine, Type } from 'lucide-react'
 import type { LedgerCreateResult } from '../../../api/client'
+import { SlidingTabs } from '../../ui/SlidingTabs'
 import { LedgerModalFrame } from './LedgerUi'
 import { QuickLedgerCapture } from './QuickLedgerCapture'
 import { QuickLedgerManualForm } from './QuickLedgerManualForm'
@@ -62,35 +63,23 @@ export function QuickLedgerModal({
       onClose={onClose}
     >
       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
-        <div
+        <SlidingTabs<QuickLedgerMode>
           role="group"
-          aria-label="记账方式"
-          className="inline-flex items-center gap-0.5 p-1 rounded-2xl"
-          style={{ background: 'var(--bg-sidebar)', border: '1px solid var(--border-subtle)' }}
-        >
-          {MODES.map(({ id, label, icon: Icon }) => {
-            const active = mode === id
-            return (
-              <button
-                key={id}
-                type="button"
-                data-testid={`quick-ledger-mode-${id}`}
-                aria-pressed={active}
-                disabled={flight.busy}
-                onClick={() => setMode(id)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium pressable cursor-pointer disabled:opacity-50"
-                style={{
-                  background: active ? 'var(--bg-surface)' : 'transparent',
-                  color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
-                  boxShadow: active ? 'var(--shadow-sm)' : 'none',
-                }}
-              >
-                <Icon size={13} />
-                <span>{label}</span>
-              </button>
-            )
-          })}
-        </div>
+          ariaLabel="记账方式"
+          rounded="2xl"
+          size="sm"
+          bordered
+          buttonClassName="!px-3 pressable"
+          value={mode}
+          onChange={setMode}
+          items={MODES.map(({ id, label, icon: Icon }) => ({
+            id,
+            label,
+            icon: <Icon size={13} />,
+            disabled: flight.busy,
+            testId: `quick-ledger-mode-${id}`,
+          }))}
+        />
         <button
           type="button"
           data-testid="quick-ledger-open-page"
