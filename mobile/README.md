@@ -35,6 +35,9 @@ powershell -ExecutionPolicy Bypass -File D:\OpenClaw\portal\mobile\scripts\build
 
 # 可选：指定版本号或仅打单版
 powershell -ExecutionPolicy Bypass -File D:\OpenClaw\portal\mobile\scripts\build_release_apks.ps1 -VersionName 1.2.0 -VersionCode 10200 -Edition donut
+
+# 4. 将正式签名 APK + latest.json 推送至线上服务器（供手机端应用内自动更新）
+powershell -ExecutionPolicy Bypass -File D:\OpenClaw\portal\mobile\scripts\publish_mobile_apk.ps1 -Edition both -VersionName 1.2.0 -VersionCode 10200 -Notes "新增应用内自动更新","重构移动端个人中心与软件信息页"
 ```
 
 正式签名产物输出至 `mobile/dist/`（gitignored）：

@@ -40,6 +40,26 @@ public class PortalNativeBridge {
     }
 
     @JavascriptInterface
+    public String getAppVersionInfo() {
+        return PortalApkUpdater.getAppVersionInfoJson(activity);
+    }
+
+    @JavascriptInterface
+    public boolean canRequestPackageInstalls() {
+        return PortalApkUpdater.canInstallPackages(activity);
+    }
+
+    @JavascriptInterface
+    public void openInstallPermissionSettings() {
+        PortalApkUpdater.openInstallPermissionSettings(activity);
+    }
+
+    @JavascriptInterface
+    public boolean downloadAndInstallUpdate(String apkUrl, String expectedSha256, String versionName) {
+        return PortalApkUpdater.downloadAndInstall(activity, apkUrl, expectedSha256, versionName);
+    }
+
+    @JavascriptInterface
     public void setStatusBarStyle(final boolean isDark, final String bgColorHex) {
         activity.runOnUiThread(() -> activity.applySystemBarsTheme(isDark, bgColorHex));
     }

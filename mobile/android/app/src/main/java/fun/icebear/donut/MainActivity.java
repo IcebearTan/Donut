@@ -17,6 +17,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import org.json.JSONObject;
 
 /**
  * Shared Capacitor BridgeActivity for Donut & Will flavors.
@@ -136,6 +137,31 @@ public class MainActivity extends BridgeActivity {
         }
         lastRootBackPressAt = now;
         Toast.makeText(this, "再按一次返回桌面", Toast.LENGTH_SHORT).show();
+    }
+
+    public void emitUpdateProgress(final String state, final int percent, final String message) {
+        runOnUiThread(() -> {
+            WebView webView = bridge != null ? bridge.getWebView() : null;
+            if (webView == null) return;
+            try {
+                JSONObject payload = new JSONObject();
+                payload.put("state", state);
+                payload.put("percent", percent);
+                if (message != null) payload.put("message", message);
+                webView.evaluateJavascript(
+                    "window.__portalUpdateProgress&&window.__portalUpdateProgress(" + payload + ");",
+                    null
+                );
+            } catch (Exception ignored) {
+                // ignore serialization errors
+            }
+        });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        PortalApkUpdater.resumePendingInstallIfAllowed(this);
     }
 
     @Override
