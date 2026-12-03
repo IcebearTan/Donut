@@ -66,11 +66,11 @@ Both **Web/PWA** and **Android Capacitor Apps** live on the **single `main` trun
    - **UI / Business / I-land updates**: Deploy Web (`publish_cloud.ps1` / `publish_will_campus.ps1`) -> installed Android APKs pick up updates immediately without reinstalling.
    - **Native Shell updates** (icons, permissions, `MainActivity.java`, Gradle/Capacitor plugins, URL/HTTPS cutover): Rebuild dual-flavor APKs from `mobile/android` (`assembleDonutDebug assembleWillDebug` or tagged `android-v*` release builds).
 
-## 4. Cloud Constraints & Pre-ICP Rules (CRITICAL)
+## 4. Cloud Constraints & Production HTTPS Rules (CRITICAL)
 
 - **Host**: `root@43.139.111.113` (2 vCPU / 4 GB RAM; OpenClaw Gateway already uses ~1.9 GB RAM — keep Portal idle RAM lean and never load heavy ML models into the main Uvicorn process).
-- **Pre-ICP state**: Domain `icebear-yearning.fun` is awaiting public ICP filing (~mid-December). Users currently access via `http://43.139.111.113:8443`.
-  - **DO NOT** default `PORTAL_COOKIE_SECURE` to `1` in code or disable `:8443` until the user explicitly confirms ICP approval and HTTPS cutover.
+- **Production HTTPS (ICP approved)**: Donut is served exclusively over HTTPS at `https://icebear-yearning.fun` via Caddy automatic Let's Encrypt TLS (`www.icebear-yearning.fun` and legacy `http://:8443` permanently 301-redirect to `https://icebear-yearning.fun`).
+  - Cloud `couple-portal.service` runs with `PORTAL_COOKIE_SECURE=1`; keep code-level default driven by env (`PORTAL_COOKIE_SECURE`) so local `http://localhost` development & unit tests keep working.
 - **Deployment**: Never run `scripts/publish_cloud.ps1` or `scripts/publish_will_campus.ps1` unless explicitly requested. Never touch or overwrite `/var/lib/couple-space/portal` or `/opt/will/data` real user data.
 
 ## 5. Verification Commands

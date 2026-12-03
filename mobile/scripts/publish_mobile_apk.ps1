@@ -102,7 +102,7 @@ if ($Edition -eq "both" -or $Edition -eq "donut") {
         -SshHost "root@43.139.111.113" `
         -SshPort 22 `
         -RemoteDir "/var/lib/couple-space/portal/mobile-releases" `
-        -VerifyUrl "http://43.139.111.113:8443/portal-api/mobile/latest"
+        -VerifyUrl "https://icebear-yearning.fun/portal-api/mobile/latest"
 }
 
 if ($Edition -eq "both" -or $Edition -eq "will") {
