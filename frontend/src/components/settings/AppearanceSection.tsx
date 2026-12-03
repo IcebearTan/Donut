@@ -103,10 +103,12 @@ export function AppearanceSection({
 }: Props) {
   return (
     <div className="space-y-5 animate-msg-in">
-      <SectionHeader
-        title="外观与设备"
-        description="选择最舒适的阅读外观，或将 Donut 安装到设备主屏幕获得独立窗口体验"
-      />
+      <div className="hidden lg:block">
+        <SectionHeader
+          title="外观与设备"
+          description="选择最舒适的阅读外观，或将 Donut 安装到设备主屏幕获得独立窗口体验"
+        />
+      </div>
 
       <SettingsCard
         title="界面主题"

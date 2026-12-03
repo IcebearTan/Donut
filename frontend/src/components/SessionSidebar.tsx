@@ -20,6 +20,7 @@ import {
   PanelLeftClose,
   Pencil,
   Plus,
+  Settings,
   ShieldCheck,
   Sparkles,
   SquarePen,
@@ -32,6 +33,7 @@ import type { SettingsSection } from './ProfileSettingsView'
 import type { ThemePreference } from '../utils/theme'
 import { MobileDrawerShell } from './MobileDrawerShell'
 import { SlidingTabs } from './ui/SlidingTabs'
+import { BACK_PRIORITY, useBackHandler } from '../utils/nativeBridge'
 
 interface Props {
   user: UserProfile
@@ -66,6 +68,7 @@ interface Props {
   onOpenWorkbench: () => void
   onOpenVault: () => void
   showInstallApp?: boolean
+  hasAppUpdate?: boolean
   onInstallApp?: () => void
   onLogout: () => void
 }
@@ -126,6 +129,7 @@ export function SessionSidebar({
   onOpenWorkbench,
   onOpenVault,
   showInstallApp,
+  hasAppUpdate = false,
   onInstallApp,
   onLogout,
 }: Props) {
@@ -146,6 +150,27 @@ export function SessionSidebar({
   const desktopMenuRef = useRef<HTMLDivElement>(null)
   const mobileMenuRef = useRef<HTMLDivElement>(null)
   const sessionMenuRef = useRef<HTMLDivElement>(null)
+
+  useBackHandler(
+    Boolean(confirmDelete || sessionMenu || menuOpen),
+    () => {
+      if (confirmDelete) {
+        if (!busyAction) setConfirmDelete(null)
+        return true
+      }
+      if (sessionMenu) {
+        setSessionMenu(null)
+        setMovePickerOpen(false)
+        return true
+      }
+      if (menuOpen) {
+        setMenuOpen(false)
+        return true
+      }
+      return false
+    },
+    BACK_PRIORITY.MODAL,
+  )
 
   const assistantEmoji = user.assistant_emoji || '🍩'
   const assistantName = user.assistant_name || 'Donut'
@@ -653,191 +678,236 @@ export function SessionSidebar({
         )}
       </div>
 
-      {/* Bottom-left unified Account & Settings Popover — compact & balanced */}
+      {/* Bottom-left Account & Settings area:
+          - Mobile: non-interactive identity display with larger avatar + dedicated circular Settings button
+          - Desktop: compact popover menu trigger */}
       <div
         ref={isMobile ? mobileMenuRef : desktopMenuRef}
-        className={`px-2.5 pt-1.5 relative shrink-0 ${
-          isMobile ? 'pb-[max(0.5rem,env(safe-area-inset-bottom,0px))]' : 'pb-2'
+        className={`px-3 pt-2 relative shrink-0 ${
+          isMobile ? 'pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]' : 'px-2.5 pt-1.5 pb-2'
         }`}
         style={{ borderTop: '1px solid var(--border-subtle)' }}
       >
-        {menuOpen && (
+        {isMobile ? (
           <div
-            className="absolute left-2.5 right-2.5 bottom-[calc(100%+8px)] rounded-2xl p-2 z-50 animate-pop-up space-y-1.5"
-            style={{
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border-subtle)',
-              boxShadow: 'var(--shadow-md)',
-            }}
+            data-testid="mobile-sidebar-footer"
+            className="flex items-center justify-between gap-3 py-1"
+            style={{ color: 'var(--text-primary)' }}
           >
-            {/* Account Header -> Profile Overview */}
-            <button
-              type="button"
-              data-testid="menu-open-profile-overview"
-              onClick={() => {
-                setMenuOpen(false)
-                onOpenSettings('hub')
-                if (isMobile) onCloseMobile()
-              }}
-              className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left sidebar-row pressable cursor-pointer"
-              style={{
-                background: 'var(--bg-sidebar)',
-                border: '1px solid var(--border-subtle)',
-              }}
-            >
+            <div className="flex items-center gap-3 min-w-0">
               <span
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0"
+                className="w-10 h-10 rounded-full flex items-center justify-center text-xl shrink-0 select-none"
                 style={{
                   background: 'var(--bg-surface)',
                   border: '1px solid var(--border-subtle)',
+                  boxShadow: 'var(--shadow-sm)',
                 }}
               >
                 {user.avatar_emoji}
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[13.5px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
-                  {user.display_name}
-                </span>
-                <span className="block text-[11px] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  个人主页与年度足迹
-                </span>
+              <span className="truncate text-[15.5px] font-semibold tracking-tight leading-none">
+                {user.display_name}
               </span>
-              <ChevronRight size={14} className="shrink-0 opacity-60" style={{ color: 'var(--text-muted)' }} />
-            </button>
-
-            {/* Assistant Group */}
-            <div className="space-y-0.5 pt-0.5">
-              <div
-                className="px-2.5 pb-0.5 text-[10.5px] font-medium tracking-wider uppercase"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                专属助手
-              </div>
-              <button
-                type="button"
-                data-testid="menu-open-assistant-persona"
-                onClick={() => {
-                  setMenuOpen(false)
-                  onOpenSettings('assistant')
-                  if (isMobile) onCloseMobile()
-                }}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] sidebar-row cursor-pointer text-left"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                <Sparkles size={14} className="shrink-0 opacity-75" />
-                <span>人设与档案</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="menu-open-skills"
-                onClick={() => {
-                  setMenuOpen(false)
-                  onOpenSettings('skills')
-                  if (isMobile) onCloseMobile()
-                }}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] sidebar-row cursor-pointer text-left"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                <Layers size={14} className="shrink-0 opacity-75" />
-                <span>技能库</span>
-              </button>
             </div>
-
-            <div style={{ borderTop: '1px solid var(--border-subtle)' }} />
-
-            {/* Appearance & Account Group */}
-            <div className="space-y-1">
-              <SlidingTabs<ThemePreference>
-                role="radiogroup"
-                ariaLabel="外观模式"
-                layout="grid"
-                rounded="xl"
-                size="xs"
-                className="!p-0.5 !gap-0.5"
-                buttonClassName="py-1.5 px-1 !gap-1 text-[11.5px] pressable"
-                value={theme}
-                onChange={onSetTheme}
-                items={[
-                  { id: 'light', label: '浅色', icon: <Sun size={12} /> },
-                  { id: 'system', label: '自动', icon: <Monitor size={12} /> },
-                  { id: 'dark', label: '深色', icon: <Moon size={12} /> },
-                ]}
-              />
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false)
-                  onOpenSettings('account')
-                  if (isMobile) onCloseMobile()
-                }}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] sidebar-row cursor-pointer text-left"
-                style={{ color: 'var(--text-primary)' }}
-              >
-                <ShieldCheck size={14} className="shrink-0 opacity-75" />
-                <span>账号与安全</span>
-              </button>
-
-              {showInstallApp && onInstallApp && (
-                <button
-                  type="button"
-                  data-testid="pwa-install-menu-btn"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    onInstallApp()
-                    if (isMobile) onCloseMobile()
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] sidebar-row cursor-pointer text-left"
-                  style={{ color: 'var(--text-primary)' }}
-                >
-                  <Download size={14} className="shrink-0 opacity-75" />
-                  <span>安装为独立应用</span>
-                </button>
-              )}
-            </div>
-
-            <div style={{ borderTop: '1px solid var(--border-subtle)' }} />
 
             <button
               type="button"
+              data-testid="mobile-sidebar-settings-btn"
               onClick={() => {
-                setMenuOpen(false)
-                onLogout()
+                onOpenSettings('hub')
+                onCloseMobile()
               }}
-              className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] sidebar-row cursor-pointer text-left"
-              style={{ color: 'var(--danger)' }}
+              title="个人中心与设置"
+              aria-label="个人中心与设置"
+              className="relative w-10 h-10 rounded-full flex items-center justify-center sidebar-row pressable cursor-pointer shrink-0"
+              style={{ color: 'var(--text-secondary)' }}
             >
-              <LogOut size={14} className="shrink-0 opacity-85" />
-              <span>退出登录</span>
+              <Settings size={21} strokeWidth={1.9} />
+              {hasAppUpdate && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-2 right-2 w-2 h-2 rounded-full"
+                  style={{ background: 'var(--danger)' }}
+                />
+              )}
             </button>
           </div>
-        )}
+        ) : (
+          <>
+            {menuOpen && (
+              <div
+                className="absolute left-2.5 right-2.5 bottom-[calc(100%+8px)] rounded-2xl p-2 z-50 animate-pop-up space-y-1.5"
+                style={{
+                  background: 'var(--bg-surface)',
+                  border: '1px solid var(--border-subtle)',
+                  boxShadow: 'var(--shadow-md)',
+                }}
+              >
+                {/* Account Header -> Active Calendar */}
+                <button
+                  type="button"
+                  data-testid="menu-open-profile-overview"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onOpenSettings('hub')
+                  }}
+                  className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left sidebar-row pressable cursor-pointer"
+                  style={{
+                    background: 'var(--bg-sidebar)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  <span
+                    className="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0"
+                    style={{
+                      background: 'var(--bg-surface)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    {user.avatar_emoji}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13.5px] font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                      {user.display_name}
+                    </span>
+                    <span className="block text-[11px] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                      个人中心与活跃日历
+                    </span>
+                  </span>
+                  <ChevronRight size={14} className="shrink-0 opacity-60" style={{ color: 'var(--text-muted)' }} />
+                </button>
 
-        <button
-          type="button"
-          onClick={() => setMenuOpen((v) => !v)}
-          data-testid="user-menu-trigger"
-          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl sidebar-row cursor-pointer"
-          style={{
-            background: menuOpen ? 'var(--bg-hover)' : 'transparent',
-            color: 'var(--text-primary)',
-          }}
-        >
-          <span className="flex items-center gap-2.5 min-w-0">
-            <span
-              className="w-7 h-7 rounded-full flex items-center justify-center text-sm shrink-0"
+                {/* Assistant Group */}
+                <div className="space-y-0.5 pt-0.5">
+                  <div
+                    className="px-2.5 pb-0.5 text-[10.5px] font-medium tracking-wider uppercase"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    专属助手
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="menu-open-assistant-persona"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onOpenSettings('assistant')
+                    }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] sidebar-row cursor-pointer text-left"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    <Sparkles size={14} className="shrink-0 opacity-75" />
+                    <span>人设与档案</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="menu-open-skills"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onOpenSettings('skills')
+                    }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] sidebar-row cursor-pointer text-left"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    <Layers size={14} className="shrink-0 opacity-75" />
+                    <span>技能库</span>
+                  </button>
+                </div>
+
+                <div style={{ borderTop: '1px solid var(--border-subtle)' }} />
+
+                {/* Appearance & Account Group */}
+                <div className="space-y-1">
+                  <SlidingTabs<ThemePreference>
+                    role="radiogroup"
+                    ariaLabel="外观模式"
+                    layout="grid"
+                    rounded="xl"
+                    size="xs"
+                    className="!p-0.5 !gap-0.5"
+                    buttonClassName="py-1.5 px-1 !gap-1 text-[11.5px] pressable"
+                    value={theme}
+                    onChange={onSetTheme}
+                    items={[
+                      { id: 'light', label: '浅色', icon: <Sun size={12} /> },
+                      { id: 'system', label: '自动', icon: <Monitor size={12} /> },
+                      { id: 'dark', label: '深色', icon: <Moon size={12} /> },
+                    ]}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false)
+                      onOpenSettings('account')
+                    }}
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] sidebar-row cursor-pointer text-left"
+                    style={{ color: 'var(--text-primary)' }}
+                  >
+                    <ShieldCheck size={14} className="shrink-0 opacity-75" />
+                    <span>账号与安全</span>
+                  </button>
+
+                  {showInstallApp && onInstallApp && (
+                    <button
+                      type="button"
+                      data-testid="pwa-install-menu-btn"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        onInstallApp()
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] sidebar-row cursor-pointer text-left"
+                      style={{ color: 'var(--text-primary)' }}
+                    >
+                      <Download size={14} className="shrink-0 opacity-75" />
+                      <span>安装为独立应用</span>
+                    </button>
+                  )}
+                </div>
+
+                <div style={{ borderTop: '1px solid var(--border-subtle)' }} />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onLogout()
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] sidebar-row cursor-pointer text-left"
+                  style={{ color: 'var(--danger)' }}
+                >
+                  <LogOut size={14} className="shrink-0 opacity-85" />
+                  <span>退出登录</span>
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              data-testid="user-menu-trigger"
+              className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl sidebar-row cursor-pointer"
               style={{
-                background: 'var(--bg-elevated)',
-                border: '1px solid var(--border-subtle)',
+                background: menuOpen ? 'var(--bg-hover)' : 'transparent',
+                color: 'var(--text-primary)',
               }}
             >
-              {user.avatar_emoji}
-            </span>
-            <span className="truncate text-[14px] font-medium leading-none">{user.display_name}</span>
-          </span>
-          <MoreHorizontal size={15} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
-        </button>
+              <span className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-sm shrink-0"
+                  style={{
+                    background: 'var(--bg-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                  }}
+                >
+                  {user.avatar_emoji}
+                </span>
+                <span className="truncate text-[14px] font-medium leading-none">{user.display_name}</span>
+              </span>
+              <MoreHorizontal size={15} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
+            </button>
+          </>
+        )}
       </div>
     </aside>
   )

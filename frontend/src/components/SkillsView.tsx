@@ -250,7 +250,7 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
       >
         {/* Page Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="space-y-1">
+          <div className={`space-y-1 ${embedded ? 'hidden lg:block' : ''}`}>
             <div className="flex items-center gap-2.5 flex-wrap">
               {embedded ? (
                 <h2 className="text-[17px] font-semibold tracking-tight">技能库</h2>

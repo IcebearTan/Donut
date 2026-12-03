@@ -15,7 +15,7 @@ import {
 import type { AnnualActivityResponse, UserProfile } from '../../api/client'
 import { EDITION_CONFIG } from '../../edition'
 import type { AppUpdateController } from '../../hooks/useAppUpdate'
-import { PORTAL_WEB_VERSION } from '../../utils/nativeBridge'
+import { PORTAL_WEB_VERSION, BACK_PRIORITY, useBackHandler } from '../../utils/nativeBridge'
 import type { ThemePreference } from '../../utils/theme'
 import type { SettingsSection } from '../ProfileSettingsView'
 
@@ -70,6 +70,15 @@ export function MobileSettingsHub({
   const summary = activity?.summary
   const assistantName = user.assistant_name || EDITION_CONFIG.brandName
 
+  useBackHandler(
+    confirmLogout,
+    () => {
+      setConfirmLogout(false)
+      return true
+    },
+    BACK_PRIORITY.MODAL,
+  )
+
   const versionSummary = updater.nativeInfo
     ? `v${updater.nativeInfo.versionName}`
     : updater.isNative
@@ -82,7 +91,7 @@ export function MobileSettingsHub({
       rows: [
         {
           id: 'overview',
-          label: '个人主页与足迹',
+          label: '活跃日历',
           value: summary ? `活跃 ${summary.active_days} 天` : undefined,
           icon: CalendarDays,
           iconBg: 'var(--notion-emerald-bg)',
@@ -91,7 +100,7 @@ export function MobileSettingsHub({
         },
         {
           id: 'vault',
-          label: '隔离文件仓',
+          label: '文件仓',
           value: summary ? `${summary.vault_files_count} 个文件` : undefined,
           icon: FolderArchive,
           iconBg: 'var(--notion-blue-bg)',
@@ -180,9 +189,9 @@ export function MobileSettingsHub({
   return (
     <div className="space-y-5 animate-msg-in" data-testid="mobile-settings-hub">
       {/* Centered Hero Profile Identity (Doubao-inspired) */}
-      <section className="flex flex-col items-center text-center pt-2 pb-1">
+      <section className="flex flex-col items-center text-center pt-1 pb-2">
         <div
-          className="w-20 h-20 rounded-full flex items-center justify-center text-4xl select-none"
+          className="w-24 h-24 rounded-full flex items-center justify-center text-5xl select-none"
           style={{
             background: 'var(--bg-surface)',
             border: '1px solid var(--border-subtle)',
@@ -191,10 +200,7 @@ export function MobileSettingsHub({
         >
           {user.avatar_emoji}
         </div>
-        <h2 className="mt-3 text-[20px] font-semibold tracking-tight">{user.display_name}</h2>
-        <p className="mt-0.5 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
-          {EDITION_CONFIG.brandName} · 专属助手 {assistantName}
-        </p>
+        <h2 className="mt-3.5 text-[24px] font-bold tracking-tight leading-snug">{user.display_name}</h2>
 
         {summary && (
           <button

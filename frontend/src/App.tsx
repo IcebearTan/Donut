@@ -17,16 +17,24 @@ import {
   type WorkbenchModuleItem,
 } from './api/client'
 import { DonutLogo } from './components/DonutLogo'
+import { MobileTopBar } from './components/MobileTopBar'
 import { SessionSidebar } from './components/SessionSidebar'
 import { ChatView } from './components/ChatView'
 import { CompanionPanel, type LiveStreamState } from './components/CompanionPanel'
 import { NotificationStack } from './components/NotificationStack'
 import { PortalToast } from './components/PortalToast'
+import type { SettingsSection } from './components/ProfileSettingsView'
 import { EDITION_CONFIG, IS_WILL } from './edition'
 import { useAppUpdate } from './hooks/useAppUpdate'
 import { usePortalRealtime } from './hooks/usePortalRealtime'
 import { BACK_PRIORITY, isNativeApp, useBackHandler } from './utils/nativeBridge'
-import { PORTAL_BUILTIN_APP_IDS, usePortalRoute } from './utils/portalRoute'
+import {
+  PORTAL_BUILTIN_APP_IDS,
+  emitVaultUpdated,
+  getSettingsSectionTitle,
+  getWorkbenchModuleTitle,
+  usePortalRoute,
+} from './utils/portalRoute'
 import { usePortalTheme } from './utils/theme'
 
 const AuthGateView = IS_WILL
@@ -99,6 +107,11 @@ export function App() {
   // Navigation state is mirrored to the URL hash so a refresh / back / forward keeps the view.
   const [route, navigateTo] = usePortalRoute()
   const { appId: activeAppId, workbenchModule, settingsSection } = route
+  const [vaultReturnTo, setVaultReturnTo] = useState<
+    | { appId: 'settings'; settingsSection: SettingsSection }
+    | { appId: 'workbench'; workbenchModule: string | null }
+    | null
+  >(null)
   const [externalLaunchUrl, setExternalLaunchUrl] = useState<string | null>(null)
   const [ledgerEnabled, setLedgerEnabled] = useState(false)
   const [quickLedgerOpen, setQuickLedgerOpen] = useState(false)
@@ -185,11 +198,45 @@ export function App() {
     BACK_PRIORITY.DRAWER,
   )
 
+  useEffect(() => {
+    if (activeAppId !== 'vault' && vaultReturnTo !== null) {
+      setVaultReturnTo(null)
+    }
+  }, [activeAppId, vaultReturnTo])
+
+  const openVault = useCallback(
+    (
+      returnTarget:
+        | { appId: 'settings'; settingsSection: SettingsSection }
+        | { appId: 'workbench'; workbenchModule: string | null }
+        | null = null,
+    ) => {
+      setVaultReturnTo(returnTarget)
+      navigateTo({ appId: 'vault' })
+    },
+    [navigateTo],
+  )
+
+  const handleVaultBack = useCallback(() => {
+    if (!vaultReturnTo) return
+    const target = vaultReturnTo
+    setVaultReturnTo(null)
+    navigateTo(target, true)
+  }, [navigateTo, vaultReturnTo])
+
   useBackHandler(
     activeAppId !== 'donut',
     () => {
+      if (activeAppId === 'vault' && vaultReturnTo) {
+        handleVaultBack()
+        return true
+      }
       if (activeAppId === 'workbench' && workbenchModule) {
         navigateTo({ appId: 'workbench', workbenchModule: null }, true)
+        return true
+      }
+      if (activeAppId === 'settings' && settingsSection !== 'hub' && window.innerWidth < 1024) {
+        navigateTo({ appId: 'settings', settingsSection: 'hub' }, true)
         return true
       }
       navigateTo({ appId: 'donut' }, true)
@@ -1264,6 +1311,7 @@ export function App() {
         abortRef.current = null
       }
       refreshStatus()
+      emitVaultUpdated()
     }
   }
 
@@ -1425,7 +1473,10 @@ export function App() {
             quickLedgerOpen ||
             briefingDrawerIssueId ||
             projectModal.open ||
-            pwaModalOpen,
+            pwaModalOpen ||
+            (activeAppId === 'settings' && settingsSection !== 'hub') ||
+            (activeAppId === 'vault' && vaultReturnTo) ||
+            (activeAppId === 'workbench' && workbenchModule),
         )}
         onToggleDesktop={() => setDesktopSidebarOpen((v) => !v)}
         onOpenMobile={() => setMobileSidebarOpen(true)}
@@ -1446,8 +1497,9 @@ export function App() {
         onOpenSettings={(sec) => navigateTo({ appId: 'settings', settingsSection: sec })}
         // The sidebar always lands on the hub overview, even when already inside a module.
         onOpenWorkbench={() => navigateTo({ appId: 'workbench', workbenchModule: null })}
-        onOpenVault={() => navigateTo({ appId: 'vault' })}
+        onOpenVault={() => openVault(null)}
         showInstallApp={!standalone}
+        hasAppUpdate={appUpdater.hasUpdate}
         onInstallApp={() => setPwaModalOpen(true)}
         onLogout={handleLogout}
       />
@@ -1476,50 +1528,40 @@ export function App() {
         {/* Native-grade mobile top bar:
             - Chat view ('donut'): taller, mathematically centered larger Donut hero avatar, borderless top-down gradient fade
             - I-land ('iland'): hidden for full-screen immersion (I-land has its own depart & return-to-Donut flow)
-            - Full pages ('vault' / 'workbench' / 'settings' / other external apps): crisp borderless/minimal header with page title */}
+            - Settings hub: borderless, action-only circular menu button (no title, no divider)
+            - Secondary views (Settings detail / Vault from Settings or Workbench / Workbench sub-module): circular back arrow (no text) + centered page title */}
         {activeAppId !== 'donut' ? (
           activeExternalApp?.id === 'iland' ? null : (
-            <div
-              className="lg:hidden safe-pt shrink-0 relative z-10"
-              style={{
-                background: 'var(--bg-page)',
-                borderBottom: '1px solid var(--border-subtle)',
-              }}
-            >
-              <div className="h-12 px-3 grid grid-cols-[1fr_auto_1fr] items-center">
-                <button
-                  type="button"
-                  onClick={() => setMobileSidebarOpen(true)}
-                  data-testid="mobile-menu-btn"
-                  aria-label="打开侧边栏"
-                  className="justify-self-start w-9 h-9 rounded-full flex items-center justify-center sidebar-row pressable cursor-pointer"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  <Menu size={19} />
-                </button>
-
-                <div className="justify-self-center flex items-center gap-1.5 min-w-0">
-                  {activeExternalApp ? (
-                    <>
-                      <span className="text-base leading-none shrink-0">{activeExternalApp.emoji}</span>
-                      <span className="text-[14.5px] font-semibold tracking-tight truncate">
-                        {activeExternalApp.shortName}
-                      </span>
-                    </>
-                  ) : (
+            <MobileTopBar
+              onOpenMenu={() => setMobileSidebarOpen(true)}
+              onBack={
+                activeAppId === 'settings' && settingsSection !== 'hub'
+                  ? () => navigateTo({ appId: 'settings', settingsSection: 'hub' }, true)
+                  : activeAppId === 'vault' && vaultReturnTo
+                    ? handleVaultBack
+                    : activeAppId === 'workbench' && workbenchModule
+                      ? () => navigateTo({ appId: 'workbench', workbenchModule: null }, true)
+                      : undefined
+              }
+              title={
+                activeExternalApp ? (
+                  <>
+                    <span className="text-base leading-none shrink-0">{activeExternalApp.emoji}</span>
                     <span className="text-[15px] font-semibold tracking-tight truncate">
-                      {activeAppId === 'workbench'
-                        ? '工作台'
-                        : activeAppId === 'vault'
-                          ? '我的文件仓'
-                          : '个人主页与设置'}
+                      {activeExternalApp.shortName}
                     </span>
-                  )}
-                </div>
-
-                <div />
-              </div>
-            </div>
+                  </>
+                ) : activeAppId === 'settings' ? (
+                  settingsSection === 'hub'
+                    ? undefined
+                    : getSettingsSectionTitle(settingsSection, EDITION_CONFIG.brandName)
+                ) : activeAppId === 'vault' ? (
+                  '文件仓'
+                ) : activeAppId === 'workbench' ? (
+                  getWorkbenchModuleTitle(workbenchModule)
+                ) : undefined
+              }
+            />
           )
         ) : (
           <header
@@ -1626,7 +1668,7 @@ export function App() {
               onModulesUpdated={syncLedgerEnabled}
               briefingIssueId={archiveFocusIssueId}
               onChatWithBriefing={handleQuoteBriefingToChat}
-              onOpenVault={() => navigateTo({ appId: 'vault' })}
+              onOpenVault={() => openVault({ appId: 'workbench', workbenchModule })}
               onToast={showToast}
               onChanged={() => refreshStatus()}
             />
@@ -1650,7 +1692,9 @@ export function App() {
                 setUser(u)
                 refreshStatus()
               }}
-              onNavigateVault={() => navigateTo({ appId: 'vault' })}
+              onNavigateVault={() =>
+                openVault({ appId: 'settings', settingsSection: settingsSection === 'hub' ? 'hub' : settingsSection })
+              }
               onTeachInChat={() => handleSelectMainSession()}
               onChanged={() => refreshStatus()}
               onToast={showToast}
@@ -1707,7 +1751,7 @@ export function App() {
               onOpenCron={() => navigateTo({ appId: 'workbench', workbenchModule: 'cron' })}
               onOpenBriefings={() => navigateTo({ appId: 'workbench', workbenchModule: 'briefings' })}
               onOpenBriefingIssue={(issueId) => setBriefingDrawerIssueId(issueId)}
-              onOpenVault={() => navigateTo({ appId: 'vault' })}
+              onOpenVault={() => openVault(null)}
             />
           </div>
         )}

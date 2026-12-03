@@ -125,10 +125,12 @@ export function AccountSecuritySection({ user, onUserUpdated, onToast, onLogout 
 
   return (
     <div className="space-y-5 animate-msg-in">
-      <SectionHeader
-        title="账号与安全"
-        description="管理你的登录身份卡片、个人头像与访问暗号"
-      />
+      <div className="hidden lg:block">
+        <SectionHeader
+          title="账号与安全"
+          description="管理你的登录身份卡片、个人头像与访问暗号"
+        />
+      </div>
 
       {/* Profile Identity Card */}
       <form onSubmit={handleSaveProfile}>

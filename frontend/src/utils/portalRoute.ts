@@ -31,10 +31,50 @@ const SETTINGS_SECTIONS: readonly SettingsSection[] = [
 const ROUTE_STORAGE_KEY = 'donut_portal_route_v1'
 
 export const LEDGER_UPDATED_EVENT = 'donut:ledger-updated'
+export const VAULT_UPDATED_EVENT = 'donut:vault-updated'
 
 /** Tells the visible Ledger views (and the Workbench hub) that entries were added from elsewhere. */
 export function emitLedgerUpdated(): void {
   window.dispatchEvent(new CustomEvent(LEDGER_UPDATED_EVENT))
+}
+
+/** Tells any mounted Vault view to silently revalidate its files & folders. */
+export function emitVaultUpdated(): void {
+  window.dispatchEvent(new CustomEvent(VAULT_UPDATED_EVENT))
+}
+
+export function getSettingsSectionTitle(section: SettingsSection, brandName: string): string {
+  switch (section) {
+    case 'overview':
+      return '活跃日历'
+    case 'assistant':
+      return '专属助手人设'
+    case 'skills':
+      return '技能库与规则'
+    case 'appearance':
+      return '外观与主题'
+    case 'account':
+      return '账号与安全'
+    case 'about':
+      return `关于 ${brandName}`
+    default:
+      return ''
+  }
+}
+
+const WORKBENCH_MODULE_TITLES: Record<string, string> = {
+  focus: '专注清单',
+  cron: '定时任务',
+  reimbursements: '报销账本',
+  ledger: '记账本',
+  pomodoro: '番茄钟',
+  briefings: '时光简报',
+  cockpit: '全局驾驶舱',
+}
+
+export function getWorkbenchModuleTitle(moduleId: string | null): string {
+  if (!moduleId) return '工作台'
+  return WORKBENCH_MODULE_TITLES[moduleId] || '工作台'
 }
 
 function decode(part: string): string {

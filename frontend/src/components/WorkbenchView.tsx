@@ -11,6 +11,7 @@ import { ModuleManagerModal } from './workbench/ModuleManagerModal'
 import { WorkbenchBreadcrumb } from './workbench/WorkbenchBreadcrumb'
 import { CORE_FALLBACK } from './workbench/coreModules'
 import { WorkbenchHub } from './workbench/WorkbenchHub'
+import { BACK_PRIORITY, useBackHandler } from '../utils/nativeBridge'
 
 const LazyCronView = EDITION_CONFIG.enableCron
   ? lazy(() => import('./CronView').then((m) => ({ default: m.CronView })))
@@ -65,6 +66,15 @@ export function WorkbenchView({
   const [managerOpen, setManagerOpen] = useState(false)
   const [hubVisitKey, setHubVisitKey] = useState(0)
   const prevModuleRef = useRef<string | null>(activeModule)
+
+  useBackHandler(
+    managerOpen,
+    () => {
+      if (!savingMods) setManagerOpen(false)
+      return true
+    },
+    BACK_PRIORITY.MODAL,
+  )
 
   useEffect(() => {
     if (prevModuleRef.current !== null && activeModule === null) {

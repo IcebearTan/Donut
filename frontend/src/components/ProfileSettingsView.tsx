@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
-  ArrowLeft,
   CalendarDays,
   Info,
   Layers,
@@ -59,7 +58,7 @@ interface NavGroup {
 const NAV_GROUPS: NavGroup[] = [
   {
     heading: '空间与足迹',
-    items: [{ id: 'overview', label: '个人主页', icon: CalendarDays }],
+    items: [{ id: 'overview', label: '活跃日历', icon: CalendarDays }],
   },
   {
     heading: '专属助手',
@@ -81,8 +80,8 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ]
 
-const SECTION_TITLES: Record<DetailSection, string> = {
-  overview: '个人主页与足迹',
+export const SETTINGS_SECTION_TITLES: Record<DetailSection, string> = {
+  overview: '活跃日历',
   assistant: '专属助手人设',
   skills: '技能库与规则',
   appearance: '外观与主题',
@@ -160,14 +159,9 @@ export function ProfileSettingsView({
       case 'overview':
         return (
           <ProfileOverviewSection
-            user={user}
             activity={activity}
             loadingActivity={loadingActivity}
             onSelectYear={setSelectedYear}
-            onOpenAssistant={() => selectSection('assistant')}
-            onOpenSkills={() => selectSection('skills')}
-            onNavigateVault={onNavigateVault}
-            onOpenChat={onTeachInChat}
           />
         )
       case 'assistant':
@@ -215,8 +209,8 @@ export function ProfileSettingsView({
 
   return (
     <div data-testid="profile-settings-page" className="chat-scroll flex-1 min-h-0 overflow-y-auto">
-      {/* Mobile (< lg): Native grouped-card Hub <-> Drill-down Detail view */}
-      <div className="lg:hidden max-w-2xl mx-auto px-4 pt-4 pb-16">
+      {/* Mobile (< lg): Native grouped-card Hub <-> Dedicated full-screen Detail view (header owned by MobileTopBar) */}
+      <div className="lg:hidden max-w-2xl mx-auto px-4 pt-2 pb-16">
         {section === 'hub' ? (
           <MobileSettingsHub
             user={user}
@@ -230,28 +224,7 @@ export function ProfileSettingsView({
             onLogout={onLogout}
           />
         ) : (
-          <div className="space-y-4">
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                data-testid="mobile-settings-back-btn"
-                onClick={() => selectSection('hub')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] font-medium sidebar-row pressable cursor-pointer"
-                style={{
-                  background: 'var(--bg-surface)',
-                  color: 'var(--text-primary)',
-                  border: '1px solid var(--border-subtle)',
-                }}
-              >
-                <ArrowLeft size={14} />
-                <span>返回</span>
-              </button>
-              <h2 className="text-[16px] font-semibold tracking-tight truncate">
-                {SECTION_TITLES[section]}
-              </h2>
-            </div>
-            {renderDetailSection(section)}
-          </div>
+          renderDetailSection(section)
         )}
       </div>
 

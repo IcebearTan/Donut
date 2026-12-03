@@ -124,10 +124,12 @@ export function AssistantPersonaSection({ user, onUserUpdated, onToast }: Props)
 
   return (
     <form onSubmit={handleSave} className="space-y-5 animate-msg-in">
-      <SectionHeader
-        title="助手人设与长期档案"
-        description={`仅作用于 ${user.display_name} 的专属助手，与另一半的人设、长期记忆和技能完全独立隔离`}
-      />
+      <div className="hidden lg:block">
+        <SectionHeader
+          title="助手人设与长期档案"
+          description={`仅作用于 ${user.display_name} 的专属助手，与另一半的人设、长期记忆和技能完全独立隔离`}
+        />
+      </div>
 
       <InlineErrorBanner message={err} />
 

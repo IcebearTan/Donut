@@ -1,121 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2 } from 'lucide-react'
-import type { ActivityDayItem, AnnualActivityResponse } from '../../api/client'
+import { useEffect, useMemo, useState } from 'react'
+import { CalendarDays, ChevronLeft, ChevronRight, LayoutGrid, Loader2 } from 'lucide-react'
+import type { AnnualActivityResponse } from '../../api/client'
 import { SlidingTabs } from '../ui/SlidingTabs'
+import { AnnualMiniHeatmap } from './AnnualMiniHeatmap'
+import {
+  METRIC_UNITS,
+  WEEKDAY_LABELS,
+  buildMonthCells,
+  computeCutoffs,
+  formatChineseDate,
+  getMetricValue,
+  resolveLevel,
+  type HeatmapMetric,
+} from './activityHelpers'
 
-const MONTH_LABELS = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月']
-
-type HeatmapMetric = 'score' | 'turns' | 'tasks'
-
-interface CalendarCell {
-  date: string
-  inYear: boolean
-}
-
-/** Minimum floor cutoffs [L1_max, L2_max, L3_max] so casual chat days never saturate to L4. */
-const METRIC_FLOOR_CUTOFFS: Record<HeatmapMetric, [number, number, number]> = {
-  score: [10, 28, 60],
-  turns: [4, 12, 26],
-  tasks: [5, 16, 36],
-}
-
-const METRIC_UNITS: Record<HeatmapMetric, string> = {
-  score: '活跃分',
-  turns: '轮对话',
-  tasks: '次任务',
-}
-
-function getMetricValue(day: ActivityDayItem | undefined, metric: HeatmapMetric): number {
-  if (!day) return 0
-  return metric === 'score' ? day.score : metric === 'turns' ? day.turns : day.tasks
-}
-
-function percentile(sorted: number[], p: number): number {
-  if (sorted.length === 0) return 0
-  const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor((sorted.length - 1) * p)))
-  return sorted[idx]
-}
-
-/**
- * Computes adaptive 4-level thresholds [t1, t2, t3] combining sensible floors with the user's
- * own annual distribution (P35 / P68 / P90), ensuring clear visual contrast across quiet,
- * regular, busy, and peak days.
- */
-function computeCutoffs(
-  days: Record<string, ActivityDayItem> | undefined,
-  metric: HeatmapMetric,
-): [number, number, number] {
-  const [f1, f2, f3] = METRIC_FLOOR_CUTOFFS[metric]
-  if (!days) return [f1, f2, f3]
-
-  const values = Object.values(days)
-    .map((d) => getMetricValue(d, metric))
-    .filter((v) => v > 0)
-    .sort((a, b) => a - b)
-
-  if (values.length < 4) return [f1, f2, f3]
-
-  const t1 = Math.max(f1, Math.round(percentile(values, 0.35)))
-  const t2 = Math.max(f2, t1 + 2, Math.round(percentile(values, 0.68)))
-  const t3 = Math.max(f3, t2 + 4, Math.round(percentile(values, 0.9)))
-  return [t1, t2, t3]
-}
-
-function resolveLevel(val: number, [t1, t2, t3]: [number, number, number]): 0 | 1 | 2 | 3 | 4 {
-  if (val <= 0) return 0
-  if (val <= t1) return 1
-  if (val <= t2) return 2
-  if (val <= t3) return 3
-  return 4
-}
-
-function buildYearWeeks(year: number): {
-  weeks: CalendarCell[][]
-  monthStarts: Array<{ weekIdx: number; label: string }>
-} {
-  const jan1 = new Date(Date.UTC(year, 0, 1))
-  const dec31 = new Date(Date.UTC(year, 11, 31))
-  const jan1Dow = (jan1.getUTCDay() + 6) % 7
-  const start = new Date(jan1)
-  start.setUTCDate(start.getUTCDate() - jan1Dow)
-
-  const dec31Dow = (dec31.getUTCDay() + 6) % 7
-  const end = new Date(dec31)
-  end.setUTCDate(end.getUTCDate() + (6 - dec31Dow))
-
-  const weeks: CalendarCell[][] = []
-  const monthStarts: Array<{ weekIdx: number; label: string }> = []
-  const seenMonths = new Set<number>()
-
-  const cur = new Date(start)
-  let weekIdx = 0
-  while (cur <= end) {
-    const week: CalendarCell[] = []
-    for (let d = 0; d < 7; d++) {
-      const y = cur.getUTCFullYear()
-      const m = cur.getUTCMonth()
-      const dom = cur.getUTCDate()
-      const inYear = y === year
-      const iso = `${y}-${String(m + 1).padStart(2, '0')}-${String(dom).padStart(2, '0')}`
-      if (inYear && dom <= 7 && !seenMonths.has(m)) {
-        seenMonths.add(m)
-        monthStarts.push({ weekIdx, label: MONTH_LABELS[m] })
-      }
-      week.push({ date: iso, inYear })
-      cur.setUTCDate(cur.getUTCDate() + 1)
-    }
-    weeks.push(week)
-    weekIdx++
-  }
-
-  return { weeks, monthStarts }
-}
-
-function formatChineseDate(iso: string): string {
-  const [y, m, d] = iso.split('-').map(Number)
-  if (!y || !m || !d) return iso
-  return `${y}年${m}月${d}日`
-}
+type CalendarViewMode = 'month' | 'year'
 
 interface Props {
   activity: AnnualActivityResponse | null
@@ -124,30 +23,66 @@ interface Props {
 }
 
 export function ActivityHeatmapCard({ activity, loading, onSelectYear }: Props) {
+  const now = new Date()
+  const [viewMode, setViewMode] = useState<CalendarViewMode>('month')
   const [metric, setMetric] = useState<HeatmapMetric>('score')
+  const [viewMonth, setViewMonth] = useState<number>(now.getMonth() + 1)
   const [selectedDate, setSelectedDate] = useState('')
-  const [hoveredDate, setHoveredDate] = useState<string | null>(null)
-  const scrollRef = useRef<HTMLDivElement>(null)
 
-  const calYear = activity?.year || new Date().getFullYear()
-  const { weeks, monthStarts } = useMemo(() => buildYearWeeks(calYear), [calYear])
+  const calYear = activity?.year || now.getFullYear()
+  const todayIso =
+    activity?.today ||
+    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const availableYears = activity?.available_years?.length ? activity.available_years : [calYear]
+  const minYear = Math.min(...availableYears, calYear)
+  const maxYear = Math.max(...availableYears, calYear)
+
+  const monthCells = useMemo(() => buildMonthCells(calYear, viewMonth), [calYear, viewMonth])
   const cutoffs = useMemo(() => computeCutoffs(activity?.days, metric), [activity?.days, metric])
 
   useEffect(() => {
     if (!activity) return
     setSelectedDate((prev) => (prev && prev.startsWith(`${activity.year}-`) ? prev : activity.today))
+    const parts = activity.today.split('-').map(Number)
+    if (parts[0] === activity.year && parts[1] >= 1 && parts[1] <= 12) {
+      setViewMonth((prev) => prev || parts[1])
+    }
   }, [activity])
 
-  useEffect(() => {
-    if (!activity || !scrollRef.current) return
-    const el = scrollRef.current
-    const monthNum = Number(activity.today.split('-')[1] || 12)
-    const ratio = Math.max(0, Math.min(1, (monthNum - 2) / 10))
-    el.scrollLeft = Math.max(0, (el.scrollWidth - el.clientWidth) * ratio)
-  }, [activity])
+  const canGoPrev =
+    viewMode === 'year' ? calYear > minYear : viewMonth > 1 || calYear > minYear
+  const canGoNext =
+    viewMode === 'year' ? calYear < maxYear : viewMonth < 12 || calYear < maxYear
 
-  const inspectedDate = hoveredDate || selectedDate
-  const inspectedInfo = inspectedDate ? activity?.days[inspectedDate] : undefined
+  function handlePrev() {
+    if (!canGoPrev) return
+    if (viewMode === 'year') {
+      onSelectYear(calYear - 1)
+      return
+    }
+    if (viewMonth > 1) {
+      setViewMonth((m) => m - 1)
+    } else if (calYear > minYear) {
+      setViewMonth(12)
+      onSelectYear(calYear - 1)
+    }
+  }
+
+  function handleNext() {
+    if (!canGoNext) return
+    if (viewMode === 'year') {
+      onSelectYear(calYear + 1)
+      return
+    }
+    if (viewMonth < 12) {
+      setViewMonth((m) => m + 1)
+    } else if (calYear < maxYear) {
+      setViewMonth(1)
+      onSelectYear(calYear + 1)
+    }
+  }
+
+  const inspectedInfo = selectedDate ? activity?.days[selectedDate] : undefined
   const unit = METRIC_UNITS[metric]
   const legendRanges = [
     `0 ${unit}`,
@@ -160,189 +95,157 @@ export function ActivityHeatmapCard({ activity, loading, onSelectYear }: Props) 
   return (
     <section
       data-testid="annual-heatmap"
-      className="rounded-2xl p-5 sm:p-6 space-y-4"
+      className="rounded-2xl p-4 sm:p-6 space-y-4"
       style={{
         background: 'var(--bg-surface)',
         border: '1px solid var(--border-subtle)',
         boxShadow: 'var(--shadow-card)',
       }}
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h3 className="text-[15px] font-semibold tracking-tight flex items-center gap-2">
-            <span>{calYear} 年度活跃日历</span>
-            {loading && <Loader2 size={13} className="animate-spin opacity-60" />}
-          </h3>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-            悬停预览当日记录，点击方格锁定查看对话与任务详情
-          </p>
+      {/* Top Bar: Left Month/Year Switcher + Right Metric Tabs */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1 min-w-0">
+          <button
+            type="button"
+            disabled={!canGoPrev}
+            onClick={handlePrev}
+            aria-label={viewMode === 'year' ? '上一年' : '上个月'}
+            className="w-7 h-7 rounded-full flex items-center justify-center sidebar-row pressable cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <ChevronLeft size={16} />
+          </button>
+          <span className="text-[14.5px] sm:text-[15.5px] font-semibold tracking-tight tabular-nums whitespace-nowrap select-none">
+            {viewMode === 'year' ? `${calYear}年` : `${calYear}年${viewMonth}月`}
+          </span>
+          <button
+            type="button"
+            disabled={!canGoNext}
+            onClick={handleNext}
+            aria-label={viewMode === 'year' ? '下一年' : '下个月'}
+            className="w-7 h-7 rounded-full flex items-center justify-center sidebar-row pressable cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed shrink-0"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            <ChevronRight size={16} />
+          </button>
+          {loading && <Loader2 size={13} className="animate-spin opacity-55 ml-0.5 shrink-0" />}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <SlidingTabs<HeatmapMetric>
-            rounded="xl"
-            size="sm"
-            className="!p-0.5"
-            buttonClassName="!py-1"
-            value={metric}
-            onChange={setMetric}
-            items={[
-              { id: 'score', label: '综合' },
-              { id: 'turns', label: '对话' },
-              { id: 'tasks', label: '任务' },
-            ]}
-          />
-
-          {activity && activity.available_years.length > 1 && (
-            <select
-              value={calYear}
-              onChange={(e) => onSelectYear(Number(e.target.value))}
-              className="px-2.5 py-1.5 rounded-xl text-xs outline-none cursor-pointer"
-              style={{
-                background: 'var(--bg-elevated)',
-                color: 'var(--text-primary)',
-                border: '1px solid var(--border-subtle)',
-              }}
-            >
-              {activity.available_years.map((yr) => (
-                <option key={yr} value={yr}>
-                  {yr} 年
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
+        <SlidingTabs<HeatmapMetric>
+          rounded="xl"
+          size="xs"
+          className="!p-0.5 shrink-0"
+          buttonClassName="!px-2 sm:!px-2.5 !py-1 text-[11.5px]"
+          value={metric}
+          onChange={setMetric}
+          items={[
+            { id: 'score', label: '综合' },
+            { id: 'turns', label: '对话' },
+            { id: 'tasks', label: '任务' },
+          ]}
+        />
       </div>
 
-      {/* Heatmap Grid */}
-      <div
-        ref={scrollRef}
-        className="overflow-x-auto pb-1.5"
-        onMouseLeave={() => setHoveredDate(null)}
-      >
-        <div className="inline-flex flex-col gap-1.5 min-w-max p-1">
-          <div className="flex items-center pl-7 relative h-4 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            {monthStarts.map((ms) => (
-              <span
-                key={`${ms.label}-${ms.weekIdx}`}
-                style={{
-                  position: 'absolute',
-                  left: `${28 + ms.weekIdx * 16}px`,
-                }}
-              >
-                {ms.label}
+      {/* Calendar Body: Monthly Grid (Default) OR One-Screen Annual Mini-Heatmap */}
+      {viewMode === 'month' ? (
+        <div className="space-y-2" data-testid="monthly-active-calendar">
+          <div
+            className="grid grid-cols-7 gap-1.5 sm:gap-2 text-center text-[11px] font-medium select-none"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {WEEKDAY_LABELS.map((wd) => (
+              <span key={wd} className="py-0.5">
+                {wd}
               </span>
             ))}
           </div>
 
-          <div className="flex gap-2">
-            <div
-              className="flex flex-col justify-between text-[10.5px] py-0.5 w-5 shrink-0 select-none"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <span>一</span>
-              <span className="opacity-0">二</span>
-              <span>三</span>
-              <span className="opacity-0">四</span>
-              <span>五</span>
-              <span className="opacity-0">六</span>
-              <span>日</span>
-            </div>
+          <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+            {monthCells.map((cell) => {
+              if (!cell.date || cell.day === null) {
+                return <div key={cell.key} className="aspect-square max-h-11" aria-hidden="true" />
+              }
 
-            <div className="flex gap-[4px]">
-              {weeks.map((week, wIdx) => (
-                <div key={wIdx} className="flex flex-col gap-[4px]">
-                  {week.map((cell) => {
-                    if (!cell.inYear) {
-                      return <div key={cell.date} className="w-[12px] h-[12px]" />
-                    }
-                    const info = activity?.days[cell.date]
-                    const val = getMetricValue(info, metric)
-                    const lvl = resolveLevel(val, cutoffs)
-                    const isSelected = selectedDate === cell.date
-                    const isHovered = hoveredDate === cell.date
-                    const isToday = activity?.today === cell.date
+              const info = activity?.days[cell.date]
+              const val = getMetricValue(info, metric)
+              const lvl = resolveLevel(val, cutoffs)
+              const isSelected = selectedDate === cell.date
+              const isToday = todayIso === cell.date
 
-                    const cellShadow = isSelected
-                      ? '0 0 0 1.5px var(--bg-surface), 0 0 0 3px var(--text-primary)'
-                      : isHovered
-                        ? '0 0 0 1.5px var(--bg-surface), 0 0 0 2.5px var(--border-strong)'
-                        : isToday
-                          ? 'inset 0 0 0 1.25px color-mix(in srgb, var(--text-primary) 42%, transparent)'
-                          : 'inset 0 0 0 0.5px color-mix(in srgb, var(--text-primary) 5%, transparent)'
+              const cellShadow = isSelected
+                ? '0 0 0 1.5px var(--bg-surface), 0 0 0 3px var(--text-primary)'
+                : isToday
+                  ? 'inset 0 0 0 1.5px color-mix(in srgb, var(--text-primary) 48%, transparent)'
+                  : 'inset 0 0 0 0.5px color-mix(in srgb, var(--text-primary) 5%, transparent)'
 
-                    return (
-                      <button
-                        key={cell.date}
-                        type="button"
-                        onClick={() => setSelectedDate(cell.date)}
-                        onMouseEnter={() => setHoveredDate(cell.date)}
-                        title={`${cell.date} · 对话 ${info?.turns || 0} 轮 · 任务 ${info?.tasks || 0} 次`}
-                        className={`w-[12px] h-[12px] rounded-[3px] cursor-pointer transition-[box-shadow,filter] duration-150 ${
-                          isSelected || isHovered ? 'relative z-10' : ''
-                        }`}
-                        style={{
-                          background: `var(--heat-${lvl})`,
-                          boxShadow: cellShadow,
-                        }}
-                      />
-                    )
-                  })}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Inspected Day Footer */}
-      <div
-        className="pt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-        style={{ borderTop: '1px solid var(--border-subtle)' }}
-      >
-        <div className="space-y-1 min-w-0">
-          <div className="text-[13px] font-medium flex items-center gap-2 flex-wrap">
-            <span>{inspectedDate ? formatChineseDate(inspectedDate) : '选择一天查看'}</span>
-            {inspectedDate === activity?.today && (
-              <span
-                className="text-[11px] px-2 py-0.5 rounded-full"
-                style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-              >
-                今天
-              </span>
-            )}
-            {hoveredDate && hoveredDate !== selectedDate && (
-              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                预览中
-              </span>
-            )}
-          </div>
-          {inspectedInfo ? (
-            <div className="text-xs space-y-1.5" style={{ color: 'var(--text-secondary)' }}>
-              <div>
-                对话 <strong style={{ color: 'var(--text-primary)' }}>{inspectedInfo.turns}</strong> 轮 · 处理任务{' '}
-                <strong style={{ color: 'var(--text-primary)' }}>{inspectedInfo.tasks}</strong> 次
-              </div>
-              {inspectedInfo.topics.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {inspectedInfo.topics.map((t) => (
+              return (
+                <button
+                  key={cell.key}
+                  type="button"
+                  onClick={() => setSelectedDate(cell.date!)}
+                  title={`${cell.date} · 对话 ${info?.turns || 0} 轮 · 任务 ${info?.tasks || 0} 次`}
+                  className={`relative w-full aspect-square max-h-11 rounded-xl flex items-center justify-center text-[12.5px] sm:text-[13px] font-medium tabular-nums pressable cursor-pointer transition-shadow duration-150 ${
+                    isSelected ? 'z-10' : ''
+                  }`}
+                  style={{
+                    background: `var(--heat-${lvl})`,
+                    color: `var(--heat-fg-${lvl})`,
+                    boxShadow: cellShadow,
+                  }}
+                >
+                  <span>{cell.day}</span>
+                  {isToday && (
                     <span
-                      key={t}
-                      className="px-2 py-0.5 rounded-md text-[11px]"
-                      style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
-                    >
-                      {t}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              这一天安静休息，没有对话或任务记录
-            </div>
-          )}
+                      aria-hidden="true"
+                      className="absolute bottom-1 w-1 h-1 rounded-full"
+                      style={{ background: `var(--heat-fg-${lvl})`, opacity: 0.7 }}
+                    />
+                  )}
+                </button>
+              )
+            })}
+          </div>
         </div>
+      ) : (
+        <AnnualMiniHeatmap
+          year={calYear}
+          today={todayIso}
+          days={activity?.days}
+          metric={metric}
+          cutoffs={cutoffs}
+          selectedDate={selectedDate}
+          onSelectDate={setSelectedDate}
+          onOpenMonth={(m) => {
+            setViewMonth(m)
+            setViewMode('month')
+          }}
+        />
+      )}
+
+      {/* Mode Switch (Month <-> One-Screen Annual) + Heat Legend */}
+      <div className="flex items-center justify-between gap-2 pt-0.5">
+        <button
+          type="button"
+          data-testid="calendar-view-toggle"
+          onClick={() => setViewMode((m) => (m === 'month' ? 'year' : 'month'))}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium sidebar-row pressable cursor-pointer"
+          style={{
+            background: 'var(--bg-elevated)',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          {viewMode === 'month' ? (
+            <>
+              <LayoutGrid size={12} />
+              <span>年度热力</span>
+            </>
+          ) : (
+            <>
+              <CalendarDays size={12} />
+              <span>返回月历</span>
+            </>
+          )}
+        </button>
 
         <div
           className="flex items-center gap-1.5 text-[11px] shrink-0 select-none"
@@ -362,6 +265,49 @@ export function ActivityHeatmapCard({ activity, loading, onSelectYear }: Props) 
           ))}
           <span>多</span>
         </div>
+      </div>
+
+      {/* Inspected Day Footer */}
+      <div
+        className="pt-3 space-y-1.5"
+        style={{ borderTop: '1px solid var(--border-subtle)' }}
+      >
+        <div className="text-[13px] font-medium flex items-center gap-2 flex-wrap">
+          <span>{selectedDate ? formatChineseDate(selectedDate) : '选择一天查看'}</span>
+          {selectedDate === todayIso && (
+            <span
+              className="text-[11px] px-2 py-0.5 rounded-full"
+              style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+            >
+              今天
+            </span>
+          )}
+        </div>
+        {inspectedInfo ? (
+          <div className="text-xs space-y-1.5" style={{ color: 'var(--text-secondary)' }}>
+            <div>
+              对话 <strong style={{ color: 'var(--text-primary)' }}>{inspectedInfo.turns}</strong> 轮 · 处理任务{' '}
+              <strong style={{ color: 'var(--text-primary)' }}>{inspectedInfo.tasks}</strong> 次
+            </div>
+            {inspectedInfo.topics.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {inspectedInfo.topics.map((t) => (
+                  <span
+                    key={t}
+                    className="px-2 py-0.5 rounded-md text-[11px]"
+                    style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                  >
+                    {t}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            这一天安静休息，没有对话或任务记录
+          </div>
+        )}
       </div>
     </section>
   )

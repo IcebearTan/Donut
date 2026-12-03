@@ -48,13 +48,13 @@ export function WorkbenchBreadcrumb({
           type="button"
           data-testid="workbench-back-hub"
           onClick={onBack}
-          className="inline-flex items-center gap-1 px-2.5 py-1.5 -ml-2.5 rounded-full text-[13px] font-medium transition-colors sidebar-row pressable cursor-pointer hover:bg-(--bg-elevated)"
+          className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 -ml-2.5 rounded-full text-[13px] font-medium transition-colors sidebar-row pressable cursor-pointer hover:bg-(--bg-elevated)"
           style={{ color: 'var(--text-secondary)' }}
         >
           <ArrowLeft size={14} />
           <span>工作台</span>
         </button>
-        <span className="text-sm shrink-0" style={{ color: 'var(--text-muted)' }} aria-hidden="true">
+        <span className="hidden lg:inline text-sm shrink-0" style={{ color: 'var(--text-muted)' }} aria-hidden="true">
           /
         </span>
         <div className="relative min-w-0">
