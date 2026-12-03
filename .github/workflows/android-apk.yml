@@ -1,0 +1,180 @@
+name: Build Android APKs (Donut & Will)
+
+on:
+  push:
+    tags:
+      - 'android-v*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Release versionName (e.g. 1.1.0; leave empty to use build.gradle default)'
+        required: false
+        default: ''
+      version_code:
+        description: 'Override versionCode integer (optional; defaults to semver formula)'
+        required: false
+        default: ''
+      publish_release:
+        description: 'Also publish a GitHub Release with signed APKs'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-release:
+    runs-on: ubuntu-latest
+    env:
+      CI: 'true'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate signing secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$STORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Missing Android signing secrets. Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD in Repository Secrets."
+            exit 1
+          fi
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve versionName and versionCode
+        id: ver
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/android-v* ]]; then
+            VER_NAME="${GITHUB_REF#refs/tags/android-v}"
+          elif [ -n "${{ github.event.inputs.version_name }}" ]; then
+            VER_NAME="${{ github.event.inputs.version_name }}"
+          else
+            VER_NAME=$(grep -oP 'versionName[^"]+"\K[^"]+' mobile/android/app/build.gradle | head -n1)
+            VER_NAME="${VER_NAME:-1.1.0}"
+          fi
+
+          if [ -n "${{ github.event.inputs.version_code }}" ]; then
+            VER_CODE="${{ github.event.inputs.version_code }}"
+          elif [[ "$VER_NAME" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+            MAJOR=$((10#${BASH_REMATCH[1]}))
+            MINOR=$((10#${BASH_REMATCH[2]}))
+            PATCH=$((10#${BASH_REMATCH[3]}))
+            VER_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          else
+            VER_CODE=$((10000 + GITHUB_RUN_NUMBER))
+          fi
+
+          echo "name=${VER_NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${VER_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Resolved version: ${VER_NAME} (versionCode=${VER_CODE})"
+
+      - name: Install Capacitor mobile dependencies & sync production flavors
+        working-directory: mobile
+        run: |
+          pnpm install --frozen-lockfile || pnpm install
+          npx cap sync android
+          NODE_ENV=production node scripts/sync_flavor_configs.mjs
+
+      - name: Decode release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 --decode > "${{ runner.temp }}/portal-release.jks"
+          chmod 600 "${{ runner.temp }}/portal-release.jks"
+
+      - name: Build signed Donut & Will Release APKs
+        working-directory: mobile/android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/portal-release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDonutRelease assembleWillRelease --no-daemon \
+            -PappVersionName="${{ steps.ver.outputs.name }}" \
+            -PappVersionCode="${{ steps.ver.outputs.code }}"
+
+      - name: Verify signatures and package release artifacts
+        run: |
+          mkdir -p mobile/dist
+          DONUT_OUT="mobile/dist/Donut-v${{ steps.ver.outputs.name }}.apk"
+          WILL_OUT="mobile/dist/Will-v${{ steps.ver.outputs.name }}.apk"
+
+          cp mobile/android/app/build/outputs/apk/donut/release/app-donut-release.apk "$DONUT_OUT"
+          cp mobile/android/app/build/outputs/apk/will/release/app-will-release.apk "$WILL_OUT"
+
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n1)
+          "$APKSIGNER" verify --print-certs "$DONUT_OUT"
+          "$APKSIGNER" verify --print-certs "$WILL_OUT"
+
+          (cd mobile/dist && sha256sum "Donut-v${{ steps.ver.outputs.name }}.apk" "Will-v${{ steps.ver.outputs.name }}.apk" > SHA256SUMS.txt)
+          cat mobile/dist/SHA256SUMS.txt
+          ls -lh mobile/dist/
+
+      - name: Cleanup keystore
+        if: always()
+        run: rm -f "${{ runner.temp }}/portal-release.jks"
+
+      - name: Upload signed APKs as workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: portal-android-apks-v${{ steps.ver.outputs.name }}
+          path: |
+            mobile/dist/Donut-v${{ steps.ver.outputs.name }}.apk
+            mobile/dist/Will-v${{ steps.ver.outputs.name }}.apk
+            mobile/dist/SHA256SUMS.txt
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/android-v') || inputs.publish_release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="android-v${{ steps.ver.outputs.name }}"
+          NOTES=$(cat <<'EOF'
+          ## Donut & Will Android Release
+
+          - **Donut** (`fun.icebear.donut`): Personal cloud space + embedded I-land
+          - **Will** (`top.ameii.will`): SYSU campus AI workspace
+          - Signed with the unified release keystore (supports direct in-place upgrade over previous signed releases).
+          EOF
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              "mobile/dist/Donut-v${{ steps.ver.outputs.name }}.apk" \
+              "mobile/dist/Will-v${{ steps.ver.outputs.name }}.apk" \
+              "mobile/dist/SHA256SUMS.txt" --clobber
+          else
+            gh release create "$TAG" \
+              "mobile/dist/Donut-v${{ steps.ver.outputs.name }}.apk" \
+              "mobile/dist/Will-v${{ steps.ver.outputs.name }}.apk" \
+              "mobile/dist/SHA256SUMS.txt" \
+              --title "Android v${{ steps.ver.outputs.name }} (Donut & Will)" \
+              --notes "$NOTES"
+          fi

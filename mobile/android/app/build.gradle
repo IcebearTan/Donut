@@ -1,5 +1,19 @@
 apply plugin: 'com.android.application'
 
+def releaseKeystoreProps = new Properties()
+def keystorePropsFile = rootProject.file("keystore.properties")
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { releaseKeystoreProps.load(it) }
+}
+
+def resolvedStoreFile = System.getenv("ANDROID_KEYSTORE_PATH") ?: releaseKeystoreProps.getProperty("storeFile")
+def resolvedStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: releaseKeystoreProps.getProperty("storePassword")
+def resolvedKeyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: releaseKeystoreProps.getProperty("keyAlias")
+def resolvedKeyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: releaseKeystoreProps.getProperty("keyPassword")
+def hasReleaseSigning = Boolean.valueOf(
+    resolvedStoreFile && resolvedStorePassword && resolvedKeyAlias && resolvedKeyPassword
+)
+
 android {
     namespace "fun.icebear.donut"
     compileSdk rootProject.ext.compileSdkVersion
@@ -7,13 +21,26 @@ android {
         applicationId "fun.icebear.donut"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "1.1.0"
+        versionCode project.hasProperty('appVersionCode') ? project.property('appVersionCode').toInteger() : 2
+        versionName project.hasProperty('appVersionName') ? project.property('appVersionName').toString() : "1.1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(resolvedStoreFile)
+                storePassword resolvedStorePassword
+                keyAlias resolvedKeyAlias
+                keyPassword resolvedKeyPassword
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+            }
         }
     }
     flavorDimensions "edition"
@@ -37,6 +64,9 @@ android {
     }
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

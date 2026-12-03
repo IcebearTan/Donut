@@ -8,9 +8,11 @@
 # If your project uses WebView with JS, uncomment the following
 # and specify the fully qualified class name to the JavaScript interface
 # class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Preserve PortalAndroid WebView JavascriptInterface methods
+-keepclassmembers class fun.icebear.donut.PortalNativeBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepattributes JavascriptInterface,Annotation
 
 # Uncomment this to preserve the line number information for
 # debugging stack traces.

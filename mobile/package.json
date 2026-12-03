@@ -6,7 +6,8 @@
   "scripts": {
     "sync:flavors": "node scripts/sync_flavor_configs.mjs",
     "cap:sync": "cap sync android && node scripts/sync_flavor_configs.mjs",
-    "icons:generate": "node scripts/generate_android_icons.mjs"
+    "icons:generate": "node scripts/generate_android_icons.mjs",
+    "release:apks": "powershell -ExecutionPolicy Bypass -File scripts/build_release_apks.ps1"
   },
   "dependencies": {
     "@capacitor/android": "^7.0.0",
