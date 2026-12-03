@@ -7,9 +7,10 @@ import { detectClientPlatform } from '../utils/versionInfo'
 
 interface Props {
   updater: AppUpdateController
+  onToast?: (msg: string) => void
 }
 
-export function AppUpdateModal({ updater }: Props) {
+export function AppUpdateModal({ updater, onToast }: Props) {
   const {
     latest,
     nativeInfo,
@@ -178,15 +179,21 @@ export function AppUpdateModal({ updater }: Props) {
         <div className="flex items-center gap-2.5 pt-1">
           <button
             type="button"
-            disabled={busy}
-            onClick={() => closePrompt(true)}
-            className="flex-1 py-2.5 rounded-xl text-[13.5px] font-medium sidebar-row pressable cursor-pointer disabled:opacity-40"
+            onClick={() => {
+              if (busy) {
+                closePrompt(false)
+                onToast?.('已在后台下载新版本，完成后将自动拉起安装')
+              } else {
+                closePrompt(true)
+              }
+            }}
+            className="flex-1 py-2.5 rounded-xl text-[13.5px] font-medium sidebar-row pressable cursor-pointer"
             style={{
               background: 'var(--bg-elevated)',
               color: 'var(--text-secondary)',
             }}
           >
-            稍后安装
+            {busy ? '后台下载' : '稍后安装'}
           </button>
           <button
             type="button"

@@ -57,7 +57,9 @@ export interface AppUpdateController {
   checking: boolean
   lastError: string | null
   progress: NativeUpdateProgress
+  bannerOpen: boolean
   promptOpen: boolean
+  dismissBanner: (rememberSkip?: boolean) => void
   openPrompt: () => void
   closePrompt: (rememberSkip?: boolean) => void
   checkForUpdate: (manual?: boolean) => Promise<'update' | 'latest' | 'unavailable' | 'error'>
@@ -77,6 +79,7 @@ export function useAppUpdate(enabled: boolean): AppUpdateController {
   const [latest, setLatest] = useState<MobileReleaseInfo | null>(null)
   const [checking, setChecking] = useState(false)
   const [lastError, setLastError] = useState<string | null>(null)
+  const [bannerOpen, setBannerOpen] = useState(false)
   const [promptOpen, setPromptOpen] = useState(false)
   const [progress, setProgress] = useState<NativeUpdateProgress>({ state: 'idle', percent: 0 })
 
@@ -90,6 +93,11 @@ export function useAppUpdate(enabled: boolean): AppUpdateController {
     if (!isNative) return
     return subscribeNativeUpdateProgress((ev) => {
       setProgress(ev)
+      if (ev.state === 'permission_required') {
+        // Surface permission guide even if download was started in the background
+        setBannerOpen(false)
+        setPromptOpen(true)
+      }
       if (ev.state === 'error' && ev.message) {
         setLastError(ev.message)
       } else if (ev.state !== 'error') {
@@ -116,8 +124,11 @@ export function useAppUpdate(enabled: boolean): AppUpdateController {
         const newer = isNative && (currentCode === 0 || data.version_code > currentCode)
         if (newer) {
           const dismissed = readDismissedCode()
-          if (manual || data.version_code > dismissed) {
+          if (manual) {
+            setBannerOpen(false)
             setPromptOpen(true)
+          } else if (data.version_code > dismissed) {
+            setBannerOpen(true)
           }
           return 'update'
         }
@@ -165,9 +176,18 @@ export function useAppUpdate(enabled: boolean): AppUpdateController {
     return installDownloadedUpdateNative()
   }, [])
 
+  const dismissBanner = useCallback(
+    (rememberSkip = true) => {
+      setBannerOpen(false)
+      if (rememberSkip && latest?.version_code) {
+        writeDismissedCode(latest.version_code)
+      }
+    },
+    [latest],
+  )
+
   const closePrompt = useCallback(
     (rememberSkip = false) => {
-      if (progress.state === 'downloading' || progress.state === 'verifying') return
       if (rememberSkip && latest?.version_code) {
         writeDismissedCode(latest.version_code)
       }
@@ -187,8 +207,13 @@ export function useAppUpdate(enabled: boolean): AppUpdateController {
     checking,
     lastError,
     progress,
+    bannerOpen,
     promptOpen,
-    openPrompt: () => setPromptOpen(true),
+    dismissBanner,
+    openPrompt: () => {
+      setBannerOpen(false)
+      setPromptOpen(true)
+    },
     closePrompt,
     checkForUpdate,
     startUpdate,

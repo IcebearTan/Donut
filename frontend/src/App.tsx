@@ -17,6 +17,7 @@ import {
   type WorkbenchModuleItem,
 } from './api/client'
 import { AssistantAvatar } from './components/BrandAssistantAvatar'
+import { AppUpdateBanner } from './components/AppUpdateBanner'
 import { DonutLogo } from './components/DonutLogo'
 import { MobileTopBar } from './components/MobileTopBar'
 import { SessionSidebar } from './components/SessionSidebar'
@@ -1852,9 +1853,18 @@ export function App() {
         </Suspense>
       )}
 
+      <AppUpdateBanner
+        updater={appUpdater}
+        onStartBackgroundUpdate={() => {
+          appUpdater.dismissBanner(false)
+          appUpdater.startUpdate()
+          showToast('已在后台下载新版本，完成后将自动拉起安装')
+        }}
+      />
+
       {appUpdater.promptOpen && (
         <Suspense fallback={null}>
-          <AppUpdateModal updater={appUpdater} />
+          <AppUpdateModal updater={appUpdater} onToast={showToast} />
         </Suspense>
       )}
     </div>
