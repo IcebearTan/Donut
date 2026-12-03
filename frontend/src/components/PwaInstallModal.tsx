@@ -1,4 +1,5 @@
 import { Download, Share, Smartphone, X } from 'lucide-react'
+import { EDITION_CONFIG, IS_WILL } from '../edition'
 import { DonutLogo } from './DonutLogo'
 
 interface Props {
@@ -35,7 +36,9 @@ export function PwaInstallModal({
               style={{ border: '1px solid var(--border-subtle)' }}
             />
             <div>
-              <h3 className="text-[15px] font-semibold leading-tight">安装 Donut 应用</h3>
+              <h3 className="text-[15px] font-semibold leading-tight">
+                安装 {EDITION_CONFIG.brandName} 应用
+              </h3>
               <p className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
                 像原生 App 一样全屏沉浸聊天，无浏览器地址栏
               </p>
@@ -60,8 +63,16 @@ export function PwaInstallModal({
               color: 'var(--text-secondary)',
             }}
           >
-            当前正通过临时 HTTP 地址访问；等域名备案通过、切回{' '}
-            <code className="font-mono">https://icebear-yearning.fun</code> 后，系统浏览器即可激活完整的桌面图标与离线壳缓存。
+            {IS_WILL ? (
+              <>
+                当前正通过非受信任 HTTPS 地址访问；请使用正式域名地址打开，系统浏览器即可激活完整的桌面图标与离线壳缓存。
+              </>
+            ) : (
+              <>
+                当前正通过临时 HTTP 地址访问；等域名备案通过、切回{' '}
+                <code className="font-mono">https://icebear-yearning.fun</code> 后，系统浏览器即可激活完整的桌面图标与离线壳缓存。
+              </>
+            )}
           </div>
         )}
 

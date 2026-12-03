@@ -13,28 +13,36 @@
   "description": "面向高校师生的轻量、克制个人 AI 学习与项目工作台",
   "icons": [
     {
-      "src": "/brand/app-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "/brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "/brand/symbol.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/brand/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "shortcuts": [
     {
       "name": "主对话",
       "short_name": "Will",
-      "url": "/#chat"
+      "url": "/#chat",
+      "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "工作台",
       "short_name": "工作台",
-      "url": "/#workbench"
+      "url": "/#workbench",
+      "icons": [{ "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]
 }

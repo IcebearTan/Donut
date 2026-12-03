@@ -68,9 +68,9 @@ rm -f "$STAGE/frontend/dist/manifest.webmanifest"
 if [ -f "$STAGE/frontend/dist/sw.js" ]; then
   sed -i 's/donut-portal-shell-/will-portal-shell-/g' "$STAGE/frontend/dist/sw.js"
   sed -i "s|'/manifest.webmanifest'|'/manifest-will.webmanifest'|g" "$STAGE/frontend/dist/sw.js"
-  sed -i "s|'/icons/icon-192.png'|'/brand/app-icon.svg'|g" "$STAGE/frontend/dist/sw.js"
-  sed -i "s|'/icons/icon-512.png'|'/brand/symbol.svg'|g" "$STAGE/frontend/dist/sw.js"
-  sed -i "s|'/icons/apple-touch-icon.png'|'/brand/wordmark.svg'|g" "$STAGE/frontend/dist/sw.js"
+  sed -i "s|'/icons/icon-192.png'|'/brand/icon-192.png'|g" "$STAGE/frontend/dist/sw.js"
+  sed -i "s|'/icons/icon-512.png'|'/brand/icon-512.png'|g" "$STAGE/frontend/dist/sw.js"
+  sed -i "s|'/icons/apple-touch-icon.png'|'/brand/apple-touch-icon.png'|g" "$STAGE/frontend/dist/sw.js"
   sed -i 's/\r$//' "$STAGE/frontend/dist/sw.js"
 fi
 

@@ -13,7 +13,7 @@ function editionHtmlPlugin(): Plugin {
         .replace('<meta name="theme-color" content="#ffffff" />', '<meta name="theme-color" content="#FBFCF9" />')
         .replace('<meta name="apple-mobile-web-app-title" content="Donut" />', '<meta name="apple-mobile-web-app-title" content="Will" />')
         .replace('<link rel="icon" type="image/png" href="/icons/favicon.png" />', '<link rel="icon" type="image/svg+xml" href="/brand/app-icon.svg" />')
-        .replace('<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />', '<link rel="apple-touch-icon" href="/brand/app-icon.svg" />')
+        .replace('<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />', '<link rel="apple-touch-icon" sizes="180x180" href="/brand/apple-touch-icon.png" />')
         .replace('<link rel="manifest" href="/manifest.webmanifest" />', '<link rel="manifest" href="/manifest-will.webmanifest" />')
         .replace('<title>Donut</title>', '<title>Will</title>')
         .replace("'#212121'", "'#141A16'")
