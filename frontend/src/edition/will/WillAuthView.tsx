@@ -6,16 +6,17 @@ import {
   EyeOff,
   KeyRound,
   Loader2,
+  Lock,
   Mail,
   Monitor,
   Moon,
+  ShieldCheck,
   Sun,
-  UserPlus,
+  User,
 } from 'lucide-react'
 import { api, type UserProfile } from '../../api/client'
 import { SlidingTabs } from '../../components/ui/SlidingTabs'
 import type { ThemePreference } from '../../utils/theme'
-import { WillLogoStage } from './WillLogoStage'
 
 interface Props {
   themePreference: ThemePreference
@@ -25,7 +26,7 @@ interface Props {
 
 const THEME_OPTIONS: Array<{ id: ThemePreference; label: string; icon: typeof Sun }> = [
   { id: 'light', label: '浅色', icon: Sun },
-  { id: 'system', label: '跟随系统', icon: Monitor },
+  { id: 'system', label: '系统', icon: Monitor },
   { id: 'dark', label: '深色', icon: Moon },
 ]
 
@@ -41,9 +42,15 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
   const [loading, setLoading] = useState(false)
   const passwordRef = useRef<HTMLInputElement>(null)
 
+  const canSubmit =
+    !loading &&
+    Boolean(name.trim()) &&
+    Boolean(password) &&
+    (mode === 'login' || (Boolean(email.trim()) && Boolean(inviteCode.trim())))
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!name.trim() || !password || loading) return
+    if (!canSubmit) return
     if (mode === 'register' && password.length < 8) {
       setError('密码长度至少需要 8 位')
       return
@@ -57,7 +64,7 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
           : await api.login(name.trim(), password)
       onLoggedIn(res.user)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '验证未通过，请重试')
+      setError(err instanceof Error ? err.message : '验证未通过，请检查账号和密码')
       passwordRef.current?.select()
     } finally {
       setLoading(false)
@@ -67,51 +74,71 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
   return (
     <div
       data-testid="login-page"
-      className="min-h-full grid grid-cols-1 lg:grid-cols-[1.12fr_0.88fr]"
-      style={{ background: 'var(--bg-page)' }}
+      className="will-auth-backdrop min-h-[100dvh] flex flex-col justify-between px-5 sm:px-8"
+      style={{
+        paddingTop: 'max(18px, env(safe-area-inset-top))',
+        paddingBottom: 'max(22px, env(safe-area-inset-bottom))',
+      }}
     >
-      <div className="hidden lg:flex">
-        <WillLogoStage />
-      </div>
-
-      <main className="flex flex-col justify-between p-6 sm:p-10 lg:p-12">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5 lg:hidden">
-            <img src="/brand/symbol.svg" alt="Will" className="w-7 h-7" />
-            <span className="text-[15px] font-semibold tracking-tight">Will</span>
-          </div>
-          <div className="hidden lg:block" />
-          <SlidingTabs
-            role="radiogroup"
-            ariaLabel="界面主题"
-            rounded="full"
-            size="xs"
-            bordered
-            value={themePreference}
-            onChange={onSetTheme}
-            items={THEME_OPTIONS.map((opt) => {
-              const Icon = opt.icon
-              return { id: opt.id, label: opt.label, icon: <Icon size={12} /> }
-            })}
-          />
+      <header className="w-full max-w-[960px] mx-auto flex items-center justify-between">
+        <div className="flex items-center gap-2.5 select-none">
+          <img src="/brand/symbol.svg" alt="Will" className="w-7 h-7" />
+          <span
+            className="text-[15px] font-semibold tracking-tight"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            Will
+          </span>
         </div>
 
-        <div className="w-full max-w-[390px] mx-auto my-8 space-y-6">
-          <div className="lg:hidden py-2">
-            <WillLogoStage hideChrome />
-          </div>
+        <SlidingTabs
+          role="radiogroup"
+          ariaLabel="界面主题"
+          rounded="full"
+          size="xs"
+          bordered
+          value={themePreference}
+          onChange={onSetTheme}
+          items={THEME_OPTIONS.map((opt) => {
+            const Icon = opt.icon
+            return { id: opt.id, label: opt.label, icon: <Icon size={12} /> }
+          })}
+        />
+      </header>
 
-          <div className="space-y-1.5">
-            <h1 className="text-2xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
-              {mode === 'login' ? '回到你的 Will 空间' : '开通个人 Will 空间'}
-            </h1>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-              {mode === 'login'
-                ? '独立隔离的个人学习对话、项目驾驶舱与知识文件仓'
-                : '输入内测邀请码，自动创建你的独立 AI 助手与沙箱空间'}
-            </p>
+      <main className="w-full max-w-[400px] mx-auto my-8 sm:my-10">
+        <div className="flex flex-col items-center text-center mb-7">
+          <div
+            className="w-14 h-14 rounded-[18px] flex items-center justify-center mb-4"
+            style={{
+              background: 'var(--bg-surface)',
+              border: '1px solid var(--border-subtle)',
+              boxShadow: '0 8px 24px -12px rgba(24, 38, 30, 0.16)',
+            }}
+          >
+            <img src="/brand/symbol.svg" alt="Will" className="w-9 h-9" />
           </div>
+          <h1
+            className="text-[22px] sm:text-2xl font-semibold tracking-tight"
+            style={{ color: 'var(--text-primary)' }}
+          >
+            {mode === 'login' ? '欢迎回到 Will' : '开通你的 Will 空间'}
+          </h1>
+          <p className="mt-1.5 text-[13px]" style={{ color: 'var(--text-muted)' }}>
+            {mode === 'login'
+              ? '输入用户名或已绑定邮箱登录个人工作台'
+              : '凭内测邀请码创建独立隔离的个人空间'}
+          </p>
+        </div>
 
+        <div
+          className="rounded-[24px] p-6 sm:p-7 space-y-5"
+          style={{
+            background: 'var(--bg-surface)',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: '0 16px 40px -24px rgba(24, 38, 30, 0.18)',
+          }}
+        >
           <SlidingTabs<'login' | 'register'>
             layout="grid"
             rounded="2xl"
@@ -124,44 +151,61 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
             }}
             items={[
               { id: 'login', label: '账号登录' },
-              { id: 'register', label: '邀请码注册', icon: <UserPlus size={13} /> },
+              { id: 'register', label: '邀请码注册' },
             ]}
           />
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              <label
+                htmlFor="will-auth-identity"
+                className="block text-xs font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
                 {mode === 'register' ? '用户名 / 昵称' : '用户名或邮箱'}
               </label>
-              <input
-                type="text"
-                autoComplete="username"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={mode === 'register' ? '如：张三 或 zhangsan' : '输入用户名或已绑定邮箱'}
-                className="portal-field w-full px-3.5 py-2.5 rounded-2xl text-sm outline-none"
-                required
-              />
+              <div className="relative">
+                <User
+                  size={15}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  style={{ color: 'var(--text-muted)' }}
+                />
+                <input
+                  id="will-auth-identity"
+                  type="text"
+                  autoComplete="username"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={mode === 'register' ? '如：张三 或 zhangsan' : '输入用户名或已绑定邮箱'}
+                  className="portal-field w-full h-11 pl-10 pr-3.5 rounded-2xl text-sm outline-none"
+                  required
+                />
+              </div>
             </div>
 
             {mode === 'register' && (
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  邮箱（支持邮箱登录）
+                <label
+                  htmlFor="will-auth-email"
+                  className="block text-xs font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  邮箱
                 </label>
                 <div className="relative">
                   <Mail
-                    size={14}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2"
+                    size={15}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                     style={{ color: 'var(--text-muted)' }}
                   />
                   <input
+                    id="will-auth-email"
                     type="email"
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="如：name@mail2.sysu.edu.cn"
-                    className="portal-field w-full pl-9 pr-3.5 py-2.5 rounded-2xl text-sm outline-none"
+                    placeholder="用于登录与找回，如 name@mail2.sysu.edu.cn"
+                    className="portal-field w-full h-11 pl-10 pr-3.5 rounded-2xl text-sm outline-none"
                     required
                   />
                 </div>
@@ -169,19 +213,29 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
             )}
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              <label
+                htmlFor="will-auth-password"
+                className="block text-xs font-medium"
+                style={{ color: 'var(--text-secondary)' }}
+              >
                 密码
               </label>
               <div className="relative">
+                <Lock
+                  size={15}
+                  className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  style={{ color: 'var(--text-muted)' }}
+                />
                 <input
+                  id="will-auth-password"
                   ref={passwordRef}
                   type={showPassword ? 'text' : 'password'}
                   autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   onKeyUp={(e) => setCapsLockOn(e.getModifierState('CapsLock'))}
-                  placeholder={mode === 'register' ? '至少 8 位密码' : '输入登录密码'}
-                  className="portal-field w-full px-3.5 py-2.5 pr-10 rounded-2xl text-sm outline-none"
+                  placeholder={mode === 'register' ? '设置至少 8 位密码' : '输入登录密码'}
+                  className="portal-field w-full h-11 pl-10 pr-10 rounded-2xl text-sm outline-none"
                   required
                 />
                 <button
@@ -203,21 +257,26 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
 
             {mode === 'register' && (
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                <label
+                  htmlFor="will-auth-invite"
+                  className="block text-xs font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
                   内测邀请码
                 </label>
                 <div className="relative">
                   <KeyRound
-                    size={14}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2"
+                    size={15}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                     style={{ color: 'var(--text-muted)' }}
                   />
                   <input
+                    id="will-auth-invite"
                     type="text"
                     value={inviteCode}
                     onChange={(e) => setInviteCode(e.target.value)}
-                    placeholder="向学院试点负责人获取"
-                    className="portal-field w-full pl-9 pr-3.5 py-2.5 rounded-2xl text-sm outline-none"
+                    placeholder="向试点负责人获取邀请码"
+                    className="portal-field w-full h-11 pl-10 pr-3.5 rounded-2xl text-sm outline-none"
                     required
                   />
                 </div>
@@ -236,21 +295,25 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
 
             <button
               type="submit"
-              disabled={loading || !name.trim() || !password}
-              className="w-full py-2.5 px-4 rounded-2xl text-sm font-medium inline-flex items-center justify-center gap-2 pressable cursor-pointer disabled:opacity-50"
+              disabled={!canSubmit}
+              className="w-full h-11 px-4 rounded-2xl text-sm font-medium inline-flex items-center justify-center gap-2 pressable cursor-pointer disabled:opacity-50"
               style={{ background: 'var(--accent)', color: 'var(--accent-contrast)' }}
             >
               {loading ? <Loader2 size={16} className="animate-spin" /> : null}
-              <span>{mode === 'register' ? '创建我的空间' : '进入空间'}</span>
+              <span>{mode === 'register' ? '创建空间' : '登录'}</span>
               {!loading && <ArrowRight size={15} />}
             </button>
           </form>
         </div>
-
-        <p className="text-center text-[11px]" style={{ color: 'var(--text-muted)' }}>
-          校内私有部署 · 数据按账号严格物理隔离
-        </p>
       </main>
+
+      <footer
+        className="flex items-center justify-center gap-1.5 text-[11px]"
+        style={{ color: 'var(--text-muted)' }}
+      >
+        <ShieldCheck size={12} />
+        <span>校内私有部署 · 账号数据独立隔离</span>
+      </footer>
     </div>
   )
 }
