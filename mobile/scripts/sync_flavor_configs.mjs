@@ -20,7 +20,7 @@ for (const [key, ed] of Object.entries(editions)) {
     },
     android: {
       allowMixedContent: false,
-      captureInput: true,
+      captureInput: false,
       webContentsDebuggingEnabled: !isProd,
     },
     plugins: {
