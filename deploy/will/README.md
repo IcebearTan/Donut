@@ -41,8 +41,8 @@ WILL_SMTP_USER=your_qq@qq.com
 WILL_SMTP_PASS=<16位SMTP授权码>
 WILL_SMTP_FROM_NAME=Will 团队
 WILL_SMTP_FROM_EMAIL=your_qq@qq.com
-WILL_PUBLIC_WEB_URL=https://ameii-will.top:18760
-WILL_OFFICIAL_SITE_URL=https://ameii-will.top:18760/official/
+WILL_PUBLIC_WEB_URL=https://app.ameii-will.top
+WILL_OFFICIAL_SITE_URL=https://ameii-will.top
 ```
 
 如需在试点后期按需开启或关闭特定模块，无需改代码，直接在 `.env` 追加：

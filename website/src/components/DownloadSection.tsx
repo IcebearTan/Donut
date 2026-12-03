@@ -28,7 +28,7 @@ const PWA_STEPS: Record<PwaGuideTab, { title: string; steps: string[] }> = {
   desktop: {
     title: 'Chrome / Edge 桌面一键安装（推荐）',
     steps: [
-      '使用 Chrome 或 Edge 打开 Will 工作台（https://ameii-will.top:18760）',
+      '使用 Chrome 或 Edge 打开 Will 工作台（https://app.ameii-will.top）',
       '点击地址栏右侧的「安装应用」图标，或打开设置页点击「安装到桌面」',
       '安装后将以独立无边框应用窗口运行，支持 Dock / 任务栏固定',
     ],
@@ -36,7 +36,7 @@ const PWA_STEPS: Record<PwaGuideTab, { title: string; steps: string[] }> = {
   ios: {
     title: 'iPhone / iPad Safari 添加到主屏幕',
     steps: [
-      '使用系统自带 Safari 浏览器访问 https://ameii-will.top:18760',
+      '使用系统自带 Safari 浏览器访问 https://app.ameii-will.top',
       '点击底部工具栏中间的「分享」按钮，向下滑动选择「添加到主屏幕」',
       '点击右上角「添加」，即可像原生 App 一样全屏沉浸使用',
     ],

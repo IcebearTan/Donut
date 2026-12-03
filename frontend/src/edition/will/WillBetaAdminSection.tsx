@@ -153,8 +153,8 @@ export function WillBetaAdminSection({ onToast }: Props) {
     const invite = data?.invite_code || '（请在服务器 .env 中确认 WILL_INVITE_CODE）'
     const text =
       `你好 ${item.name}，你的 Will 内测资格申请（回执码 ${item.receipt_code}）已通过！\n` +
-      `请访问 https://ameii-will.top:18760 切换到「邀请码注册」，输入内测邀请码：${invite} 即可创建独立个人空间。\n` +
-      `Android 客户端与使用指南见官网：https://ameii-will.top:18760/official/`
+      `请访问 https://app.ameii-will.top 切换到「邀请码注册」，输入内测邀请码：${invite} 即可创建独立个人空间。\n` +
+      `Android 客户端与使用指南见官网：https://ameii-will.top`
     try {
       await navigator.clipboard.writeText(text)
       setCopiedId(item.id)

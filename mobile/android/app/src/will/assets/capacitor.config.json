@@ -3,7 +3,7 @@
   "appName": "Will",
   "webDir": "www",
   "server": {
-    "url": "https://ameii-will.top:18760",
+    "url": "https://app.ameii-will.top",
     "cleartext": false,
     "allowNavigation": [
       "ameii-will.top",

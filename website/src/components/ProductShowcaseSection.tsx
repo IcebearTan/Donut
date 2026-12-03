@@ -105,7 +105,7 @@ export function ProductShowcaseSection() {
               <span className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--border-strong)' }} />
               <span className="w-2.5 h-2.5 rounded-full" style={{ background: 'var(--border-strong)' }} />
               <span className="ml-2 text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-                ameii-will.top:18760 — Will 工作台
+                app.ameii-will.top — Will 工作台
               </span>
             </div>
             {tab === 'chat' && (

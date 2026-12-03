@@ -1,7 +1,7 @@
 param(
     [string]$CampusHost = $(if ($env:WILL_CAMPUS_HOST) { $env:WILL_CAMPUS_HOST } else { "sysu@172.25.56.83" }),
     [int]$CampusPort = $(if ($env:WILL_CAMPUS_PORT) { [int]$env:WILL_CAMPUS_PORT } else { 2222 }),
-    [string]$HealthUrl = "https://ameii-will.top:18760/portal-api/health"
+    [string]$HealthUrl = "https://app.ameii-will.top/portal-api/health"
 )
 
 # Dedicated SYSU Intranet Publisher for Will Edition.

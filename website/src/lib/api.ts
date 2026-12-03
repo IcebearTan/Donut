@@ -1,5 +1,5 @@
 export const WILL_APP_URL =
-  import.meta.env.VITE_WILL_APP_URL?.trim() || 'https://ameii-will.top:18760'
+  import.meta.env.VITE_WILL_APP_URL?.trim() || 'https://app.ameii-will.top'
 
 export interface MobileReleaseInfo {
   available: boolean

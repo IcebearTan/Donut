@@ -61,10 +61,10 @@ def load_smtp_config() -> SmtpConfig:
     else:
         tls_mode = "ssl" if port == 465 else "starttls"
     web_url = (
-        os.environ.get("WILL_PUBLIC_WEB_URL") or "https://ameii-will.top:18760"
+        os.environ.get("WILL_PUBLIC_WEB_URL") or "https://app.ameii-will.top"
     ).strip().rstrip("/")
     site_url = (
-        os.environ.get("WILL_OFFICIAL_SITE_URL") or f"{web_url}/official/"
+        os.environ.get("WILL_OFFICIAL_SITE_URL") or "https://ameii-will.top"
     ).strip()
     return SmtpConfig(
         host=host,

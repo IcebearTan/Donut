@@ -449,7 +449,7 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
 
       <footer className="w-full max-w-[960px] mx-auto flex flex-col items-center gap-2 text-center">
         <a
-          href="/official/"
+          href="https://ameii-will.top"
           target="_blank"
           rel="noreferrer"
           className="text-xs font-medium hover:underline transition-opacity opacity-85 hover:opacity-100"
