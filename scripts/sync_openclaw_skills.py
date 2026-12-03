@@ -32,6 +32,23 @@ DEFAULT_USER_BLOCK = (
     f"{USER_END}"
 )
 STATE_FILENAME = ".official-sync-state.json"
+DONUT_ONLY_SKILLS = frozenset({"reimbursement-manager"})
+WILL_ONLY_SKILLS: frozenset[str] = frozenset()
+
+
+def _skill_allowed_in_edition(sname: str, src_skill: pathlib.Path, edition: str) -> bool:
+    ed = (edition or "donut").strip().lower()
+    if ed == "will" and sname in DONUT_ONLY_SKILLS:
+        return False
+    if ed == "donut" and sname in WILL_ONLY_SKILLS:
+        return False
+    if src_skill.is_file():
+        head = src_skill.read_text(encoding="utf-8", errors="ignore")[:400]
+        if "edition: will" in head and ed != "will":
+            return False
+        if "edition: donut" in head and ed != "donut":
+            return False
+    return True
 
 
 def _norm_text(raw: str) -> str:
@@ -211,8 +228,9 @@ def sync_workspace(
     skills_src_dir: pathlib.Path,
     ws: pathlib.Path,
     source_tag: str = "official",
+    edition: str = "donut",
 ) -> dict[str, dict[str, str]]:
-    """Sync all skills and tools under skills_src_dir into one user workspace."""
+    """Sync all edition-allowed skills and tools under skills_src_dir into one user workspace."""
     report: dict[str, dict[str, str]] = {"skills": {}, "tools": {}}
     if not skills_src_dir.is_dir() or not ws.is_dir():
         return report
@@ -225,6 +243,8 @@ def sync_workspace(
         if not sdir.is_dir() or sdir.name.startswith("."):
             continue
         src_skill = sdir / "SKILL.md"
+        if not _skill_allowed_in_edition(sdir.name, src_skill, edition):
+            continue
         if src_skill.is_file():
             action = _sync_one_skill(sdir.name, src_skill, ws, state, source_tag)
             report["skills"][sdir.name] = action
@@ -241,7 +261,8 @@ def sync_workspace(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Non-destructive OpenClaw skill/tool sync")
     parser.add_argument("--source", required=True, help="Path to official openclaw-skills dir")
-    parser.add_argument("--source-tag", default="official", help="Origin tag (e.g. portal, iland)")
+    parser.add_argument("--source-tag", default="official", help="Origin tag (e.g. portal, will)")
+    parser.add_argument("--edition", default="donut", choices=["donut", "will"], help="Target edition filter")
     parser.add_argument("--workspace", action="append", required=True, help="Target workspace path (repeatable)")
     args = parser.parse_args(argv)
 
@@ -254,7 +275,7 @@ def main(argv: list[str] | None = None) -> int:
         ws = pathlib.Path(ws_str)
         if not ws.is_dir():
             continue
-        rep = sync_workspace(src_dir, ws, source_tag=args.source_tag)
+        rep = sync_workspace(src_dir, ws, source_tag=args.source_tag, edition=args.edition)
         for sname, act in rep["skills"].items():
             prefix = "[WARN]" if act == "conflict-preserved" else "[sync]"
             extra = " (local edits outside USER-RULES markers preserved; latest template in SKILL.official-latest.md)" if act == "conflict-preserved" else ""

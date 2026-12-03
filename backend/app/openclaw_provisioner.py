@@ -145,14 +145,33 @@ async def _gateway_admin_rpc(method: str, params: dict[str, Any]) -> dict[str, A
 
 
 def _sync_edition_skills(workspace: Path) -> None:
-    """Copy edition-allowed OpenClaw skills into `<workspace>/skills`."""
+    """Sync edition-allowed OpenClaw skills & top-level `tools/*.py` into `<workspace>`."""
     skills_src = BASE_DIR.parent / "openclaw-skills"
     if not skills_src.is_dir():
         return
     ed = get_edition()
+    sync_script = BASE_DIR.parent / "scripts" / "sync_openclaw_skills.py"
+    if sync_script.is_file():
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("_portal_skill_sync", sync_script)
+        if spec and spec.loader:
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mod.sync_workspace(skills_src, workspace, source_tag=ed.id, edition=ed.id)
+            for sub in ("skills", "tools"):
+                root = workspace / sub
+                if root.exists():
+                    for p in [root, *root.rglob("*")]:
+                        _chmod_group(p)
+            return
+
     dst_root = workspace / "skills"
+    tl_tools = workspace / "tools"
     dst_root.mkdir(parents=True, exist_ok=True)
+    tl_tools.mkdir(parents=True, exist_ok=True)
     _chmod_group(dst_root)
+    _chmod_group(tl_tools)
     for child in sorted(skills_src.iterdir()):
         if not child.is_dir():
             continue
@@ -162,6 +181,12 @@ def _sync_edition_skills(workspace: Path) -> None:
         shutil.copytree(child, target, dirs_exist_ok=True)
         for p in [target, *target.rglob("*")]:
             _chmod_group(p)
+        t_src = child / "tools"
+        if t_src.is_dir():
+            for py_f in sorted(t_src.glob("*.py")):
+                dst_py = tl_tools / py_f.name
+                shutil.copy2(py_f, dst_py)
+                _chmod_group(dst_py)
 
 
 def ensure_user_workspace_files(user_id: str, display_name: str = "") -> Path:
