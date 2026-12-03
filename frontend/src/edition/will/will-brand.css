@@ -54,6 +54,11 @@ html[data-brand='will'][data-theme='light'] {
   --heat-2: #9cc5aa;
   --heat-3: #679b7c;
   --heat-4: #3d6b51;
+  --heat-fg-0: #56685e;
+  --heat-fg-1: #1f4d35;
+  --heat-fg-2: #133624;
+  --heat-fg-3: #ffffff;
+  --heat-fg-4: #ffffff;
 
   --cockpit-stage: #f4f7f2;
   --cockpit-card: #ffffff;
@@ -116,6 +121,11 @@ html[data-brand='will'][data-theme='dark'] {
   --heat-2: #23543a;
   --heat-3: #2f7a50;
   --heat-4: #4fb07a;
+  --heat-fg-0: #a9b8af;
+  --heat-fg-1: #b7ebd0;
+  --heat-fg-2: #e6f7ee;
+  --heat-fg-3: #ffffff;
+  --heat-fg-4: #0d2618;
 
   --cockpit-stage: #18201b;
   --cockpit-card: #202924;

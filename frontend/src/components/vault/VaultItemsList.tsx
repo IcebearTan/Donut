@@ -73,6 +73,9 @@ function FileThumbnail({ item, size = 'sm' }: { item: VaultFileItem; size?: 'sm'
 interface Props {
   folders: VaultFolderItem[]
   files: VaultFileItem[]
+  totalFiles?: number
+  totalFolders?: number
+  pageRangeLabel?: string
   viewMode: VaultViewMode
   showOriginTag: boolean
   onOpenFolder: (scope: VaultScope, path: string) => void
@@ -84,6 +87,9 @@ interface Props {
 export function VaultItemsList({
   folders,
   files,
+  totalFiles,
+  totalFolders,
+  pageRangeLabel,
   viewMode,
   showOriginTag,
   onOpenFolder,
@@ -91,6 +97,9 @@ export function VaultItemsList({
   onRequestDeleteFile,
   onRequestDeleteFolder,
 }: Props) {
+  const folderCount = totalFolders ?? folders.length
+  const fileCount = totalFiles ?? files.length
+
   return (
     <div className="space-y-5">
       {folders.length > 0 && (
@@ -99,7 +108,7 @@ export function VaultItemsList({
             className="flex items-center justify-between px-1 text-[11.5px] font-medium"
             style={{ color: 'var(--text-muted)' }}
           >
-            <span>文件夹 · {folders.length}</span>
+            <span>文件夹 · {folderCount}</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {folders.map((folder) => (
@@ -170,7 +179,8 @@ export function VaultItemsList({
             className="flex items-center justify-between px-1 text-[11.5px] font-medium"
             style={{ color: 'var(--text-muted)' }}
           >
-            <span>文件 · {files.length}</span>
+            <span>文件 · {fileCount}</span>
+            {pageRangeLabel && <span className="tabular-nums opacity-80">{pageRangeLabel}</span>}
           </div>
 
           {viewMode === 'list' ? (

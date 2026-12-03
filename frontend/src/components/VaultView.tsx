@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   ChevronRight,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { api, type UserProfile, type VaultFileItem, type VaultFolderItem } from '../api/client'
 import {
+  DEFAULT_VAULT_PAGE_SIZE,
   parentDirOf,
   scopeDisplayLabel,
   useVaultData,
@@ -24,6 +25,7 @@ import { BACK_PRIORITY, useBackHandler } from '../utils/nativeBridge'
 import { SlidingTabs } from './ui/SlidingTabs'
 import { VaultItemsList, formatBytes, type VaultViewMode } from './vault/VaultItemsList'
 import { DeleteConfirmModal, MoveFileModal, NewFolderModal } from './vault/VaultModals'
+import { VaultPaginationBar } from './vault/VaultPaginationBar'
 
 interface Props {
   user: UserProfile
@@ -35,6 +37,8 @@ export function VaultView({ onChanged }: Props) {
   const [activeDir, setActiveDir] = useState<ActiveVaultDir | null>(null)
   const [viewMode, setViewMode] = useState<VaultViewMode>('list')
   const [query, setQuery] = useState('')
+  const [page, setPage] = useState(1)
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
 
   const [uploading, setUploading] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -56,16 +60,32 @@ export function VaultView({ onChanged }: Props) {
 
   const {
     snapshot,
-    searchResult,
     initialLoading,
     syncing,
     searching,
     error,
     setError,
     revalidate,
-  } = useVaultData(tab, activeDir, query)
+  } = useVaultData(tab, activeDir, query, page, DEFAULT_VAULT_PAGE_SIZE)
 
   const trimmedQuery = query.trim()
+
+  // Reset to page 1 when switching tab, directory, or search keyword
+  useEffect(() => {
+    setPage(1)
+  }, [tab, activeDir?.scope, activeDir?.path, trimmedQuery])
+
+  // Keep page synced if server clamps after deleting the last item on the final page
+  useEffect(() => {
+    if (snapshot && snapshot.pagination.page !== page) {
+      setPage(snapshot.pagination.page)
+    }
+  }, [snapshot, page])
+
+  function handlePageChange(nextPage: number) {
+    setPage(nextPage)
+    scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
   useBackHandler(
     Boolean(confirmDeleteFile || confirmDeleteFolder || moveTarget || mkdirOpen),
@@ -239,12 +259,19 @@ export function VaultView({ onChanged }: Props) {
   const summary = snapshot?.summary
   const archiveCategories = summary?.archive_categories || []
   const counts = summary?.counts || { archive: 0, artifacts: 0, inbox: 0 }
-  const folders = trimmedQuery ? searchResult?.folders || [] : snapshot?.folders || []
-  const files = trimmedQuery ? searchResult?.files || [] : snapshot?.files || []
+  const folders = snapshot?.folders || []
+  const files = snapshot?.files || []
+  const pagination = snapshot?.pagination
   const breadcrumbs = snapshot?.breadcrumbs || [{ name: currentLocationLabel, scope: null, dir: '' }]
+
+  const pageRangeLabel =
+    pagination && pagination.total_pages > 1 && files.length > 0
+      ? `第 ${(pagination.page - 1) * pagination.page_size + 1}–${(pagination.page - 1) * pagination.page_size + files.length} 项`
+      : undefined
 
   return (
     <div
+      ref={scrollContainerRef}
       data-testid="vault-page"
       className="chat-scroll flex-1 min-h-0 overflow-y-auto"
       onDragOver={(e) => {
@@ -550,16 +577,28 @@ export function VaultView({ onChanged }: Props) {
             </p>
           </div>
         ) : (
-          <VaultItemsList
-            folders={folders}
-            files={files}
-            viewMode={viewMode}
-            showOriginTag={Boolean(trimmedQuery || tab === 'all')}
-            onOpenFolder={handleOpenFolder}
-            onOpenMove={openMoveModal}
-            onRequestDeleteFile={setConfirmDeleteFile}
-            onRequestDeleteFolder={setConfirmDeleteFolder}
-          />
+          <>
+            <VaultItemsList
+              folders={folders}
+              files={files}
+              totalFiles={pagination?.total_files}
+              totalFolders={pagination?.total_folders}
+              pageRangeLabel={pageRangeLabel}
+              viewMode={viewMode}
+              showOriginTag={Boolean(trimmedQuery || tab === 'all')}
+              onOpenFolder={handleOpenFolder}
+              onOpenMove={openMoveModal}
+              onRequestDeleteFile={setConfirmDeleteFile}
+              onRequestDeleteFolder={setConfirmDeleteFolder}
+            />
+            {pagination && (
+              <VaultPaginationBar
+                pagination={pagination}
+                loading={syncing}
+                onPageChange={handlePageChange}
+              />
+            )}
+          </>
         )}
       </div>
 

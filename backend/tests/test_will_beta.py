@@ -60,26 +60,47 @@ class WillBetaApplicationTests(unittest.TestCase):
             "PORTAL_AUTH_MODE": "invite",
             "PORTAL_INVITE_CODE": "SYSU-BETA-2026",
             "PORTAL_SEED_USERS": "",
+            "PORTAL_MAIL_DEV_ECHO": "1",
         }
         with patch.dict(os.environ, env, clear=False), patch.object(
             auth_mod, "DEFAULT_SEED_USERS", ""
         ):
             admin_client = TestClient(main_mod.app)
             # First user becomes admin
+            c_admin = admin_client.post(
+                "/portal-api/auth/email-code/send",
+                json={"purpose": "register", "email": "admin1@mail2.sysu.edu.cn"},
+            ).json()["dev_code"]
             reg_admin = admin_client.post(
                 "/portal-api/auth/register",
-                json={"name": "admin1", "password": "password123", "invite_code": "SYSU-BETA-2026"},
+                json={
+                    "name": "admin1",
+                    "email": "admin1@mail2.sysu.edu.cn",
+                    "email_code": c_admin,
+                    "password": "password123",
+                    "invite_code": "SYSU-BETA-2026",
+                },
             )
-            self.assertEqual(reg_admin.status_code, 200)
+            self.assertEqual(reg_admin.status_code, 200, reg_admin.text)
             self.assertEqual(reg_admin.json()["user"]["role"], "admin")
 
             # Second user is non-admin
             user_client = TestClient(main_mod.app)
+            c_user = user_client.post(
+                "/portal-api/auth/email-code/send",
+                json={"purpose": "register", "email": "student1@mail2.sysu.edu.cn"},
+            ).json()["dev_code"]
             reg_user = user_client.post(
                 "/portal-api/auth/register",
-                json={"name": "student1", "password": "password123", "invite_code": "SYSU-BETA-2026"},
+                json={
+                    "name": "student1",
+                    "email": "student1@mail2.sysu.edu.cn",
+                    "email_code": c_user,
+                    "password": "password123",
+                    "invite_code": "SYSU-BETA-2026",
+                },
             )
-            self.assertEqual(reg_user.status_code, 200)
+            self.assertEqual(reg_user.status_code, 200, reg_user.text)
             self.assertEqual(reg_user.json()["user"]["role"], "user")
 
             # Public applicant submits beta application
@@ -172,6 +193,7 @@ class WillBetaApplicationTests(unittest.TestCase):
             "PORTAL_AUTH_MODE": "invite",
             "PORTAL_INVITE_CODE": "SYSU-MAIL-2026",
             "PORTAL_SEED_USERS": "",
+            "PORTAL_MAIL_DEV_ECHO": "1",
             "WILL_SMTP_HOST": "smtp.example.com",
             "WILL_SMTP_PORT": "465",
             "WILL_SMTP_USER": "will@example.com",
@@ -180,11 +202,25 @@ class WillBetaApplicationTests(unittest.TestCase):
         with patch.dict(os.environ, env, clear=False), patch.object(
             auth_mod, "DEFAULT_SEED_USERS", ""
         ), patch.object(will_beta_mod, "send_smtp_email", side_effect=fake_send_smtp_email):
-            admin_client = TestClient(main_mod.app)
-            admin_client.post(
-                "/portal-api/auth/register",
-                json={"name": "adminmail", "password": "password123", "invite_code": "SYSU-MAIL-2026"},
-            )
+            import app.email_verification as ev_mod
+            with patch.object(ev_mod, "send_smtp_email", side_effect=fake_send_smtp_email):
+                admin_client = TestClient(main_mod.app)
+                c_adm = admin_client.post(
+                    "/portal-api/auth/email-code/send",
+                    json={"purpose": "register", "email": "adminmail@mail2.sysu.edu.cn"},
+                ).json()["dev_code"]
+                sent_messages.clear()
+                reg_adm = admin_client.post(
+                    "/portal-api/auth/register",
+                    json={
+                        "name": "adminmail",
+                        "email": "adminmail@mail2.sysu.edu.cn",
+                        "email_code": c_adm,
+                        "password": "password123",
+                        "invite_code": "SYSU-MAIL-2026",
+                    },
+                )
+                self.assertEqual(reg_adm.status_code, 200, reg_adm.text)
 
             pub_client = TestClient(main_mod.app)
             apply_res = pub_client.post(

@@ -19,6 +19,7 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
 
 from .auth import (
+    allocate_sequential_uid,
     clear_auth_cookie,
     get_current_user,
     hash_password,
@@ -30,6 +31,10 @@ from .auth import (
     verify_password,
 )
 from .avatars import router as avatars_router
+from .email_verification import (
+    router as email_verification_router,
+    verify_and_consume_code,
+)
 from .config import (
     FRONTEND_DIST,
     GENERATED_DIR,
@@ -94,6 +99,7 @@ from .vault import (
     delete_user_skill,
     delete_user_vault_folder,
     ensure_user_vault,
+    get_user_vault_page,
     is_allowed_upload_ext,
     list_user_skills,
     list_user_tools,
@@ -129,6 +135,7 @@ app.include_router(multidb_agent_router)
 app.include_router(notify_router)
 app.include_router(mobile_update_router)
 app.include_router(avatars_router)
+app.include_router(email_verification_router)
 app.include_router(source_router)
 app.include_router(usage_admin_router)
 app.include_router(will_beta_router)
@@ -155,7 +162,8 @@ class RegisterRequest(BaseModel):
     name: str = Field(min_length=2, max_length=24)
     password: str = Field(min_length=8, max_length=128)
     invite_code: str = Field(default="", max_length=64)
-    email: str = Field(default="", max_length=120)
+    email: str = Field(min_length=3, max_length=120)
+    email_code: str = Field(default="", max_length=16)
 
 
 class ProfileUpdateRequest(BaseModel):
@@ -165,13 +173,14 @@ class ProfileUpdateRequest(BaseModel):
 
 
 class PasswordChangeRequest(BaseModel):
-    current_password: str = Field(min_length=1, max_length=128)
+    current_password: Optional[str] = Field(default=None, max_length=128)
+    email_code: Optional[str] = Field(default=None, max_length=16)
     new_password: str = Field(min_length=8, max_length=128)
 
 
 class EmailUpdateRequest(BaseModel):
     email: str = Field(min_length=3, max_length=120)
-    current_password: str = Field(min_length=1, max_length=128)
+    email_code: str = Field(min_length=4, max_length=16)
 
 
 @app.get("/portal-api/public-config")
@@ -209,27 +218,28 @@ async def register(body: RegisterRequest, request: Request, response: Response) 
 
     display_name = body.name.strip()
     if len(display_name) < 2:
-        raise HTTPException(status_code=400, detail="账号名称至少需要 2 个字符")
+        raise HTTPException(status_code=400, detail="昵称至少需要 2 个字符")
 
-    email_val: Optional[str] = None
-    if body.email.strip():
-        email_val = validate_email(body.email)
+    email_val = validate_email(body.email)
 
-    uid = f"u_{uuid.uuid4().hex[:12]}"
     with db_session() as conn:
         exists = conn.execute(
             "SELECT id FROM users WHERE display_name = ? OR id = ?",
             (display_name, display_name),
         ).fetchone()
         if exists:
-            raise HTTPException(status_code=409, detail="该账号名已被注册，换一个试试")
-        if email_val:
-            email_exists = conn.execute(
-                "SELECT id FROM users WHERE LOWER(email) = ?",
-                (email_val,),
-            ).fetchone()
-            if email_exists:
-                raise HTTPException(status_code=409, detail="该邮箱已被注册，请直接登录或更换邮箱")
+            raise HTTPException(status_code=409, detail="该昵称已被使用，换一个试试")
+        email_exists = conn.execute(
+            "SELECT id FROM users WHERE LOWER(email) = ?",
+            (email_val,),
+        ).fetchone()
+        if email_exists:
+            raise HTTPException(status_code=409, detail="该邮箱已被注册，请直接登录或更换邮箱")
+
+    verify_and_consume_code(email_val, "register", body.email_code)
+
+    with db_session() as conn:
+        uid = allocate_sequential_uid(conn)
         total = int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] or 0)
         role = "admin" if total == 0 else "user"
         conn.execute(
@@ -270,15 +280,27 @@ async def register(body: RegisterRequest, request: Request, response: Response) 
 
 @app.post("/portal-api/auth/login")
 def login(body: LoginRequest, request: Request, response: Response) -> dict:
+    ed = get_edition()
     identifier = body.name.strip()
-    identifier_lower = normalize_email(identifier)
-    with db_session() as conn:
-        row = conn.execute(
-            "SELECT * FROM users WHERE display_name = ? OR id = ? OR (email IS NOT NULL AND email != '' AND LOWER(email) = ?)",
-            (identifier, identifier, identifier_lower),
-        ).fetchone()
+
+    if ed.allow_register:
+        if "@" not in identifier:
+            raise HTTPException(status_code=400, detail="请使用注册邮箱登录（不支持昵称登录）")
+        email_val = validate_email(identifier)
+        with db_session() as conn:
+            row = conn.execute(
+                "SELECT * FROM users WHERE email IS NOT NULL AND email != '' AND LOWER(email) = ?",
+                (email_val,),
+            ).fetchone()
+    else:
+        with db_session() as conn:
+            row = conn.execute(
+                "SELECT * FROM users WHERE display_name = ? OR id = ?",
+                (identifier, identifier),
+            ).fetchone()
+
     # Throttle per source IP and, for real accounts, per account. The account bucket is keyed by
-    # the stable id, so the display name, email, and id cannot buy an attacker separate tries.
+    # the stable id, so email / display name / id cannot buy an attacker separate tries.
     attempts = [(login_ip_limiter, f"ip:{extract_client_ip(request)}")]
     if row:
         attempts.append((login_account_limiter, f"acct:{row['id']}"))
@@ -288,7 +310,10 @@ def login(body: LoginRequest, request: Request, response: Response) -> dict:
     if not row or not verify_password(body.password, row["pass_hash"]):
         for limiter, key in attempts:
             limiter.record_failure(key)
-        raise HTTPException(status_code=401, detail="账号或密码不正确")
+        raise HTTPException(
+            status_code=401,
+            detail="邮箱或密码不正确" if ed.allow_register else "账号或密码不正确",
+        )
     for limiter, key in attempts:
         limiter.reset(key)
     set_auth_cookie(response, row["id"], stored_token_version(row))
@@ -372,22 +397,47 @@ def change_password(
     response: Response,
     user: dict = Depends(get_current_user),
 ) -> dict:
+    ed = get_edition()
     key = f"acct:{user['id']}"
     if not password_limiter.check_allowed(key):
         raise password_limiter.locked_error(key)
-    with db_session() as conn:
-        row = conn.execute(
-            "SELECT pass_hash, token_version FROM users WHERE id = ?", (user["id"],)
-        ).fetchone()
-        if not row or not verify_password(body.current_password, row["pass_hash"]):
-            password_limiter.record_failure(key)
-            raise HTTPException(status_code=400, detail="当前暗号不正确")
-        # Revokes every other cookie of this user; the caller gets a fresh one below.
-        token_version = stored_token_version(row) + 1
-        conn.execute(
-            "UPDATE users SET pass_hash = ?, token_version = ? WHERE id = ?",
-            (hash_password(body.new_password), token_version, user["id"]),
+
+    if ed.allow_register:
+        bound_email = normalize_email(user.get("email"))
+        if not bound_email:
+            raise HTTPException(status_code=400, detail="请先绑定登录邮箱后再修改密码")
+        verify_and_consume_code(
+            bound_email,
+            "change_password",
+            body.email_code or "",
+            user_id=user["id"],
         )
+        with db_session() as conn:
+            row = conn.execute(
+                "SELECT token_version FROM users WHERE id = ?", (user["id"],)
+            ).fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="User not found")
+            token_version = stored_token_version(row) + 1
+            conn.execute(
+                "UPDATE users SET pass_hash = ?, token_version = ? WHERE id = ?",
+                (hash_password(body.new_password), token_version, user["id"]),
+            )
+    else:
+        with db_session() as conn:
+            row = conn.execute(
+                "SELECT pass_hash, token_version FROM users WHERE id = ?", (user["id"],)
+            ).fetchone()
+            if not row or not body.current_password or not verify_password(body.current_password, row["pass_hash"]):
+                password_limiter.record_failure(key)
+                raise HTTPException(status_code=400, detail="当前暗号不正确")
+            # Revokes every other cookie of this user; the caller gets a fresh one below.
+            token_version = stored_token_version(row) + 1
+            conn.execute(
+                "UPDATE users SET pass_hash = ?, token_version = ? WHERE id = ?",
+                (hash_password(body.new_password), token_version, user["id"]),
+            )
+
     password_limiter.reset(key)
     set_auth_cookie(response, user["id"], token_version)
     return {"ok": True}
@@ -398,26 +448,26 @@ def update_email(
     body: EmailUpdateRequest,
     user: dict = Depends(get_current_user),
 ) -> dict:
-    """Bind or update login email (requires current password confirmation)."""
+    """Bind or update login email (verified via 6-digit email code sent to the new address)."""
     if not get_edition().allow_register:
         raise HTTPException(status_code=404, detail="Email login is not enabled for this edition")
-    key = f"acct:{user['id']}"
-    if not password_limiter.check_allowed(key):
-        raise password_limiter.locked_error(key)
     email_val = validate_email(body.email)
+    current_email = normalize_email(user.get("email"))
+    if current_email and email_val == current_email:
+        raise HTTPException(status_code=400, detail="新邮箱不能与当前已绑定邮箱相同")
+
     with db_session() as conn:
-        row = conn.execute("SELECT pass_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
-        if not row or not verify_password(body.current_password, row["pass_hash"]):
-            password_limiter.record_failure(key)
-            raise HTTPException(status_code=400, detail="当前密码不正确")
         conflict = conn.execute(
             "SELECT id FROM users WHERE LOWER(email) = ? AND id != ?",
             (email_val, user["id"]),
         ).fetchone()
         if conflict:
             raise HTTPException(status_code=409, detail="该邮箱已被其他账号绑定")
+
+    verify_and_consume_code(email_val, "change_email", body.email_code, user_id=user["id"])
+
+    with db_session() as conn:
         conn.execute("UPDATE users SET email = ? WHERE id = ?", (email_val, user["id"]))
-    password_limiter.reset(key)
     return {"ok": True, "user": {**user, "email": email_val}}
 
 
@@ -1172,6 +1222,30 @@ async def upload_vault_file(
 @app.get("/portal-api/vault/files")
 def list_vault_files(user: dict = Depends(get_current_user)) -> dict:
     return list_user_vault_files(user["id"])
+
+
+@app.get("/portal-api/vault/page")
+def vault_page(
+    tab: str = "all",
+    scope: str = "",
+    dir: str = "",
+    q: str = "",
+    page: int = 1,
+    page_size: int = 24,
+    user: dict = Depends(get_current_user),
+) -> dict:
+    res = get_user_vault_page(
+        user["id"],
+        tab=tab,
+        scope=scope,
+        rel_dir=dir,
+        q=q,
+        page=page,
+        page_size=page_size,
+    )
+    if res is None:
+        raise HTTPException(status_code=404, detail="目录不存在")
+    return res
 
 
 @app.get("/portal-api/vault/browse")

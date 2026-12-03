@@ -311,6 +311,24 @@ export interface VaultBrowseResponse {
   }
 }
 
+export interface VaultPaginationMeta {
+  page: number
+  page_size: number
+  total_files: number
+  total_folders: number
+  total_pages: number
+  has_prev: boolean
+  has_next: boolean
+}
+
+export interface VaultPageResponse {
+  folders: VaultFolderItem[]
+  files: VaultFileItem[]
+  breadcrumbs: Array<{ name: string; scope: 'inbox' | 'artifacts' | 'archive' | null; dir: string }>
+  summary: VaultBrowseResponse['summary']
+  pagination: VaultPaginationMeta
+}
+
 export interface ActiveRunSnapshot {
   session_id: string
   user_message_id: string
@@ -980,10 +998,28 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ name, password }),
     }),
-  register: (name: string, password: string, invite_code: string, email = '') =>
+  register: (
+    name: string,
+    password: string,
+    invite_code: string,
+    email: string,
+    email_code: string,
+  ) =>
     request<{ user: UserProfile }>('/portal-api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name, password, invite_code, email }),
+      body: JSON.stringify({ name, password, invite_code, email, email_code }),
+    }),
+  sendEmailCode: (purpose: 'register' | 'change_email' | 'change_password', email = '') =>
+    request<{
+      ok: boolean
+      email: string
+      purpose: string
+      cooldown_seconds: number
+      expires_in_seconds: number
+      dev_code?: string
+    }>('/portal-api/auth/email-code/send', {
+      method: 'POST',
+      body: JSON.stringify({ purpose, email }),
     }),
   logout: () => request<{ ok: boolean }>('/portal-api/auth/logout', { method: 'POST' }),
   me: () =>
@@ -997,15 +1033,19 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
-  changePassword: (current_password: string, new_password: string) =>
+  changePassword: (
+    payload:
+      | { current_password: string; new_password: string }
+      | { email_code: string; new_password: string },
+  ) =>
     request<{ ok: boolean }>('/portal-api/auth/password', {
       method: 'POST',
-      body: JSON.stringify({ current_password, new_password }),
+      body: JSON.stringify(payload),
     }),
-  updateEmail: (email: string, current_password: string) =>
+  updateEmail: (email: string, email_code: string) =>
     request<{ ok: boolean; user: UserProfile }>('/portal-api/auth/email', {
       method: 'PATCH',
-      body: JSON.stringify({ email, current_password }),
+      body: JSON.stringify({ email, email_code }),
     }),
   uploadAvatar: (file: File, target: 'user' | 'assistant') => {
     const form = new FormData()
@@ -1081,6 +1121,23 @@ export const api = {
       method: 'POST',
       body: form,
     })
+  },
+  getVaultPage: (params: {
+    tab?: 'all' | 'artifacts' | 'inbox'
+    scope?: '' | 'inbox' | 'artifacts' | 'archive'
+    dir?: string
+    q?: string
+    page?: number
+    page_size?: number
+  }) => {
+    const qs = new URLSearchParams()
+    if (params.tab) qs.set('tab', params.tab)
+    if (params.scope) qs.set('scope', params.scope)
+    if (params.dir) qs.set('dir', params.dir)
+    if (params.q) qs.set('q', params.q)
+    if (params.page) qs.set('page', String(params.page))
+    if (params.page_size) qs.set('page_size', String(params.page_size))
+    return request<VaultPageResponse>(`/portal-api/vault/page?${qs.toString()}`)
   },
   listVaultFiles: () => request<VaultFilesResponse>('/portal-api/vault/files'),
   browseVault: (scope: 'inbox' | 'artifacts' | 'archive', dir = '') =>

@@ -16,6 +16,7 @@ import { IS_WILL } from '../../edition'
 import { UserAvatar } from '../BrandAssistantAvatar'
 import { InlineErrorBanner, SettingsCard } from './SettingsPrimitives'
 import { WillEmailSecurityForm } from './WillEmailSecurityForm'
+import { WillPasswordSecurityForm } from './WillPasswordSecurityForm'
 
 interface Props {
   user: UserProfile
@@ -156,7 +157,7 @@ export function AccountSecuritySection({ user, onUserUpdated, onToast, onLogout 
     setSavingPw(true)
     setPwErr('')
     try {
-      await api.changePassword(curPw, newPw)
+      await api.changePassword({ current_password: curPw, new_password: newPw })
       setCurPw('')
       setNewPw('')
       setConfirmPw('')
@@ -330,14 +331,15 @@ export function AccountSecuritySection({ user, onUserUpdated, onToast, onLogout 
         </SettingsCard>
       </form>
 
-      {/* Card 2: Account Security Management (Will: Email + Password; Donut: Passphrase only) */}
+      {/* Card 2: Account Security Management (Will: Email-code verified; Donut: Passphrase only) */}
       <SettingsCard title="管理账户安全信息">
-        {IS_WILL && (
-          <WillEmailSecurityForm user={user} onUserUpdated={onUserUpdated} onToast={onToast} />
-        )}
-
+        {IS_WILL ? (
+          <>
+            <WillEmailSecurityForm user={user} onUserUpdated={onUserUpdated} onToast={onToast} />
+            <WillPasswordSecurityForm user={user} onToast={onToast} />
+          </>
+        ) : (
         <form onSubmit={handleSavePassword} className="space-y-3">
-          {IS_WILL && <div className="text-[13.5px] font-medium">修改登录密码</div>}
           <InlineErrorBanner message={pwErr} />
 
           <div className="space-y-3 max-w-md">
@@ -431,6 +433,7 @@ export function AccountSecuritySection({ user, onUserUpdated, onToast, onLogout 
             </div>
           </div>
         </form>
+        )}
       </SettingsCard>
 
       {/* Card 3: Sign Out Zone (untouched) */}

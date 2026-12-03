@@ -290,6 +290,227 @@ def search_user_vault(user_id: str, query: str) -> dict[str, Any]:
     return {"files": matched_files[:100], "folders": matched_folders[:40]}
 
 
+def _collect_direct_entries(
+    user_id: str, scope: str, target: Path, base: Path
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    folders: list[dict[str, Any]] = []
+    files: list[dict[str, Any]] = []
+    for entry in sorted(target.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower())):
+        if entry.name.startswith("."):
+            continue
+        rel = entry.relative_to(base).as_posix()
+        if entry.is_dir():
+            fc, sz, latest = _dir_stats(entry)
+            folders.append(
+                {
+                    "scope": scope,
+                    "path": rel,
+                    "name": entry.name,
+                    "file_count": fc,
+                    "size": sz,
+                    "updated_at": latest,
+                }
+            )
+        elif entry.is_file():
+            try:
+                st = entry.stat()
+            except OSError:
+                continue
+            files.append(
+                {
+                    "scope": scope,
+                    "path": rel,
+                    "name": entry.name,
+                    "ext": entry.suffix.lower(),
+                    "size": st.st_size,
+                    "updated_at": int(st.st_mtime * 1000),
+                    "url": f"/portal-api/vault/download/{scope}/{rel}",
+                }
+            )
+
+    if scope == "artifacts" and target == base:
+        legacy_gen = GENERATED_DIR / user_id
+        if legacy_gen.exists():
+            seen = {f["name"] for f in files}
+            for p in legacy_gen.iterdir():
+                if p.is_file() and not p.name.startswith(".") and p.name not in seen:
+                    try:
+                        st = p.stat()
+                    except OSError:
+                        continue
+                    files.append(
+                        {
+                            "scope": "artifacts",
+                            "path": p.name,
+                            "name": p.name,
+                            "ext": p.suffix.lower(),
+                            "size": st.st_size,
+                            "updated_at": int(st.st_mtime * 1000),
+                            "url": f"/portal-api/files/{p.name}",
+                        }
+                    )
+    return folders, files
+
+
+def _collect_recursive_files(user_id: str, scope: str, base: Path) -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    for p in base.rglob("*"):
+        if not p.is_file() or p.name.startswith("."):
+            continue
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        rel = p.relative_to(base).as_posix()
+        items.append(
+            {
+                "scope": scope,
+                "path": rel,
+                "name": p.name,
+                "ext": p.suffix.lower(),
+                "size": st.st_size,
+                "updated_at": int(st.st_mtime * 1000),
+                "url": f"/portal-api/vault/download/{scope}/{rel}",
+            }
+        )
+    if scope == "artifacts":
+        legacy_gen = GENERATED_DIR / user_id
+        if legacy_gen.exists():
+            seen = {x["name"] for x in items}
+            for p in legacy_gen.iterdir():
+                if not p.is_file() or p.name.startswith(".") or p.name in seen:
+                    continue
+                try:
+                    st = p.stat()
+                except OSError:
+                    continue
+                items.append(
+                    {
+                        "scope": "artifacts",
+                        "path": p.name,
+                        "name": p.name,
+                        "ext": p.suffix.lower(),
+                        "size": st.st_size,
+                        "updated_at": int(st.st_mtime * 1000),
+                        "url": f"/portal-api/files/{p.name}",
+                    }
+                )
+    return items
+
+
+def get_user_vault_page(
+    user_id: str,
+    *,
+    tab: str = "all",
+    scope: str = "",
+    rel_dir: str = "",
+    q: str = "",
+    page: int = 1,
+    page_size: int = 24,
+) -> dict[str, Any] | None:
+    """Unified server-side paginated listing for the File Vault (tabs, subfolders, and search)."""
+    clean_tab = tab if tab in ("all", "artifacts", "inbox") else "all"
+    clean_q = (q or "").strip().lower()
+    size = max(1, min(100, int(page_size or 24)))
+    req_page = max(1, int(page or 1))
+    tab_labels = {"all": "全部", "artifacts": "近期生成", "inbox": "近期上传"}
+
+    dirs = ensure_user_vault(user_id)
+    folders: list[dict[str, Any]] = []
+    files: list[dict[str, Any]] = []
+    breadcrumbs: list[dict[str, Any]] = [{"name": tab_labels[clean_tab], "scope": None, "dir": ""}]
+
+    if clean_q:
+        for sc in VAULT_SCOPES:
+            base = dirs[sc]
+            for p in base.rglob("*"):
+                if p.name.startswith("."):
+                    continue
+                rel = p.relative_to(base).as_posix()
+                if clean_q not in p.name.lower() and clean_q not in rel.lower():
+                    continue
+                if p.is_dir():
+                    fc, sz, latest = _dir_stats(p)
+                    folders.append(
+                        {
+                            "scope": sc,
+                            "path": rel,
+                            "name": p.name,
+                            "file_count": fc,
+                            "size": sz,
+                            "updated_at": latest,
+                        }
+                    )
+                elif p.is_file():
+                    try:
+                        st = p.stat()
+                    except OSError:
+                        continue
+                    files.append(
+                        {
+                            "scope": sc,
+                            "path": rel,
+                            "name": p.name,
+                            "ext": p.suffix.lower(),
+                            "size": st.st_size,
+                            "updated_at": int(st.st_mtime * 1000),
+                            "url": f"/portal-api/vault/download/{sc}/{rel}",
+                        }
+                    )
+        folders.sort(key=lambda x: x["name"].lower())
+        files.sort(key=lambda x: x["updated_at"], reverse=True)
+    elif scope in VAULT_SCOPES and rel_dir.strip().strip("/"):
+        target = resolve_vault_dir(user_id, scope, rel_dir)
+        if target is None or not target.exists() or not target.is_dir():
+            return None
+        base = dirs[scope].resolve()
+        clean_dir = "" if target == base else target.relative_to(base).as_posix()
+        folders, files = _collect_direct_entries(user_id, scope, target, base)
+        files.sort(key=lambda x: x["updated_at"], reverse=True)
+        if clean_dir:
+            acc: list[str] = []
+            for seg in clean_dir.split("/"):
+                acc.append(seg)
+                breadcrumbs.append({"name": seg, "scope": scope, "dir": "/".join(acc)})
+    elif clean_tab == "all":
+        for sc in VAULT_SCOPES:
+            base = dirs[sc].resolve()
+            sc_folders, sc_files = _collect_direct_entries(user_id, sc, base, base)
+            folders.extend(sc_folders)
+            files.extend(sc_files)
+        folders.sort(key=lambda x: x["name"].lower())
+        files.sort(key=lambda x: x["updated_at"], reverse=True)
+    else:
+        base = dirs[clean_tab].resolve()
+        folders, _ = _collect_direct_entries(user_id, clean_tab, base, base)
+        files = _collect_recursive_files(user_id, clean_tab, base)
+        files.sort(key=lambda x: x["updated_at"], reverse=True)
+
+    total_files = len(files)
+    total_folders = len(folders)
+    total_pages = max(1, (total_files + size - 1) // size)
+    current_page = min(req_page, total_pages)
+    offset = (current_page - 1) * size
+    page_files = files[offset : offset + size]
+    visible_folders = folders if current_page == 1 else []
+
+    return {
+        "folders": visible_folders,
+        "files": page_files,
+        "breadcrumbs": breadcrumbs,
+        "summary": _vault_scope_summary(user_id),
+        "pagination": {
+            "page": current_page,
+            "page_size": size,
+            "total_files": total_files,
+            "total_folders": total_folders,
+            "total_pages": total_pages,
+            "has_prev": current_page > 1,
+            "has_next": current_page < total_pages,
+        },
+    }
+
+
 def create_user_vault_folder(
     user_id: str, scope: str, rel_dir: str, folder_name: str
 ) -> dict[str, Any] | None:

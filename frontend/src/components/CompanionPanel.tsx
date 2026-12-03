@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react'
 import type { CompanionStatus, ProjectItem, UserProfile } from '../api/client'
+import { AssistantAvatar } from './BrandAssistantAvatar'
 import { CompanionActivitySections, formatRelativePast } from './CompanionActivitySections'
 
 export interface LiveStreamState {
@@ -88,7 +89,6 @@ export function CompanionPanel({
     return () => window.clearInterval(timer)
   }, [live.streaming, live.startedAt])
 
-  const assistantEmoji = user.assistant_emoji || '🍩'
   const assistantName = user.assistant_name || 'Donut'
   const online = status ? status.gateway_online : true
   const lastActiveAt = status?.stats.last_active_at ?? null
@@ -312,7 +312,7 @@ export function CompanionPanel({
 
               <div
                 data-testid="companion-hero-avatar"
-                className={`w-20 h-20 rounded-full flex items-center justify-center text-5xl shrink-0 ${
+                className={`w-20 h-20 rounded-full flex items-center justify-center overflow-hidden shrink-0 ${
                   live.streaming ? 'donut-ring-active' : ''
                 }`}
                 style={{
@@ -321,7 +321,12 @@ export function CompanionPanel({
                   boxShadow: 'var(--shadow-sm)',
                 }}
               >
-                {assistantEmoji}
+                <AssistantAvatar
+                  avatarUrl={user.assistant_avatar_url}
+                  sizeClass={user.assistant_avatar_url ? 'w-20 h-20' : 'w-14 h-14'}
+                  animated={live.streaming}
+                  label={assistantName}
+                />
               </div>
 
               <div className="text-[18px] font-semibold tracking-tight mt-3 leading-tight">
@@ -388,7 +393,7 @@ export function CompanionPanel({
           >
             <div className="flex items-center gap-3 min-w-0">
               <div
-                className={`w-12 h-12 rounded-full flex items-center justify-center text-3xl shrink-0 ${
+                className={`w-12 h-12 rounded-full flex items-center justify-center overflow-hidden shrink-0 ${
                   live.streaming ? 'donut-ring-active' : ''
                 }`}
                 style={{
@@ -397,7 +402,12 @@ export function CompanionPanel({
                   boxShadow: 'var(--shadow-sm)',
                 }}
               >
-                {assistantEmoji}
+                <AssistantAvatar
+                  avatarUrl={user.assistant_avatar_url}
+                  sizeClass={user.assistant_avatar_url ? 'w-12 h-12' : 'w-9 h-9'}
+                  animated={live.streaming}
+                  label={assistantName}
+                />
               </div>
               <div className="min-w-0">
                 <div className="text-[16px] font-semibold truncate">{assistantName}</div>

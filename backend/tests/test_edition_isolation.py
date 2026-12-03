@@ -68,7 +68,13 @@ class EditionIsolationTests(unittest.TestCase):
             # Registration must be disabled in Donut mode
             reg = client.post(
                 "/portal-api/auth/register",
-                json={"name": "stranger", "password": "password123", "invite_code": ""},
+                json={
+                    "name": "stranger",
+                    "email": "stranger@example.com",
+                    "email_code": "123456",
+                    "password": "password123",
+                    "invite_code": "",
+                },
             )
             self.assertEqual(reg.status_code, 404)
 
@@ -96,6 +102,7 @@ class EditionIsolationTests(unittest.TestCase):
             "PORTAL_INVITE_CODE": "sysu2026",
             "PORTAL_VAULT_MODE": "data",
             "PORTAL_SEED_USERS": "",
+            "PORTAL_MAIL_DEV_ECHO": "1",
             "WILL_DAILY_TURNS_LIMIT": "1",
         }
         with patch.dict(os.environ, env, clear=False), patch.object(
@@ -120,19 +127,35 @@ class EditionIsolationTests(unittest.TestCase):
             # Wrong invite code rejected
             bad = client.post(
                 "/portal-api/auth/register",
-                json={"name": "alice", "password": "password123", "invite_code": "wrong"},
+                json={
+                    "name": "alice",
+                    "email": "alice@mail2.sysu.edu.cn",
+                    "email_code": "123456",
+                    "password": "password123",
+                    "invite_code": "wrong",
+                },
             )
             self.assertEqual(bad.status_code, 403)
 
-            # First user becomes admin
+            # First user becomes admin with sequential UID 0000001
+            c1 = client.post(
+                "/portal-api/auth/email-code/send",
+                json={"purpose": "register", "email": "alice@mail2.sysu.edu.cn"},
+            ).json()["dev_code"]
             ok1 = client.post(
                 "/portal-api/auth/register",
-                json={"name": "alice", "password": "password123", "invite_code": "sysu2026"},
+                json={
+                    "name": "alice",
+                    "email": "alice@mail2.sysu.edu.cn",
+                    "email_code": c1,
+                    "password": "password123",
+                    "invite_code": "sysu2026",
+                },
             )
-            self.assertEqual(ok1.status_code, 200)
+            self.assertEqual(ok1.status_code, 200, ok1.text)
             u1 = ok1.json()["user"]
             self.assertEqual(u1["role"], "admin")
-            self.assertTrue(u1["id"].startswith("u_"))
+            self.assertEqual(u1["id"], "0000001")
 
             me = client.get("/portal-api/auth/me").json()
             self.assertNotIn("iland", [a["id"] for a in me["apps"]])
@@ -173,15 +196,26 @@ class EditionIsolationTests(unittest.TestCase):
             self.assertEqual(conf.json()["added_count"], 1)
             self.assertEqual(conf.json()["synced_cockpit_tasks"], 1)
 
-            # Second user gets role='user' and is subject to daily quota guard
+            # Second user gets role='user' and sequential UID 0000002, subject to daily quota guard
             client2 = TestClient(main_mod.app)
+            c2 = client2.post(
+                "/portal-api/auth/email-code/send",
+                json={"purpose": "register", "email": "bob@mail2.sysu.edu.cn"},
+            ).json()["dev_code"]
             ok2 = client2.post(
                 "/portal-api/auth/register",
-                json={"name": "bob", "password": "password123", "invite_code": "sysu2026"},
+                json={
+                    "name": "bob",
+                    "email": "bob@mail2.sysu.edu.cn",
+                    "email_code": c2,
+                    "password": "password123",
+                    "invite_code": "sysu2026",
+                },
             )
-            self.assertEqual(ok2.status_code, 200)
+            self.assertEqual(ok2.status_code, 200, ok2.text)
             u2 = ok2.json()["user"]
             self.assertEqual(u2["role"], "user")
+            self.assertEqual(u2["id"], "0000002")
             self.assertIsNone(check_daily_quota(u2))
             record_usage(user_id=u2["id"], usage={"total_tokens": 500})
             self.assertIsNotNone(check_daily_quota(u2))

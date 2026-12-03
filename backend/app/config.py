@@ -114,13 +114,20 @@ def resolve_agent_id(user_id: str) -> str:
     return "main"
 
 
+_SEQ_UID_AGENT_RE = re.compile(r"^u_(\d{7,10})$")
+
+
 def resolve_user_id_for_agent(agent_id: str) -> str | None:
     """Reverse map OpenClaw agent_id -> Portal user_id."""
     for uid, mapped in USER_AGENT_MAP.items():
         if mapped == agent_id:
             return uid
-    if agent_id and agent_id.startswith("u_"):
-        return agent_id
+    if agent_id:
+        m = _SEQ_UID_AGENT_RE.match(agent_id)
+        if m:
+            return m.group(1)
+        if agent_id.startswith("u_"):
+            return agent_id
     return None
 
 

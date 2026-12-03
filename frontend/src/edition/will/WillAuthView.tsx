@@ -10,12 +10,14 @@ import {
   Mail,
   Monitor,
   Moon,
+  Send,
   ShieldCheck,
   Sun,
   User,
 } from 'lucide-react'
 import { api, type UserProfile } from '../../api/client'
 import { SlidingTabs } from '../../components/ui/SlidingTabs'
+import { useEmailCodeCountdown } from '../../hooks/useEmailCodeCountdown'
 import type { ThemePreference } from '../../utils/theme'
 
 interface Props {
@@ -32,39 +34,80 @@ const THEME_OPTIONS: Array<{ id: ThemePreference; label: string; icon: typeof Su
 
 export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props) {
   const [mode, setMode] = useState<'login' | 'register'>('login')
-  const [name, setName] = useState('')
   const [email, setEmail] = useState('')
+  const [emailCode, setEmailCode] = useState('')
+  const [name, setName] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [inviteCode, setInviteCode] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [capsLockOn, setCapsLockOn] = useState(false)
+  const [sendingCode, setSendingCode] = useState(false)
+  const [codeHint, setCodeHint] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const passwordRef = useRef<HTMLInputElement>(null)
+  const { countdown, startCountdown } = useEmailCodeCountdown()
+
+  const trimmedEmail = email.trim().toLowerCase()
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)
+  const canSendCode = Boolean(mode === 'register' && emailValid && !sendingCode && countdown === 0)
 
   const canSubmit =
     !loading &&
-    Boolean(name.trim()) &&
+    emailValid &&
     Boolean(password) &&
-    (mode === 'login' || (Boolean(email.trim()) && Boolean(inviteCode.trim())))
+    (mode === 'login' ||
+      (emailCode.trim().length === 6 &&
+        Boolean(name.trim()) &&
+        Boolean(confirmPassword) &&
+        Boolean(inviteCode.trim())))
+
+  async function handleSendCode() {
+    if (!canSendCode) return
+    setSendingCode(true)
+    setError('')
+    setCodeHint('')
+    try {
+      const res = await api.sendEmailCode('register', trimmedEmail)
+      startCountdown(res.cooldown_seconds || 60)
+      setCodeHint(`验证码已发送至 ${res.email}，10 分钟内有效`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '发送验证码失败')
+    } finally {
+      setSendingCode(false)
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!canSubmit) return
-    if (mode === 'register' && password.length < 8) {
-      setError('密码长度至少需要 8 位')
-      return
+    if (mode === 'register') {
+      if (password.length < 8) {
+        setError('密码长度至少需要 8 位')
+        return
+      }
+      if (password !== confirmPassword) {
+        setError('两次输入的密码不一致')
+        return
+      }
     }
     setError('')
     setLoading(true)
     try {
       const res =
         mode === 'register'
-          ? await api.register(name.trim(), password, inviteCode.trim(), email.trim())
-          : await api.login(name.trim(), password)
+          ? await api.register(
+              name.trim(),
+              password,
+              inviteCode.trim(),
+              trimmedEmail,
+              emailCode.trim(),
+            )
+          : await api.login(trimmedEmail, password)
       onLoggedIn(res.user)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '验证未通过，请检查账号和密码')
+      setError(err instanceof Error ? err.message : '验证未通过，请检查邮箱和密码')
       passwordRef.current?.select()
     } finally {
       setLoading(false)
@@ -126,8 +169,8 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
           </h1>
           <p className="mt-1.5 text-[13px]" style={{ color: 'var(--text-muted)' }}>
             {mode === 'login'
-              ? '输入用户名或已绑定邮箱登录个人工作台'
-              : '凭内测邀请码创建独立隔离的个人空间'}
+              ? '使用已注册邮箱登录个人工作台'
+              : '验证邮箱并凭邀请码创建独立个人空间'}
           </p>
         </div>
 
@@ -148,35 +191,39 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
             onChange={(next) => {
               setMode(next)
               setError('')
+              setCodeHint('')
             }}
             items={[
-              { id: 'login', label: '账号登录' },
+              { id: 'login', label: '邮箱登录' },
               { id: 'register', label: '邀请码注册' },
             ]}
           />
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-3.5">
             <div className="space-y-1.5">
               <label
-                htmlFor="will-auth-identity"
+                htmlFor="will-auth-email"
                 className="block text-xs font-medium"
                 style={{ color: 'var(--text-secondary)' }}
               >
-                {mode === 'register' ? '用户名 / 昵称' : '用户名或邮箱'}
+                邮箱
               </label>
               <div className="relative">
-                <User
+                <Mail
                   size={15}
                   className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                   style={{ color: 'var(--text-muted)' }}
                 />
                 <input
-                  id="will-auth-identity"
-                  type="text"
-                  autoComplete="username"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={mode === 'register' ? '如：张三 或 zhangsan' : '输入用户名或已绑定邮箱'}
+                  id="will-auth-email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value)
+                    if (error) setError('')
+                  }}
+                  placeholder="如 name@mail2.sysu.edu.cn"
                   className="portal-field w-full h-11 pl-10 pr-3.5 rounded-2xl text-sm outline-none"
                   required
                 />
@@ -184,32 +231,84 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
             </div>
 
             {mode === 'register' && (
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="will-auth-email"
-                  className="block text-xs font-medium"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  邮箱
-                </label>
-                <div className="relative">
-                  <Mail
-                    size={15}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                    style={{ color: 'var(--text-muted)' }}
-                  />
-                  <input
-                    id="will-auth-email"
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="用于登录与找回，如 name@mail2.sysu.edu.cn"
-                    className="portal-field w-full h-11 pl-10 pr-3.5 rounded-2xl text-sm outline-none"
-                    required
-                  />
+              <>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="will-auth-email-code"
+                    className="block text-xs font-medium"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    邮箱验证码
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="will-auth-email-code"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={emailCode}
+                      onChange={(e) => {
+                        setEmailCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                        if (error) setError('')
+                      }}
+                      placeholder="输入 6 位验证码"
+                      autoComplete="one-time-code"
+                      className="portal-field flex-1 min-w-0 h-11 px-3.5 rounded-2xl text-sm outline-none tabular-nums tracking-wider"
+                      required
+                    />
+                    <button
+                      type="button"
+                      disabled={!canSendCode}
+                      onClick={() => void handleSendCode()}
+                      className="h-11 px-3.5 rounded-2xl text-xs font-medium inline-flex items-center justify-center gap-1.5 pressable cursor-pointer shrink-0 disabled:opacity-45"
+                      style={{
+                        background: 'var(--bg-elevated)',
+                        color: 'var(--text-primary)',
+                        border: '1px solid var(--border-subtle)',
+                      }}
+                    >
+                      {sendingCode ? <Loader2 size={13} className="animate-spin" /> : <Send size={12} />}
+                      <span className="tabular-nums">
+                        {countdown > 0 ? `${countdown}s` : '获取验证码'}
+                      </span>
+                    </button>
+                  </div>
+                  {codeHint && !error && (
+                    <p className="text-[11px] flex items-center gap-1" style={{ color: 'var(--success)' }}>
+                      <ShieldCheck size={12} />
+                      <span>{codeHint}</span>
+                    </p>
+                  )}
                 </div>
-              </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="will-auth-nickname"
+                    className="block text-xs font-medium"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    昵称（仅用于展示）
+                  </label>
+                  <div className="relative">
+                    <User
+                      size={15}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      style={{ color: 'var(--text-muted)' }}
+                    />
+                    <input
+                      id="will-auth-nickname"
+                      type="text"
+                      autoComplete="nickname"
+                      maxLength={24}
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="设置你的展示昵称，如：小王"
+                      className="portal-field w-full h-11 pl-10 pr-3.5 rounded-2xl text-sm outline-none"
+                      required
+                    />
+                  </div>
+                </div>
+              </>
             )}
 
             <div className="space-y-1.5">
@@ -249,44 +348,76 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
                 </button>
               </div>
               {capsLockOn && (
-                <p className="text-[11px]" style={{ color: 'var(--notion-amber-text)' }}>
-                  检测到 CapsLock 大写锁定已开启
+                <p className="text-[11px]" style={{ color: 'var(--accent-warm, #d97706)' }}>
+                  大写锁定已开启
                 </p>
               )}
             </div>
 
             {mode === 'register' && (
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="will-auth-invite"
-                  className="block text-xs font-medium"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  内测邀请码
-                </label>
-                <div className="relative">
-                  <KeyRound
-                    size={15}
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                    style={{ color: 'var(--text-muted)' }}
-                  />
-                  <input
-                    id="will-auth-invite"
-                    type="text"
-                    value={inviteCode}
-                    onChange={(e) => setInviteCode(e.target.value)}
-                    placeholder="向试点负责人获取邀请码"
-                    className="portal-field w-full h-11 pl-10 pr-3.5 rounded-2xl text-sm outline-none"
-                    required
-                  />
+              <>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="will-auth-confirm-password"
+                    className="block text-xs font-medium"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    确认密码
+                  </label>
+                  <div className="relative">
+                    <Lock
+                      size={15}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      style={{ color: 'var(--text-muted)' }}
+                    />
+                    <input
+                      id="will-auth-confirm-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="再次输入密码以确认"
+                      className="portal-field w-full h-11 pl-10 pr-3.5 rounded-2xl text-sm outline-none"
+                      required
+                    />
+                  </div>
                 </div>
-              </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="will-auth-invite"
+                    className="block text-xs font-medium"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    内测邀请码
+                  </label>
+                  <div className="relative">
+                    <KeyRound
+                      size={15}
+                      className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                      style={{ color: 'var(--text-muted)' }}
+                    />
+                    <input
+                      id="will-auth-invite"
+                      type="text"
+                      value={inviteCode}
+                      onChange={(e) => setInviteCode(e.target.value)}
+                      placeholder="输入校园内测邀请码"
+                      className="portal-field w-full h-11 pl-10 pr-3.5 rounded-2xl text-sm outline-none"
+                      required
+                    />
+                  </div>
+                </div>
+              </>
             )}
 
             {error && (
               <div
-                className="flex items-start gap-2 px-3.5 py-2.5 rounded-2xl text-xs"
-                style={{ background: 'var(--notion-rose-bg)', color: 'var(--danger)' }}
+                className="flex items-start gap-2 rounded-2xl px-3.5 py-2.5 text-xs"
+                style={{
+                  background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
+                  color: 'var(--danger)',
+                }}
               >
                 <AlertCircle size={14} className="shrink-0 mt-0.5" />
                 <span>{error}</span>
@@ -296,18 +427,27 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
             <button
               type="submit"
               disabled={!canSubmit}
-              className="w-full h-11 px-4 rounded-2xl text-sm font-medium inline-flex items-center justify-center gap-2 pressable cursor-pointer disabled:opacity-50"
-              style={{ background: 'var(--accent)', color: 'var(--accent-contrast)' }}
+              data-testid="login-submit-btn"
+              className="w-full h-11 rounded-2xl text-sm font-medium inline-flex items-center justify-center gap-2 pressable cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed mt-1"
+              style={{
+                background: 'var(--accent)',
+                color: 'var(--accent-contrast)',
+              }}
             >
-              {loading ? <Loader2 size={16} className="animate-spin" /> : null}
-              <span>{mode === 'register' ? '创建空间' : '登录'}</span>
-              {!loading && <ArrowRight size={15} />}
+              {loading ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <>
+                  <span>{mode === 'login' ? '进入 Will' : '验证并创建空间'}</span>
+                  <ArrowRight size={15} />
+                </>
+              )}
             </button>
           </form>
         </div>
       </main>
 
-      <footer className="flex flex-col items-center gap-2 text-center">
+      <footer className="w-full max-w-[960px] mx-auto flex flex-col items-center gap-2 text-center">
         <a
           href="/official/"
           target="_blank"
@@ -321,7 +461,7 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
           className="flex items-center justify-center gap-1.5 text-[11px]"
           style={{ color: 'var(--text-muted)' }}
         >
-          <ShieldCheck size={12} />
+          <ShieldCheck size={12} style={{ color: 'var(--accent)' }} />
           <span>校内私有部署 · 账号数据独立隔离</span>
         </div>
       </footer>

@@ -185,6 +185,21 @@ def init_db() -> None:
 
             CREATE INDEX IF NOT EXISTS idx_beta_apps_email_lower
                 ON beta_applications(LOWER(email));
+
+            CREATE TABLE IF NOT EXISTS email_verification_codes (
+                id TEXT PRIMARY KEY,
+                email TEXT NOT NULL,
+                purpose TEXT NOT NULL,
+                user_id TEXT DEFAULT NULL,
+                code_hash TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                expires_at INTEGER NOT NULL,
+                used_at INTEGER DEFAULT NULL,
+                created_at INTEGER NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_email_codes_lookup
+                ON email_verification_codes(LOWER(email), purpose, created_at DESC);
             """
         )
         # Idempotent schema migrations for existing SQLite databases

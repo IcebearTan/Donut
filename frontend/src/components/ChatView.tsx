@@ -33,6 +33,7 @@ import {
   type UploadedAttachment,
   type UserProfile,
 } from '../api/client'
+import { AssistantAvatar } from './BrandAssistantAvatar'
 import { CompactContextPill } from './CompactContextPill'
 import { ChatBriefingCard } from './workbench/briefings/ChatBriefingCard'
 
@@ -1133,7 +1134,6 @@ export function ChatView({
   const onSendRef = useRef(onSend)
   onSendRef.current = onSend
 
-  const assistantEmoji = user.assistant_emoji || '🍩'
   const assistantName = user.assistant_name || 'Donut'
 
   // Reset rendered window on session switch so long main chats always open instantaneously
@@ -1219,14 +1219,23 @@ export function ChatView({
       {messages.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center px-4 pt-20 lg:pt-0 pb-8 text-center animate-msg-in">
           <div
-            className="w-16 h-16 rounded-full flex items-center justify-center text-4xl mb-4"
+            className="w-16 h-16 rounded-full flex items-center justify-center overflow-hidden text-4xl mb-4"
             style={{
               background: 'var(--bg-surface)',
               border: '1px solid var(--border-subtle)',
               boxShadow: 'var(--shadow-sm)',
             }}
           >
-            {activeProject ? activeProject.emoji || '📁' : assistantEmoji}
+            {activeProject ? (
+              activeProject.emoji || '📁'
+            ) : (
+              <AssistantAvatar
+                avatarUrl={user.assistant_avatar_url}
+                sizeClass={user.assistant_avatar_url ? 'w-16 h-16' : 'w-12 h-12'}
+                animated
+                label={assistantName}
+              />
+            )}
           </div>
           <h2 className="text-xl sm:text-2xl font-semibold tracking-tight">
             {activeProject ? activeProject.name : `你好，${user.display_name}`}

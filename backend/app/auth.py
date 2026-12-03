@@ -179,6 +179,43 @@ def clear_auth_cookie(response: Response) -> None:
     response.delete_cookie(key=COOKIE_NAME, path="/")
 
 
+def allocate_sequential_uid(conn: Any, width: int = 7) -> str:
+    """Allocate the next monotonic zero-padded numeric UID (e.g. '0000001', '0000002', ...)."""
+    kv_row = conn.execute(
+        "SELECT value FROM portal_kv WHERE key = 'will_uid_seq'"
+    ).fetchone()
+    current_seq = 0
+    if kv_row and str(kv_row["value"]).strip().isdigit():
+        current_seq = int(str(kv_row["value"]).strip())
+
+    max_row = conn.execute(
+        "SELECT MAX(CAST(id AS INTEGER)) AS max_id FROM users WHERE id GLOB '[0-9]*'"
+    ).fetchone()
+    max_existing = int(max_row["max_id"] or 0) if max_row and max_row["max_id"] is not None else 0
+
+    next_num = max(current_seq, max_existing) + 1
+    conn.execute(
+        """
+        INSERT INTO portal_kv (key, value, updated_at)
+        VALUES ('will_uid_seq', ?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+        """,
+        (str(next_num), now_ms()),
+    )
+    return f"{next_num:0{width}d}"
+
+
+def get_optional_current_user(
+    portal_session: Optional[str] = Cookie(default=None, alias=COOKIE_NAME),
+) -> Optional[dict]:
+    if not portal_session:
+        return None
+    try:
+        return get_current_user(portal_session)
+    except HTTPException:
+        return None
+
+
 def get_current_user(portal_session: Optional[str] = Cookie(default=None, alias=COOKIE_NAME)) -> dict:
     verified = verify_session_token(portal_session)
     if not verified:
