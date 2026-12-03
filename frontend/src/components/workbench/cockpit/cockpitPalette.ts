@@ -60,10 +60,11 @@ const DOMAIN_RULES: Array<{ test: RegExp; key: NotionColorKey; Icon: LucideIcon 
   { test: /科研|学术|论文|实验|课题|研|硕|博/i, key: 'purple', Icon: FlaskConical },
   { test: /学业|课程|学习|阅读|知识|英语|考|笔记/i, key: 'cyan', Icon: BookOpen },
   { test: /造物|项目|开发|工程|产品|技术|代码|donut|系统|工具|ai|agent/i, key: 'blue', Icon: Code2 },
-  { test: /辅导员|竞赛|比赛|挑战|职规|答辩|奖项/i, key: 'amber', Icon: Trophy },
+  { test: /辅导员|学生工作|社团|班委|竞赛|比赛|挑战|职规|答辩|奖项/i, key: 'amber', Icon: Trophy },
   { test: /恋爱|情感|小岛|两人|旅行|纪念|关系|她/i, key: 'rose', Icon: HeartHandshake },
+  { test: /升学|求职|保研|考研|留学|实习|职业|事业|规划/i, key: 'rose', Icon: Briefcase },
   { test: /生活|杂项|日常|健康|习惯|运动|财务|报销|预算|账单/i, key: 'stone', Icon: Sprout },
-  { test: /工作|实习|求职|职业|事业|规划|管理/i, key: 'indigo', Icon: Briefcase },
+  { test: /工作|管理/i, key: 'indigo', Icon: Briefcase },
   { test: /理财|账户/i, key: 'emerald', Icon: Wallet },
 ]
 

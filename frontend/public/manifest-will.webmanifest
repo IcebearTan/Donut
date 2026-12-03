@@ -1,0 +1,40 @@
+{
+  "id": "/",
+  "name": "Will · 个人 AI 学习空间",
+  "short_name": "Will",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait-primary",
+  "background_color": "#FBFCF9",
+  "theme_color": "#FBFCF9",
+  "lang": "zh-CN",
+  "description": "面向高校师生的轻量、克制个人 AI 学习与项目工作台",
+  "icons": [
+    {
+      "src": "/brand/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/brand/symbol.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "主对话",
+      "short_name": "Will",
+      "url": "/#chat"
+    },
+    {
+      "name": "工作台",
+      "short_name": "工作台",
+      "url": "/#workbench"
+    }
+  ]
+}

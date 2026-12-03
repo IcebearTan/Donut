@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { EDITION_CONFIG, IS_WILL } from '../edition'
 
 interface DonutLogoProps {
   className?: string
@@ -7,17 +8,29 @@ interface DonutLogoProps {
 }
 
 /**
- * Inline vector version of the Donut brand emblem (matches /icons/icon-192.png).
- * Renders synchronously on frame 0 with zero network request or image decode flash.
+ * Edition-aware brand emblem:
+ * - Donut: inline SVG matching /icons/icon-192.png (zero flash).
+ * - Will: clean botanical symbol (/brand/symbol.svg).
  */
-export function DonutLogo({ className, style, label = 'Donut' }: DonutLogoProps) {
+export function DonutLogo({ className, style, label }: DonutLogoProps) {
+  const aria = label ?? EDITION_CONFIG.brandName
+  if (IS_WILL) {
+    return (
+      <img
+        src="/brand/symbol.svg"
+        alt={aria}
+        className={className ? `object-contain ${className}` : 'object-contain'}
+        style={{ background: 'transparent', border: 'none', boxShadow: 'none', ...style }}
+      />
+    )
+  }
   return (
     <svg
       viewBox="0 0 192 192"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
-      aria-label={label}
+      aria-label={aria}
       className={className ? `overflow-hidden ${className}` : 'overflow-hidden'}
       style={style}
     >

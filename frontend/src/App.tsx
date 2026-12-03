@@ -17,14 +17,18 @@ import {
   type WorkbenchModuleItem,
 } from './api/client'
 import { DonutLogo } from './components/DonutLogo'
-import { LoginView } from './components/LoginView'
 import { SessionSidebar } from './components/SessionSidebar'
 import { ChatView } from './components/ChatView'
 import { CompanionPanel, type LiveStreamState } from './components/CompanionPanel'
 import { NotificationStack } from './components/NotificationStack'
+import { EDITION_CONFIG, IS_WILL } from './edition'
 import { usePortalRealtime } from './hooks/usePortalRealtime'
 import { PORTAL_BUILTIN_APP_IDS, usePortalRoute } from './utils/portalRoute'
 import { usePortalTheme } from './utils/theme'
+
+const AuthGateView = IS_WILL
+  ? lazy(() => import('./edition/will/WillAuthView').then((m) => ({ default: m.WillAuthView })))
+  : lazy(() => import('./components/LoginView').then((m) => ({ default: m.LoginView })))
 
 const ProjectModal = lazy(() =>
   import('./components/ProjectModal').then((m) => ({ default: m.ProjectModal })),
@@ -1292,14 +1296,16 @@ export function App() {
 
   if (!user) {
     return (
-      <LoginView
-        themePreference={themePreference}
-        onSetTheme={setThemePreference}
-        onLoggedIn={() => {
-          setCheckingAuth(true)
-          loadWorkspace().finally(() => setCheckingAuth(false))
-        }}
-      />
+      <Suspense fallback={LazyViewFallback}>
+        <AuthGateView
+          themePreference={themePreference}
+          onSetTheme={setThemePreference}
+          onLoggedIn={() => {
+            setCheckingAuth(true)
+            loadWorkspace().finally(() => setCheckingAuth(false))
+          }}
+        />
+      </Suspense>
     )
   }
 
@@ -1307,8 +1313,8 @@ export function App() {
   const activeProject = projects.find((p) => p.id === activeProjectId) || null
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null
   const isMainSession = Boolean(activeSession?.is_main)
-  const assistantEmoji = user.assistant_emoji || '🍩'
-  const assistantName = user.assistant_name || 'Donut'
+  const assistantEmoji = user.assistant_emoji || (IS_WILL ? '🌱' : '🍩')
+  const assistantName = user.assistant_name || EDITION_CONFIG.brandName
   const gatewayOnline = companionStatus ? companionStatus.gateway_online : true
   const mobileDotColor = liveState.streaming
     ? '#f59e0b'

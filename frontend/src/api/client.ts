@@ -4,6 +4,17 @@ export interface UserProfile {
   avatar_emoji: string
   assistant_name: string
   assistant_emoji?: string
+  role?: string
+}
+
+export interface FocusOcrCandidate {
+  title: string
+  urgency: 'must' | 'soon' | 'plan'
+  tag: string
+  tag_color: string
+  countdown: string
+  deadline: string
+  progress: string
 }
 
 export interface PersonaPreset {
@@ -965,6 +976,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ name, password }),
     }),
+  register: (name: string, password: string, invite_code: string) =>
+    request<{ user: UserProfile }>('/portal-api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ name, password, invite_code }),
+    }),
   logout: () => request<{ ok: boolean }>('/portal-api/auth/logout', { method: 'POST' }),
   me: () =>
     request<{ user: UserProfile; agent_id: string; apps: PortalAppItem[] }>('/portal-api/auth/me'),
@@ -1290,6 +1306,32 @@ export const api = {
     request<{ ok: boolean; focus: FocusState }>('/portal-api/workbench/focus/links', {
       method: 'PUT',
       body: JSON.stringify({ external_links }),
+    }),
+  extractFocusFromScreenshot: async (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    const res = await fetch('/portal-api/workbench/focus/ocr-extract', {
+      method: 'POST',
+      credentials: 'include',
+      body: form,
+    })
+    if (!res.ok) throw new Error(await readErrorDetail(res))
+    return res.json() as Promise<{
+      ocr_text: string
+      lines: string[]
+      summary: string
+      candidates: FocusOcrCandidate[]
+    }>
+  },
+  confirmFocusOcr: (items: FocusOcrCandidate[], project_id: string | null = null) =>
+    request<{
+      ok: boolean
+      added_count: number
+      synced_cockpit_tasks: number
+      focus: FocusState
+    }>('/portal-api/workbench/focus/ocr-confirm', {
+      method: 'POST',
+      body: JSON.stringify({ items, project_id }),
     }),
   listWorkbenchModules: () =>
     request<WorkbenchModulesResponse>('/portal-api/workbench/modules'),

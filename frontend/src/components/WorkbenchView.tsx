@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, type ChatBriefingMeta, type UserProfile, type WorkbenchModuleItem } from '../api/client'
-import { CronView } from './CronView'
-import { ReimbursementTab } from './ReimbursementTab'
+import { EDITION_CONFIG } from '../edition'
 import { BriefingsTab } from './workbench/briefings/BriefingsTab'
 import { CockpitTab } from './workbench/cockpit/CockpitTab'
 import { FocusTab } from './workbench/FocusTab'
@@ -12,6 +11,14 @@ import { ModuleManagerModal } from './workbench/ModuleManagerModal'
 import { WorkbenchBreadcrumb } from './workbench/WorkbenchBreadcrumb'
 import { CORE_FALLBACK } from './workbench/coreModules'
 import { WorkbenchHub } from './workbench/WorkbenchHub'
+
+const LazyCronView = EDITION_CONFIG.enableCron
+  ? lazy(() => import('./CronView').then((m) => ({ default: m.CronView })))
+  : null
+
+const LazyReimbursementTab = EDITION_CONFIG.enableReimbursements
+  ? lazy(() => import('./ReimbursementTab').then((m) => ({ default: m.ReimbursementTab })))
+  : null
 
 interface Props {
   user: UserProfile
@@ -56,6 +63,15 @@ export function WorkbenchView({
   const [loadingMods, setLoadingMods] = useState(true)
   const [savingMods, setSavingMods] = useState(false)
   const [managerOpen, setManagerOpen] = useState(false)
+  const [hubVisitKey, setHubVisitKey] = useState(0)
+  const prevModuleRef = useRef<string | null>(activeModule)
+
+  useEffect(() => {
+    if (prevModuleRef.current !== null && activeModule === null) {
+      setHubVisitKey((k) => k + 1)
+    }
+    prevModuleRef.current = activeModule
+  }, [activeModule])
 
   const select = useCallback(
     (next: string | null) => {
@@ -125,9 +141,19 @@ export function WorkbenchView({
   function renderModule(id: string) {
     const extension = enabledExtensions.find((m) => m.id === id)
     if (id === 'focus') return <FocusTab onToast={onToast} />
-    if (id === 'cron') return <CronView user={user} embedded onChanged={onChanged} />
-    if (id === 'reimbursements' && extension) {
-      return <ReimbursementTab onOpenVault={onOpenVault} onToast={onToast} />
+    if (id === 'cron' && LazyCronView) {
+      return (
+        <Suspense fallback={null}>
+          <LazyCronView user={user} embedded onChanged={onChanged} />
+        </Suspense>
+      )
+    }
+    if (id === 'reimbursements' && extension && LazyReimbursementTab) {
+      return (
+        <Suspense fallback={null}>
+          <LazyReimbursementTab onOpenVault={onOpenVault} onToast={onToast} />
+        </Suspense>
+      )
     }
     if (id === 'ledger' && extension) return <LedgerTab userId={user.id} onToast={onToast} />
     if (id === 'pomodoro' && extension) return <PomodoroTab userId={user.id} onToast={onToast} />
@@ -150,7 +176,7 @@ export function WorkbenchView({
       <div className="max-w-6xl mx-auto px-4 sm:px-8 pt-6 sm:pt-8 pb-14 space-y-6">
         {activeModule === null ? (
           <WorkbenchHub
-            key="hub"
+            key={`hub-${hubVisitKey}`}
             userId={user.id}
             coreModules={coreModules}
             extModules={extModules}

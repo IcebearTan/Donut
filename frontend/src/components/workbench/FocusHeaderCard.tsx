@@ -1,4 +1,4 @@
-import { ExternalLink, Eye, EyeOff, Link2, RefreshCw } from 'lucide-react'
+import { ExternalLink, Eye, EyeOff, Link2, RefreshCw, ScanText } from 'lucide-react'
 import type { FocusExternalLink, FocusState } from '../../api/client'
 import { URGENCY_META } from './focusMeta'
 
@@ -16,6 +16,7 @@ export function FocusHeaderCard({
   loading,
   onToggleShowDone,
   onOpenLinks,
+  onOpenOcr,
   onRefresh,
 }: {
   summary: FocusState['summary']
@@ -25,6 +26,7 @@ export function FocusHeaderCard({
   loading: boolean
   onToggleShowDone: () => void
   onOpenLinks: () => void
+  onOpenOcr?: () => void
   onRefresh: () => void
 }) {
   const pct = summary.total > 0 ? Math.round((summary.done / summary.total) * 100) : 0
@@ -94,6 +96,22 @@ export function FocusHeaderCard({
               <ExternalLink size={12} style={{ color: 'var(--text-muted)' }} />
             </a>
           ))}
+
+          {onOpenOcr && (
+            <button
+              type="button"
+              data-testid="focus-ocr-btn"
+              onClick={onOpenOcr}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium pressable cursor-pointer"
+              style={{
+                background: 'var(--accent-soft)',
+                color: 'var(--accent)',
+              }}
+            >
+              <ScanText size={12} />
+              <span>截图识待办</span>
+            </button>
+          )}
 
           <button
             type="button"

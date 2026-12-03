@@ -1,9 +1,31 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+function editionHtmlPlugin(): Plugin {
+  const isWill = process.env.VITE_EDITION === 'will'
+  return {
+    name: 'portal-edition-html',
+    transformIndexHtml(html) {
+      if (!isWill) return html
+      return html
+        .replace('<html lang="zh-CN" data-theme="light">', '<html lang="zh-CN" data-theme="light" data-brand="will">')
+        .replace('<meta name="theme-color" content="#ffffff" />', '<meta name="theme-color" content="#FBFCF9" />')
+        .replace('<meta name="apple-mobile-web-app-title" content="Donut" />', '<meta name="apple-mobile-web-app-title" content="Will" />')
+        .replace('<link rel="icon" type="image/png" href="/icons/favicon.png" />', '<link rel="icon" type="image/svg+xml" href="/brand/app-icon.svg" />')
+        .replace('<link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />', '<link rel="apple-touch-icon" href="/brand/app-icon.svg" />')
+        .replace('<link rel="manifest" href="/manifest.webmanifest" />', '<link rel="manifest" href="/manifest-will.webmanifest" />')
+        .replace('<title>Donut</title>', '<title>Will</title>')
+        .replace("'#212121'", "'#141A16'")
+        .replace('background: #ffffff;', 'background: #FBFCF9;')
+        .replace('background: #212121;', 'background: #141A16;')
+        .replace(/<div class="boot-icon">[\s\S]*?<\/div>/, '<div class="boot-icon" style="border:none;box-shadow:none;background:transparent;"><img src="/brand/symbol.svg" alt="Will" style="display:block;width:100%;height:100%;object-fit:contain;" /></div>')
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), editionHtmlPlugin()],
   build: {
     assetsDir: 'portal-assets',
     rollupOptions: {
