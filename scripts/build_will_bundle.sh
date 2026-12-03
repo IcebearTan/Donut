@@ -64,9 +64,13 @@ fi
 cp -r "$BUILD_DIR/dist" "$STAGE/frontend/dist"
 # Strip Donut-only manifest & icons from Will static bundle
 rm -f "$STAGE/frontend/dist/manifest.webmanifest"
-# Update sw.js cache name for Will edition so it never collides with Donut
+# Update sw.js cache name & precache URLs for Will edition so it never collides with Donut
 if [ -f "$STAGE/frontend/dist/sw.js" ]; then
   sed -i 's/donut-portal-shell-/will-portal-shell-/g' "$STAGE/frontend/dist/sw.js"
+  sed -i "s|'/manifest.webmanifest'|'/manifest-will.webmanifest'|g" "$STAGE/frontend/dist/sw.js"
+  sed -i "s|'/icons/icon-192.png'|'/brand/app-icon.svg'|g" "$STAGE/frontend/dist/sw.js"
+  sed -i "s|'/icons/icon-512.png'|'/brand/symbol.svg'|g" "$STAGE/frontend/dist/sw.js"
+  sed -i "s|'/icons/apple-touch-icon.png'|'/brand/wordmark.svg'|g" "$STAGE/frontend/dist/sw.js"
   sed -i 's/\r$//' "$STAGE/frontend/dist/sw.js"
 fi
 
