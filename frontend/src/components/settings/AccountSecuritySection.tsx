@@ -1,9 +1,21 @@
-import { useState } from 'react'
-import { Check, Eye, EyeOff, KeyRound, Loader2, LogOut, RotateCcw, Save } from 'lucide-react'
+import { useRef, useState } from 'react'
+import {
+  Camera,
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  LogOut,
+  RotateCcw,
+  Save,
+} from 'lucide-react'
 import { api, type UserProfile } from '../../api/client'
-import { InlineErrorBanner, SectionHeader, SettingsCard } from './SettingsPrimitives'
-
-const USER_EMOJIS = ['🐻', '🐰', '🐱', '🐶', '🦊', '🐼', '🐨', '🦄', '🌙', '☀️', '🍀', '⭐']
+import { IS_WILL } from '../../edition'
+import { UserAvatar } from '../BrandAssistantAvatar'
+import { InlineErrorBanner, SettingsCard } from './SettingsPrimitives'
+import { WillEmailSecurityForm } from './WillEmailSecurityForm'
 
 interface Props {
   user: UserProfile
@@ -41,7 +53,7 @@ function PasswordInput({
       <button
         type="button"
         onClick={() => setVisible((v) => !v)}
-        aria-label={visible ? '隐藏暗号' : '显示暗号'}
+        aria-label={visible ? '隐藏密码' : '显示密码'}
         className="absolute right-2 p-1.5 rounded-lg sidebar-row pressable cursor-pointer"
         style={{ color: 'var(--text-muted)' }}
       >
@@ -53,9 +65,11 @@ function PasswordInput({
 
 export function AccountSecuritySection({ user, onUserUpdated, onToast, onLogout }: Props) {
   const [displayName, setDisplayName] = useState(user.display_name)
-  const [avatarEmoji, setAvatarEmoji] = useState(user.avatar_emoji || '🐻')
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const [savingProfile, setSavingProfile] = useState(false)
   const [profileErr, setProfileErr] = useState('')
+  const [copiedUid, setCopiedUid] = useState(false)
+  const avatarInputRef = useRef<HTMLInputElement>(null)
 
   const [curPw, setCurPw] = useState('')
   const [newPw, setNewPw] = useState('')
@@ -63,17 +77,52 @@ export function AccountSecuritySection({ user, onUserUpdated, onToast, onLogout 
   const [savingPw, setSavingPw] = useState(false)
   const [pwErr, setPwErr] = useState('')
 
-  const profileDirty =
-    displayName.trim() !== user.display_name || avatarEmoji !== (user.avatar_emoji || '🐻')
-
+  const secretLabel = IS_WILL ? '密码' : '暗号'
+  const profileDirty = displayName.trim() !== user.display_name
   const pwLengthOk = newPw.length >= 8
   const pwMatchOk = confirmPw.length > 0 && newPw === confirmPw
   const canSubmitPw = Boolean(curPw && pwLengthOk && pwMatchOk && !savingPw)
 
-  function resetProfile() {
-    setDisplayName(user.display_name)
-    setAvatarEmoji(user.avatar_emoji || '🐻')
+  async function handleCopyUid() {
+    try {
+      await navigator.clipboard.writeText(user.id)
+      setCopiedUid(true)
+      onToast?.('已复制用户 UID')
+      window.setTimeout(() => setCopiedUid(false), 1800)
+    } catch {
+      onToast?.('复制失败，请长按手动复制')
+    }
+  }
+
+  async function handleUploadAvatar(file: File | undefined) {
+    if (!file || uploadingAvatar) return
+    setUploadingAvatar(true)
     setProfileErr('')
+    try {
+      const res = await api.uploadAvatar(file, 'user')
+      onUserUpdated(res.user)
+      onToast?.('个人头像已更新')
+    } catch (e2) {
+      setProfileErr(e2 instanceof Error ? e2.message : '上传头像失败')
+    } finally {
+      setUploadingAvatar(false)
+      if (avatarInputRef.current) avatarInputRef.current.value = ''
+    }
+  }
+
+  async function handleResetAvatar() {
+    if (!user.avatar_url || uploadingAvatar) return
+    setUploadingAvatar(true)
+    setProfileErr('')
+    try {
+      const res = await api.resetAvatar('user')
+      onUserUpdated(res.user)
+      onToast?.('已恢复默认头像')
+    } catch (e2) {
+      setProfileErr(e2 instanceof Error ? e2.message : '恢复头像失败')
+    } finally {
+      setUploadingAvatar(false)
+    }
   }
 
   async function handleSaveProfile(e: React.FormEvent) {
@@ -82,14 +131,10 @@ export function AccountSecuritySection({ user, onUserUpdated, onToast, onLogout 
     setSavingProfile(true)
     setProfileErr('')
     try {
-      const res = await api.updateProfile({
-        display_name: displayName.trim(),
-        avatar_emoji: avatarEmoji,
-      })
+      const res = await api.updateProfile({ display_name: displayName.trim() })
       onUserUpdated(res.user)
       setDisplayName(res.user.display_name)
-      setAvatarEmoji(res.user.avatar_emoji || avatarEmoji)
-      onToast?.('个人资料已更新')
+      onToast?.('昵称已更新')
     } catch (e2) {
       setProfileErr(e2 instanceof Error ? e2.message : '保存资料失败')
     } finally {
@@ -101,11 +146,11 @@ export function AccountSecuritySection({ user, onUserUpdated, onToast, onLogout 
     e.preventDefault()
     if (!curPw || !newPw) return
     if (newPw.length < 8) {
-      setPwErr('新暗号至少需要 8 位')
+      setPwErr(`新${secretLabel}至少需要 8 位`)
       return
     }
     if (newPw !== confirmPw) {
-      setPwErr('两次输入的新暗号不一致')
+      setPwErr(`两次输入的新${secretLabel}不一致`)
       return
     }
     setSavingPw(true)
@@ -115,98 +160,162 @@ export function AccountSecuritySection({ user, onUserUpdated, onToast, onLogout 
       setCurPw('')
       setNewPw('')
       setConfirmPw('')
-      onToast?.('登录暗号已更新')
+      onToast?.(`登录${secretLabel}已更新`)
     } catch (e2) {
-      setPwErr(e2 instanceof Error ? e2.message : '修改暗号失败')
+      setPwErr(e2 instanceof Error ? e2.message : `修改${secretLabel}失败`)
     } finally {
       setSavingPw(false)
     }
   }
 
   return (
-    <div className="space-y-5 animate-msg-in">
-      <div className="hidden lg:block">
-        <SectionHeader
-          title="账号与安全"
-          description="管理你的登录身份卡片、个人头像与访问暗号"
-        />
-      </div>
+    <div className="space-y-5 animate-msg-in" data-testid="account-security-section">
+      <input
+        ref={avatarInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        className="hidden"
+        onChange={(e) => void handleUploadAvatar(e.target.files?.[0])}
+      />
 
-      {/* Profile Identity Card */}
+      {/* Card 1: Redesigned Profile Card (Formal Avatar Upload + Read-Only UID + Nickname) */}
       <form onSubmit={handleSaveProfile}>
-        <SettingsCard
-          title="个人资料"
-          description="修改你在登录成员卡片与侧边栏底部显示的称呼和头像"
-        >
+        <SettingsCard title="个人资料">
           <InlineErrorBanner message={profileErr} />
 
-          <div>
-            <label className="block text-xs font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>
-              我的头像
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {USER_EMOJIS.map((em) => {
-                const selected = avatarEmoji === em
-                return (
-                  <button
-                    key={em}
-                    type="button"
-                    onClick={() => setAvatarEmoji(em)}
-                    className="w-10 h-10 rounded-xl text-lg flex items-center justify-center pressable cursor-pointer transition-all"
-                    style={{
-                      background: selected ? 'var(--bg-surface)' : 'var(--bg-sidebar)',
-                      border: `1.5px solid ${selected ? 'var(--accent)' : 'var(--border-subtle)'}`,
-                      boxShadow: selected ? 'var(--shadow-sm)' : 'none',
-                    }}
-                  >
-                    {em}
-                  </button>
-                )
-              })}
+          {/* Centered Avatar Uploader */}
+          <div className="flex flex-col items-center py-1 gap-2">
+            <button
+              type="button"
+              data-testid="user-avatar-upload-btn"
+              disabled={uploadingAvatar}
+              onClick={() => avatarInputRef.current?.click()}
+              className="relative group rounded-full pressable cursor-pointer disabled:opacity-60"
+              aria-label="更换头像"
+            >
+              <UserAvatar
+                user={user}
+                sizeClass="w-20 h-20"
+                textClass="text-4xl"
+                style={{
+                  background: 'var(--bg-elevated)',
+                  border: '1px solid var(--border-subtle)',
+                  boxShadow: 'var(--shadow-sm)',
+                }}
+              />
+              <span
+                className="absolute -bottom-0.5 -right-0.5 w-7 h-7 rounded-full flex items-center justify-center"
+                style={{
+                  background: 'var(--accent)',
+                  color: 'var(--accent-contrast)',
+                  border: '2px solid var(--bg-surface)',
+                }}
+              >
+                {uploadingAvatar ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <Camera size={13} />
+                )}
+              </span>
+            </button>
+
+            <div className="flex items-center gap-3 text-xs">
+              <button
+                type="button"
+                disabled={uploadingAvatar}
+                onClick={() => avatarInputRef.current?.click()}
+                className="font-medium hover:underline cursor-pointer"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                {uploadingAvatar ? '正在上传…' : '上传头像'}
+              </button>
+              {user.avatar_url && (
+                <button
+                  type="button"
+                  disabled={uploadingAvatar}
+                  onClick={() => void handleResetAvatar()}
+                  className="hover:underline cursor-pointer"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  恢复默认
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="max-w-md">
-            <label
-              htmlFor="account-display-name"
-              className="block text-xs font-medium mb-1.5"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              我的称呼
-            </label>
-            <input
-              id="account-display-name"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              maxLength={24}
-              placeholder="输入你的称呼"
-              className="w-full px-3.5 py-2 rounded-xl text-sm outline-none portal-field"
-            />
-          </div>
-
-          <div
-            className="pt-3.5 flex items-center justify-between gap-3 flex-wrap"
-            style={{ borderTop: '1px solid var(--border-subtle)' }}
-          >
-            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              {profileDirty ? '头像或称呼已修改，保存后同步更新' : '当前资料已是最新状态'}
-            </span>
-            <div className="flex items-center gap-2 ml-auto">
-              {profileDirty && (
+          {/* Read-only UID + Editable Nickname */}
+          <div className="space-y-3.5 max-w-md">
+            <div>
+              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                用户 UID
+              </label>
+              <div
+                className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl"
+                style={{
+                  background: 'var(--bg-elevated)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <span
+                  data-testid="account-uid-value"
+                  className="text-[13.5px] font-mono truncate select-all"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {user.id}
+                </span>
                 <button
                   type="button"
-                  disabled={savingProfile}
-                  onClick={resetProfile}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium sidebar-row pressable cursor-pointer"
-                  style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                  onClick={() => void handleCopyUid()}
+                  aria-label="复制 UID"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] sidebar-row pressable cursor-pointer shrink-0"
+                  style={{ color: copiedUid ? 'var(--success)' : 'var(--text-muted)' }}
                 >
-                  <RotateCcw size={13} />
-                  <span>还原</span>
+                  {copiedUid ? <Check size={12} /> : <Copy size={12} />}
+                  <span>{copiedUid ? '已复制' : '复制'}</span>
                 </button>
-              )}
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="account-display-name"
+                className="block text-xs font-medium mb-1.5"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                昵称
+              </label>
+              <input
+                id="account-display-name"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                maxLength={24}
+                placeholder="输入你的昵称"
+                className="w-full px-3.5 py-2 rounded-xl text-sm outline-none portal-field"
+              />
+            </div>
+          </div>
+
+          {profileDirty && (
+            <div
+              className="pt-3.5 flex items-center justify-end gap-2"
+              style={{ borderTop: '1px solid var(--border-subtle)' }}
+            >
+              <button
+                type="button"
+                disabled={savingProfile}
+                onClick={() => {
+                  setDisplayName(user.display_name)
+                  setProfileErr('')
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium sidebar-row pressable cursor-pointer"
+                style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+              >
+                <RotateCcw size={13} />
+                <span>还原</span>
+              </button>
               <button
                 type="submit"
-                disabled={!profileDirty || !displayName.trim() || savingProfile}
+                disabled={!displayName.trim() || savingProfile}
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-medium pressable cursor-pointer disabled:opacity-40"
                 style={{
                   background: 'var(--accent)',
@@ -214,30 +323,32 @@ export function AccountSecuritySection({ user, onUserUpdated, onToast, onLogout 
                 }}
               >
                 {savingProfile ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
-                <span>保存资料</span>
+                <span>保存昵称</span>
               </button>
             </div>
-          </div>
+          )}
         </SettingsCard>
       </form>
 
-      {/* Password Security Card */}
-      <form onSubmit={handleSavePassword}>
-        <SettingsCard
-          title="修改登录暗号"
-          description="用于保护你的独立工作区、私人对话记录与隔离文件仓"
-        >
+      {/* Card 2: Account Security Management (Will: Email + Password; Donut: Passphrase only) */}
+      <SettingsCard title="管理账户安全信息">
+        {IS_WILL && (
+          <WillEmailSecurityForm user={user} onUserUpdated={onUserUpdated} onToast={onToast} />
+        )}
+
+        <form onSubmit={handleSavePassword} className="space-y-3">
+          {IS_WILL && <div className="text-[13.5px] font-medium">修改登录密码</div>}
           <InlineErrorBanner message={pwErr} />
 
           <div className="space-y-3 max-w-md">
             <div>
               <label htmlFor="cur-pw" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
-                当前暗号
+                当前{secretLabel}
               </label>
               <PasswordInput
                 id="cur-pw"
                 value={curPw}
-                placeholder="输入当前登录暗号"
+                placeholder={`输入当前登录${secretLabel}`}
                 autoComplete="current-password"
                 onChange={(v) => {
                   setCurPw(v)
@@ -248,12 +359,12 @@ export function AccountSecuritySection({ user, onUserUpdated, onToast, onLogout 
 
             <div>
               <label htmlFor="new-pw" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
-                新暗号
+                新{secretLabel}
               </label>
               <PasswordInput
                 id="new-pw"
                 value={newPw}
-                placeholder="输入新暗号（至少 8 位）"
+                placeholder={`输入新${secretLabel}（至少 8 位）`}
                 autoComplete="new-password"
                 onChange={(v) => {
                   setNewPw(v)
@@ -264,12 +375,12 @@ export function AccountSecuritySection({ user, onUserUpdated, onToast, onLogout 
 
             <div>
               <label htmlFor="confirm-pw" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
-                确认新暗号
+                确认新{secretLabel}
               </label>
               <PasswordInput
                 id="confirm-pw"
                 value={confirmPw}
-                placeholder="再次输入新暗号以确认"
+                placeholder={`再次输入新${secretLabel}以确认`}
                 autoComplete="new-password"
                 onChange={(v) => {
                   setConfirmPw(v)
@@ -278,7 +389,6 @@ export function AccountSecuritySection({ user, onUserUpdated, onToast, onLogout 
               />
             </div>
 
-            {/* Live validation hints */}
             {(newPw.length > 0 || confirmPw.length > 0) && (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] pt-0.5">
                 <span
@@ -316,14 +426,14 @@ export function AccountSecuritySection({ user, onUserUpdated, onToast, onLogout 
                 }}
               >
                 {savingPw ? <Loader2 size={13} className="animate-spin" /> : <KeyRound size={13} />}
-                <span>更新暗号</span>
+                <span>更新{secretLabel}</span>
               </button>
             </div>
           </div>
-        </SettingsCard>
-      </form>
+        </form>
+      </SettingsCard>
 
-      {/* Sign Out Zone */}
+      {/* Card 3: Sign Out Zone (untouched) */}
       <SettingsCard tone="danger">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>

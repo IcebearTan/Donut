@@ -735,7 +735,12 @@ html[data-theme="dark"] .login-brand-canvas {
   .animate-slide-from-right,
   .animate-stagger-in,
   .animate-shake,
-  .ledger-refreshing {
+  .ledger-refreshing,
+  .assistant-avatar-float,
+  .donut-twinkle-1,
+  .donut-twinkle-2,
+  .donut-twinkle-3,
+  .will-dot-pulse {
     transition: none !important;
     animation: none !important;
   }
@@ -799,6 +804,8 @@ body {
 .md-body {
   font-size: 15px;
   line-height: 1.7;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   word-break: break-word;
 }
 .md-body > *:first-child {
@@ -846,6 +853,26 @@ body {
   border-left: 3px solid var(--border-strong);
   color: var(--text-secondary);
 }
+.md-body pre {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 0.75em 0;
+  padding: 0.75em 0.95em;
+  border-radius: 12px;
+  background: var(--bg-code);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.84em;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.md-body pre code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
 .md-body code:not(pre code) {
   background: var(--bg-code);
   border: 1px solid var(--border-subtle);
@@ -853,9 +880,14 @@ body {
   border-radius: 6px;
   font-size: 0.88em;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .md-body table {
+  display: block;
   width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
   border-collapse: collapse;
   margin: 0.8em 0;
   font-size: 0.92em;
@@ -873,6 +905,54 @@ body {
 .md-body a {
   text-decoration: underline;
   text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+@keyframes assistant-avatar-float {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-2.5px) rotate(1.6deg);
+  }
+}
+.assistant-avatar-float {
+  animation: assistant-avatar-float 4.2s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@keyframes donut-twinkle {
+  0%, 100% {
+    opacity: 0.82;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.donut-twinkle-1 {
+  animation: donut-twinkle 2.8s ease-in-out infinite;
+}
+.donut-twinkle-2 {
+  animation: donut-twinkle 3.2s ease-in-out 0.9s infinite;
+}
+.donut-twinkle-3 {
+  animation: donut-twinkle 2.6s ease-in-out 1.6s infinite;
+}
+
+@keyframes will-dot-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+.will-dot-pulse {
+  transform-origin: 97px 78px;
+  animation: will-dot-pulse 3s ease-in-out infinite;
 }
 
 @keyframes pulse-dot {

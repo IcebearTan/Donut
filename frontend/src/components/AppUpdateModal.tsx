@@ -1,16 +1,26 @@
-import { Download, Loader2, RefreshCw, ShieldAlert, Sparkles, X } from 'lucide-react'
+import { Download, Loader2, PackageCheck, RefreshCw, ShieldAlert, Sparkles, X } from 'lucide-react'
 import { EDITION_CONFIG } from '../edition'
 import type { AppUpdateController } from '../hooks/useAppUpdate'
 import { formatApkSize } from '../hooks/useAppUpdate'
 import { BACK_PRIORITY, useBackHandler } from '../utils/nativeBridge'
+import { detectClientPlatform } from '../utils/versionInfo'
 
 interface Props {
   updater: AppUpdateController
 }
 
 export function AppUpdateModal({ updater }: Props) {
-  const { latest, nativeInfo, progress, closePrompt, startUpdate, openInstallSettings } = updater
+  const {
+    latest,
+    nativeInfo,
+    progress,
+    closePrompt,
+    startUpdate,
+    installDownloaded,
+    openInstallSettings,
+  } = updater
   const busy = progress.state === 'downloading' || progress.state === 'verifying'
+  const readyToInstall = progress.state === 'installing'
 
   useBackHandler(
     true,
@@ -23,10 +33,12 @@ export function AppUpdateModal({ updater }: Props) {
 
   if (!latest?.available || !latest.version_name) return null
 
+  const platform = detectClientPlatform()
   const sizeText = formatApkSize(latest.size_bytes)
-  const notes = latest.release_notes && latest.release_notes.length > 0
-    ? latest.release_notes
-    : ['优化原生交互体验与系统稳定性']
+  const notes =
+    latest.release_notes && latest.release_notes.length > 0
+      ? latest.release_notes
+      : ['优化原生交互体验与系统稳定性']
 
   return (
     <div
@@ -63,6 +75,7 @@ export function AppUpdateModal({ updater }: Props) {
                 发现 {EDITION_CONFIG.brandName} 新版本
               </h3>
               <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
+                {platform}{' '}
                 {nativeInfo ? `v${nativeInfo.versionName} → ` : ''}v{latest.version_name}
                 {sizeText ? ` · ${sizeText}` : ''}
               </p>
@@ -84,13 +97,12 @@ export function AppUpdateModal({ updater }: Props) {
         <div
           className="rounded-2xl p-3.5 space-y-1.5 text-[13px] leading-relaxed"
           style={{
-            background: 'var(--bg-sidebar)',
-            border: '1px solid var(--border-subtle)',
+            background: 'var(--bg-elevated)',
             color: 'var(--text-secondary)',
           }}
         >
           <div className="text-[11.5px] font-medium" style={{ color: 'var(--text-muted)' }}>
-            本次更新内容
+            新版本更新内容
           </div>
           <ul className="space-y-1 list-disc pl-4">
             {notes.map((line, i) => (
@@ -99,14 +111,24 @@ export function AppUpdateModal({ updater }: Props) {
           </ul>
         </div>
 
-        {(progress.state === 'downloading' || progress.state === 'verifying') && (
+        {(busy || readyToInstall) && (
           <div className="space-y-2">
             <div className="flex items-center justify-between text-xs" style={{ color: 'var(--text-secondary)' }}>
               <span className="inline-flex items-center gap-1.5">
-                <Loader2 size={13} className="animate-spin" />
-                {progress.state === 'verifying' ? '正在校验安装包完整性…' : progress.message || '正在下载更新包…'}
+                {readyToInstall ? (
+                  <PackageCheck size={14} style={{ color: 'var(--success)' }} />
+                ) : (
+                  <Loader2 size={13} className="animate-spin" />
+                )}
+                {readyToInstall
+                  ? '安装包已就绪，正在拉起系统安装器…'
+                  : progress.state === 'verifying'
+                    ? '正在校验安装包完整性…'
+                    : progress.message || '正在下载更新包…'}
               </span>
-              <span className="tabular-nums font-medium">{Math.min(100, Math.max(0, progress.percent))}%</span>
+              <span className="tabular-nums font-medium">
+                {readyToInstall ? '100%' : `${Math.min(100, Math.max(0, progress.percent))}%`}
+              </span>
             </div>
             <div
               className="h-2 rounded-full overflow-hidden"
@@ -115,8 +137,8 @@ export function AppUpdateModal({ updater }: Props) {
               <div
                 className="h-full rounded-full transition-[width] duration-150"
                 style={{
-                  width: `${Math.min(100, Math.max(4, progress.percent))}%`,
-                  background: 'var(--accent)',
+                  width: readyToInstall ? '100%' : `${Math.min(100, Math.max(4, progress.percent))}%`,
+                  background: readyToInstall ? 'var(--success)' : 'var(--accent)',
                 }}
               />
             </div>
@@ -134,7 +156,7 @@ export function AppUpdateModal({ updater }: Props) {
           >
             <ShieldAlert size={15} className="shrink-0 mt-0.5" style={{ color: 'var(--text-primary)' }} />
             <div className="space-y-2 flex-1">
-              <p>首次应用内升级需要开启「允许安装此来源的应用」，授权后返回即可一键完成覆盖安装。</p>
+              <p>首次应用内升级需要开启「允许安装此来源的应用」，开启后返回即自动拉起安装界面。</p>
               <button
                 type="button"
                 onClick={openInstallSettings}
@@ -164,12 +186,18 @@ export function AppUpdateModal({ updater }: Props) {
               color: 'var(--text-secondary)',
             }}
           >
-            暂不更新
+            稍后安装
           </button>
           <button
             type="button"
             disabled={busy}
-            onClick={startUpdate}
+            onClick={() => {
+              if (readyToInstall) {
+                if (!installDownloaded()) startUpdate()
+              } else {
+                startUpdate()
+              }
+            }}
             className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-[13.5px] font-medium pressable cursor-pointer disabled:opacity-60"
             style={{
               background: 'var(--accent)',
@@ -178,13 +206,21 @@ export function AppUpdateModal({ updater }: Props) {
           >
             {busy ? (
               <Loader2 size={15} className="animate-spin" />
+            ) : readyToInstall ? (
+              <PackageCheck size={15} />
             ) : progress.state === 'error' ? (
               <RefreshCw size={15} />
             ) : (
               <Download size={15} />
             )}
             <span>
-              {busy ? '下载中…' : progress.state === 'error' ? '重新下载' : '立即更新'}
+              {busy
+                ? '下载中…'
+                : readyToInstall
+                  ? '立即安装'
+                  : progress.state === 'error'
+                    ? '重新下载'
+                    : '现在安装'}
             </span>
           </button>
         </div>

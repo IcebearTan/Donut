@@ -31,6 +31,7 @@ import {
 import type { ChatSession, PortalAppItem, ProjectItem, UserProfile } from '../api/client'
 import type { SettingsSection } from './ProfileSettingsView'
 import type { ThemePreference } from '../utils/theme'
+import { AssistantAvatar, UserAvatar } from './BrandAssistantAvatar'
 import { MobileDrawerShell } from './MobileDrawerShell'
 import { SlidingTabs } from './ui/SlidingTabs'
 import { BACK_PRIORITY, useBackHandler } from '../utils/nativeBridge'
@@ -172,7 +173,6 @@ export function SessionSidebar({
     BACK_PRIORITY.MODAL,
   )
 
-  const assistantEmoji = user.assistant_emoji || '🍩'
   const assistantName = user.assistant_name || 'Donut'
   const externalApps = apps.filter((a) => a.type === 'link')
 
@@ -392,7 +392,14 @@ export function SessionSidebar({
           style={{ color: 'var(--text-primary)' }}
           title="回到主对话"
         >
-          <span className="text-lg leading-none">{assistantEmoji}</span>
+          <span className="flex items-center justify-center w-6 h-6 shrink-0">
+            <AssistantAvatar
+              avatarUrl={user.assistant_avatar_url}
+              sizeClass="w-6 h-6"
+              animated={false}
+              label={assistantName}
+            />
+          </span>
           <span className="truncate max-w-[165px]">{assistantName}</span>
         </button>
 
@@ -695,16 +702,16 @@ export function SessionSidebar({
             style={{ color: 'var(--text-primary)' }}
           >
             <div className="flex items-center gap-3 min-w-0">
-              <span
-                className="w-10 h-10 rounded-full flex items-center justify-center text-xl shrink-0 select-none"
+              <UserAvatar
+                user={user}
+                sizeClass="w-10 h-10"
+                textClass="text-xl"
                 style={{
                   background: 'var(--bg-surface)',
                   border: '1px solid var(--border-subtle)',
                   boxShadow: 'var(--shadow-sm)',
                 }}
-              >
-                {user.avatar_emoji}
-              </span>
+              />
               <span className="truncate text-[15.5px] font-semibold tracking-tight leading-none">
                 {user.display_name}
               </span>
@@ -893,15 +900,15 @@ export function SessionSidebar({
               }}
             >
               <span className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-sm shrink-0"
+                <UserAvatar
+                  user={user}
+                  sizeClass="w-7 h-7"
+                  textClass="text-sm"
                   style={{
                     background: 'var(--bg-elevated)',
                     border: '1px solid var(--border-subtle)',
                   }}
-                >
-                  {user.avatar_emoji}
-                </span>
+                />
                 <span className="truncate text-[14px] font-medium leading-none">{user.display_name}</span>
               </span>
               <MoreHorizontal size={15} style={{ color: 'var(--text-muted)' }} className="shrink-0" />

@@ -2,8 +2,11 @@ export interface UserProfile {
   id: string
   display_name: string
   avatar_emoji: string
+  avatar_url?: string
   assistant_name: string
   assistant_emoji?: string
+  assistant_avatar_url?: string
+  email?: string | null
   role?: string
 }
 
@@ -27,6 +30,7 @@ export interface PersonaPreset {
 export interface PersonaData {
   assistant_name: string
   assistant_emoji: string
+  assistant_avatar_url?: string
   soul_md: string
   user_md: string
   presets: PersonaPreset[]
@@ -976,10 +980,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ name, password }),
     }),
-  register: (name: string, password: string, invite_code: string) =>
+  register: (name: string, password: string, invite_code: string, email = '') =>
     request<{ user: UserProfile }>('/portal-api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name, password, invite_code }),
+      body: JSON.stringify({ name, password, invite_code, email }),
     }),
   logout: () => request<{ ok: boolean }>('/portal-api/auth/logout', { method: 'POST' }),
   me: () =>
@@ -997,6 +1001,26 @@ export const api = {
     request<{ ok: boolean }>('/portal-api/auth/password', {
       method: 'POST',
       body: JSON.stringify({ current_password, new_password }),
+    }),
+  updateEmail: (email: string, current_password: string) =>
+    request<{ ok: boolean; user: UserProfile }>('/portal-api/auth/email', {
+      method: 'PATCH',
+      body: JSON.stringify({ email, current_password }),
+    }),
+  uploadAvatar: (file: File, target: 'user' | 'assistant') => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<{ ok: boolean; url: string; user: UserProfile }>(
+      `/portal-api/auth/avatar?target=${target}`,
+      {
+        method: 'POST',
+        body: form,
+      },
+    )
+  },
+  resetAvatar: (target: 'user' | 'assistant') =>
+    request<{ ok: boolean; user: UserProfile }>(`/portal-api/auth/avatar?target=${target}`, {
+      method: 'DELETE',
     }),
   listSessions: () => request<{ sessions: ChatSession[] }>('/portal-api/sessions'),
   createSession: (title = '新对话', project_id?: string | null) =>

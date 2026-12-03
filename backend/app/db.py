@@ -178,6 +178,23 @@ def init_db() -> None:
             conn.execute(
                 "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'"
             )
+        if "avatar_url" not in user_cols:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''"
+            )
+        if "assistant_avatar_url" not in user_cols:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN assistant_avatar_url TEXT NOT NULL DEFAULT ''"
+            )
+        if "email" not in user_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN email TEXT DEFAULT NULL")
+        conn.execute(
+            """
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower
+                ON users(LOWER(email))
+                WHERE email IS NOT NULL AND email != ''
+            """
+        )
 
         sess_cols = {
             r["name"]

@@ -56,7 +56,28 @@ public class PortalNativeBridge {
 
     @JavascriptInterface
     public boolean downloadAndInstallUpdate(String apkUrl, String expectedSha256, String versionName) {
-        return PortalApkUpdater.downloadAndInstall(activity, apkUrl, expectedSha256, versionName);
+        return PortalApkUpdater.downloadAndInstall(activity, apkUrl, expectedSha256, versionName, 0L);
+    }
+
+    @JavascriptInterface
+    public boolean downloadAndInstallUpdateWithSize(
+        String apkUrl,
+        String expectedSha256,
+        String versionName,
+        long expectedSizeBytes
+    ) {
+        return PortalApkUpdater.downloadAndInstall(
+            activity,
+            apkUrl,
+            expectedSha256,
+            versionName,
+            expectedSizeBytes
+        );
+    }
+
+    @JavascriptInterface
+    public boolean installDownloadedUpdate() {
+        return PortalApkUpdater.installDownloaded(activity);
     }
 
     @JavascriptInterface
@@ -140,6 +161,13 @@ public class PortalNativeBridge {
             }
             try {
                 String filename = sanitizeFilename(URLUtil.guessFileName(url, contentDisposition, mimeType));
+                boolean isApk =
+                    "application/vnd.android.package-archive".equalsIgnoreCase(mimeType)
+                        || filename.toLowerCase(java.util.Locale.ROOT).endsWith(".apk");
+                if (isApk) {
+                    PortalApkUpdater.downloadAndInstall(activity, url, "", "direct", contentLength);
+                    return;
+                }
                 DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
                 if (!TextUtils.isEmpty(mimeType)) {
                     req.setMimeType(mimeType);

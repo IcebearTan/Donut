@@ -1,6 +1,6 @@
-import { Check, CheckCircle2, Download, Monitor, Moon, Smartphone, Sun } from 'lucide-react'
+import { Check, Monitor, Moon, Sun } from 'lucide-react'
 import type { ResolvedTheme, ThemePreference } from '../../utils/theme'
-import { SectionHeader, SettingsCard } from './SettingsPrimitives'
+import { SettingsCard } from './SettingsPrimitives'
 
 interface Props {
   theme: ThemePreference
@@ -43,7 +43,6 @@ function ThemePreviewThumbnail({ id }: { id: ThemePreference }) {
         className="h-24 rounded-xl overflow-hidden grid grid-cols-2 border"
         style={{ borderColor: 'var(--border-subtle)' }}
       >
-        {/* Light half */}
         <div className="flex h-full" style={{ background: '#ffffff' }}>
           <div className="w-1/3 h-full" style={{ background: '#f5f5f3' }} />
           <div className="flex-1 p-2.5 flex flex-col justify-center gap-1.5">
@@ -51,7 +50,6 @@ function ThemePreviewThumbnail({ id }: { id: ThemePreference }) {
             <div className="w-2/3 h-2.5 rounded-full self-end" style={{ background: '#202024' }} />
           </div>
         </div>
-        {/* Dark half */}
         <div
           className="flex h-full border-l"
           style={{ background: '#212121', borderColor: 'rgba(128,128,128,0.22)' }}
@@ -97,25 +95,16 @@ function ThemePreviewThumbnail({ id }: { id: ThemePreference }) {
 export function AppearanceSection({
   theme,
   resolvedTheme,
-  showInstallApp,
   onSetTheme,
-  onInstallApp,
 }: Props) {
   return (
-    <div className="space-y-5 animate-msg-in">
-      <div className="hidden lg:block">
-        <SectionHeader
-          title="外观与设备"
-          description="选择最舒适的阅读外观，或将 Donut 安装到设备主屏幕获得独立窗口体验"
-        />
-      </div>
-
+    <div className="space-y-5 animate-msg-in" data-testid="appearance-section">
       <SettingsCard
         title="界面主题"
         description={
           theme === 'system'
             ? `已开启自动跟随，当前系统处于${resolvedTheme === 'dark' ? '深色' : '浅色'}外观`
-            : '切换后的主题偏好会保存在当前设备浏览器中'
+            : '切换后的主题偏好会保存在当前设备中'
         }
       >
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -161,65 +150,6 @@ export function AppearanceSection({
             )
           })}
         </div>
-      </SettingsCard>
-
-      {/* PWA / Device Mode Card */}
-      <SettingsCard
-        title="独立应用模式（PWA）"
-        description="安装到手机或桌面后，将以无地址栏的全屏独立窗口运行"
-      >
-        {showInstallApp && onInstallApp ? (
-          <div
-            className="p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-            style={{
-              background: 'var(--bg-sidebar)',
-              border: '1px solid var(--border-subtle)',
-            }}
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span
-                className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
-              >
-                <Smartphone size={17} style={{ color: 'var(--text-secondary)' }} />
-              </span>
-              <div className="min-w-0">
-                <div className="text-[13.5px] font-medium">尚未安装为独立应用</div>
-                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  支持 iOS Safari、安卓/鸿蒙浏览器与桌面端 Chrome / Edge
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onInstallApp}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium pressable cursor-pointer shrink-0 self-start sm:self-auto"
-              style={{
-                background: 'var(--accent)',
-                color: 'var(--accent-contrast)',
-              }}
-            >
-              <Download size={13} />
-              <span>查看安装引导</span>
-            </button>
-          </div>
-        ) : (
-          <div
-            className="p-4 rounded-xl flex items-center gap-3"
-            style={{
-              background: 'var(--bg-sidebar)',
-              border: '1px solid var(--border-subtle)',
-            }}
-          >
-            <CheckCircle2 size={18} className="shrink-0" style={{ color: 'var(--success)' }} />
-            <div className="min-w-0">
-              <div className="text-[13.5px] font-medium">当前正以独立应用模式运行</div>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                已启用原生级全屏窗口与快捷启动图标
-              </p>
-            </div>
-          </div>
-        )}
       </SettingsCard>
     </div>
   )

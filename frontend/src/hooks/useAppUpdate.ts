@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   getNativeAppInfo,
+  installDownloadedUpdateNative,
   isNativeApp,
   openNativeInstallPermissionSettings,
   startNativeAppUpdate,
@@ -61,6 +62,7 @@ export interface AppUpdateController {
   closePrompt: (rememberSkip?: boolean) => void
   checkForUpdate: (manual?: boolean) => Promise<'update' | 'latest' | 'unavailable' | 'error'>
   startUpdate: () => void
+  installDownloaded: () => boolean
   openInstallSettings: () => void
 }
 
@@ -144,7 +146,12 @@ export function useAppUpdate(enabled: boolean): AppUpdateController {
     setLastError(null)
     if (supportsInAppApkUpdate()) {
       setProgress({ state: 'downloading', percent: 0, message: '正在连接服务器…' })
-      const started = startNativeAppUpdate(latest.apk_url, latest.sha256 || '', latest.version_name)
+      const started = startNativeAppUpdate(
+        latest.apk_url,
+        latest.sha256 || '',
+        latest.version_name,
+        latest.size_bytes || 0,
+      )
       if (!started) {
         setProgress({ state: 'error', percent: 0, message: '无法启动应用内更新下载' })
       }
@@ -153,6 +160,10 @@ export function useAppUpdate(enabled: boolean): AppUpdateController {
     // Graceful fallback for older v1.1.x APK shells without in-app installer bridge
     window.location.href = latest.apk_url
   }, [latest])
+
+  const installDownloaded = useCallback(() => {
+    return installDownloadedUpdateNative()
+  }, [])
 
   const closePrompt = useCallback(
     (rememberSkip = false) => {
@@ -181,6 +192,7 @@ export function useAppUpdate(enabled: boolean): AppUpdateController {
     closePrompt,
     checkForUpdate,
     startUpdate,
+    installDownloaded,
     openInstallSettings: openNativeInstallPermissionSettings,
   }
 }

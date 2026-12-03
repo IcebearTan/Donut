@@ -22,11 +22,14 @@ from .auth import (
     clear_auth_cookie,
     get_current_user,
     hash_password,
+    normalize_email,
     seed_users,
     set_auth_cookie,
     stored_token_version,
+    validate_email,
     verify_password,
 )
+from .avatars import router as avatars_router
 from .config import (
     FRONTEND_DIST,
     GENERATED_DIR,
@@ -124,6 +127,7 @@ app.include_router(multidb_user_router)
 app.include_router(multidb_agent_router)
 app.include_router(notify_router)
 app.include_router(mobile_update_router)
+app.include_router(avatars_router)
 app.include_router(source_router)
 app.include_router(usage_admin_router)
 # CSRF origin check on mutating /portal-api/* calls + nosniff / no-referrer response headers.
@@ -141,7 +145,7 @@ password_limiter = SlidingWindowLimiter()  # "acct:<user id>" for wrong current-
 
 
 class LoginRequest(BaseModel):
-    name: str = Field(min_length=1, max_length=40)
+    name: str = Field(min_length=1, max_length=120)
     password: str = Field(min_length=1, max_length=128)
 
 
@@ -149,6 +153,7 @@ class RegisterRequest(BaseModel):
     name: str = Field(min_length=2, max_length=24)
     password: str = Field(min_length=8, max_length=128)
     invite_code: str = Field(default="", max_length=64)
+    email: str = Field(default="", max_length=120)
 
 
 class ProfileUpdateRequest(BaseModel):
@@ -160,6 +165,11 @@ class ProfileUpdateRequest(BaseModel):
 class PasswordChangeRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
     new_password: str = Field(min_length=8, max_length=128)
+
+
+class EmailUpdateRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=120)
+    current_password: str = Field(min_length=1, max_length=128)
 
 
 @app.get("/portal-api/public-config")
@@ -175,7 +185,7 @@ def list_login_hints() -> dict:
         return {"users": []}
     with db_session() as conn:
         rows = conn.execute(
-            "SELECT id, display_name, avatar_emoji FROM users ORDER BY created_at ASC"
+            "SELECT id, display_name, avatar_emoji, avatar_url FROM users ORDER BY created_at ASC"
         ).fetchall()
     return {"users": [dict(r) for r in rows]}
 
@@ -199,6 +209,10 @@ async def register(body: RegisterRequest, request: Request, response: Response) 
     if len(display_name) < 2:
         raise HTTPException(status_code=400, detail="账号名称至少需要 2 个字符")
 
+    email_val: Optional[str] = None
+    if body.email.strip():
+        email_val = validate_email(body.email)
+
     uid = f"u_{uuid.uuid4().hex[:12]}"
     with db_session() as conn:
         exists = conn.execute(
@@ -207,16 +221,24 @@ async def register(body: RegisterRequest, request: Request, response: Response) 
         ).fetchone()
         if exists:
             raise HTTPException(status_code=409, detail="该账号名已被注册，换一个试试")
+        if email_val:
+            email_exists = conn.execute(
+                "SELECT id FROM users WHERE LOWER(email) = ?",
+                (email_val,),
+            ).fetchone()
+            if email_exists:
+                raise HTTPException(status_code=409, detail="该邮箱已被注册，请直接登录或更换邮箱")
         total = int(conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] or 0)
         role = "admin" if total == 0 else "user"
         conn.execute(
             """
-            INSERT INTO users (id, display_name, pass_hash, avatar_emoji, assistant_name, assistant_emoji, role, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO users (id, display_name, email, pass_hash, avatar_emoji, assistant_name, assistant_emoji, role, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 uid,
                 display_name,
+                email_val,
                 hash_password(body.password),
                 "🌱" if ed.is_will else "✨",
                 ed.default_assistant_name,
@@ -233,9 +255,12 @@ async def register(body: RegisterRequest, request: Request, response: Response) 
         "user": {
             "id": uid,
             "display_name": display_name,
+            "email": email_val,
             "avatar_emoji": "🌱" if ed.is_will else "✨",
+            "avatar_url": "",
             "assistant_name": ed.default_assistant_name,
             "assistant_emoji": ed.default_assistant_emoji,
+            "assistant_avatar_url": "",
             "role": role,
         }
     }
@@ -243,14 +268,15 @@ async def register(body: RegisterRequest, request: Request, response: Response) 
 
 @app.post("/portal-api/auth/login")
 def login(body: LoginRequest, request: Request, response: Response) -> dict:
-    name = body.name.strip()
+    identifier = body.name.strip()
+    identifier_lower = normalize_email(identifier)
     with db_session() as conn:
         row = conn.execute(
-            "SELECT * FROM users WHERE display_name = ? OR id = ?",
-            (name, name),
+            "SELECT * FROM users WHERE display_name = ? OR id = ? OR (email IS NOT NULL AND email != '' AND LOWER(email) = ?)",
+            (identifier, identifier, identifier_lower),
         ).fetchone()
     # Throttle per source IP and, for real accounts, per account. The account bucket is keyed by
-    # the stable id, so the display name and the id cannot buy an attacker two separate tries.
+    # the stable id, so the display name, email, and id cannot buy an attacker separate tries.
     attempts = [(login_ip_limiter, f"ip:{extract_client_ip(request)}")]
     if row:
         attempts.append((login_account_limiter, f"acct:{row['id']}"))
@@ -260,7 +286,7 @@ def login(body: LoginRequest, request: Request, response: Response) -> dict:
     if not row or not verify_password(body.password, row["pass_hash"]):
         for limiter, key in attempts:
             limiter.record_failure(key)
-        raise HTTPException(status_code=401, detail="账号名或暗号不正确")
+        raise HTTPException(status_code=401, detail="账号或密码不正确")
     for limiter, key in attempts:
         limiter.reset(key)
     set_auth_cookie(response, row["id"], stored_token_version(row))
@@ -268,9 +294,13 @@ def login(body: LoginRequest, request: Request, response: Response) -> dict:
         "user": {
             "id": row["id"],
             "display_name": row["display_name"],
+            "email": row["email"],
             "avatar_emoji": row["avatar_emoji"],
+            "avatar_url": row["avatar_url"] or "",
             "assistant_name": row["assistant_name"],
             "assistant_emoji": row["assistant_emoji"],
+            "assistant_avatar_url": row["assistant_avatar_url"] or "",
+            "role": row["role"],
         }
     }
 
@@ -361,6 +391,34 @@ def change_password(
     return {"ok": True}
 
 
+@app.patch("/portal-api/auth/email")
+def update_email(
+    body: EmailUpdateRequest,
+    user: dict = Depends(get_current_user),
+) -> dict:
+    """Bind or update login email (requires current password confirmation)."""
+    if not get_edition().allow_register:
+        raise HTTPException(status_code=404, detail="Email login is not enabled for this edition")
+    key = f"acct:{user['id']}"
+    if not password_limiter.check_allowed(key):
+        raise password_limiter.locked_error(key)
+    email_val = validate_email(body.email)
+    with db_session() as conn:
+        row = conn.execute("SELECT pass_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if not row or not verify_password(body.current_password, row["pass_hash"]):
+            password_limiter.record_failure(key)
+            raise HTTPException(status_code=400, detail="当前密码不正确")
+        conflict = conn.execute(
+            "SELECT id FROM users WHERE LOWER(email) = ? AND id != ?",
+            (email_val, user["id"]),
+        ).fetchone()
+        if conflict:
+            raise HTTPException(status_code=409, detail="该邮箱已被其他账号绑定")
+        conn.execute("UPDATE users SET email = ? WHERE id = ?", (email_val, user["id"]))
+    password_limiter.reset(key)
+    return {"ok": True, "user": {**user, "email": email_val}}
+
+
 class PersonaUpdateRequest(BaseModel):
     assistant_name: str = Field(min_length=1, max_length=24)
     assistant_emoji: str = Field(default="🍩", min_length=1, max_length=8)
@@ -375,6 +433,7 @@ def get_persona(user: dict = Depends(get_current_user)) -> dict:
     return {
         "assistant_name": user["assistant_name"],
         "assistant_emoji": user.get("assistant_emoji") or ed.default_assistant_emoji,
+        "assistant_avatar_url": user.get("assistant_avatar_url") or "",
         "soul_md": files["soul_md"],
         "user_md": files["user_md"],
         "presets": get_persona_presets(),

@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 from typing import Any, Optional
 
@@ -15,8 +16,30 @@ from .db import db_session, now_ms
 from .edition import get_edition
 
 # Profile fields safe to hand back to clients; token_version is deliberately excluded.
-USER_PUBLIC_FIELDS = ("id", "display_name", "avatar_emoji", "assistant_name", "assistant_emoji", "role")
+USER_PUBLIC_FIELDS = (
+    "id",
+    "display_name",
+    "avatar_emoji",
+    "avatar_url",
+    "assistant_name",
+    "assistant_emoji",
+    "assistant_avatar_url",
+    "email",
+    "role",
+)
 _TOKEN_TTL_MS = COOKIE_MAX_AGE * 1000
+_EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+
+
+def normalize_email(raw: Optional[str]) -> str:
+    return (raw or "").strip().lower()
+
+
+def validate_email(raw: Optional[str]) -> str:
+    cleaned = normalize_email(raw)
+    if not cleaned or len(cleaned) > 120 or not _EMAIL_RE.match(cleaned):
+        raise HTTPException(status_code=400, detail="请输入有效的邮箱地址")
+    return cleaned
 
 
 def hash_password(password: str, salt: Optional[str] = None) -> str:
@@ -163,7 +186,8 @@ def get_current_user(portal_session: Optional[str] = Cookie(default=None, alias=
     uid, token_ver = verified
     with db_session() as conn:
         row = conn.execute(
-            "SELECT id, display_name, avatar_emoji, assistant_name, assistant_emoji, role, token_version"
+            "SELECT id, display_name, avatar_emoji, avatar_url, assistant_name, assistant_emoji,"
+            " assistant_avatar_url, email, role, token_version"
             " FROM users WHERE id = ?",
             (uid,),
         ).fetchone()

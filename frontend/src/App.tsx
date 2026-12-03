@@ -16,6 +16,7 @@ import {
   type UserProfile,
   type WorkbenchModuleItem,
 } from './api/client'
+import { AssistantAvatar } from './components/BrandAssistantAvatar'
 import { DonutLogo } from './components/DonutLogo'
 import { MobileTopBar } from './components/MobileTopBar'
 import { SessionSidebar } from './components/SessionSidebar'
@@ -1425,7 +1426,6 @@ export function App() {
   const activeProject = projects.find((p) => p.id === activeProjectId) || null
   const activeSession = sessions.find((s) => s.id === activeSessionId) || null
   const isMainSession = Boolean(activeSession?.is_main)
-  const assistantEmoji = user.assistant_emoji || (IS_WILL ? '🌱' : '🍩')
   const assistantName = user.assistant_name || EDITION_CONFIG.brandName
   const gatewayOnline = companionStatus ? companionStatus.gateway_online : true
   const mobileDotColor = liveState.streaming
@@ -1604,7 +1604,16 @@ export function App() {
                     boxShadow: 'var(--shadow-sm)',
                   }}
                 >
-                  {activeProject ? activeProject.emoji || '📁' : assistantEmoji}
+                  {activeProject ? (
+                    activeProject.emoji || '📁'
+                  ) : (
+                    <AssistantAvatar
+                      avatarUrl={user.assistant_avatar_url}
+                      sizeClass={user.assistant_avatar_url ? 'w-11 h-11' : 'w-9 h-9'}
+                      animated={false}
+                      label={assistantName}
+                    />
+                  )}
                 </span>
                 <span
                   className="text-[11.5px] font-medium tracking-tight truncate max-w-[140px] leading-tight"

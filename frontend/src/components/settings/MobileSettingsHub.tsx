@@ -15,8 +15,10 @@ import {
 import type { AnnualActivityResponse, UserProfile } from '../../api/client'
 import { EDITION_CONFIG } from '../../edition'
 import type { AppUpdateController } from '../../hooks/useAppUpdate'
-import { PORTAL_WEB_VERSION, BACK_PRIORITY, useBackHandler } from '../../utils/nativeBridge'
+import { BACK_PRIORITY, useBackHandler } from '../../utils/nativeBridge'
+import { getClientVersionDisplay } from '../../utils/versionInfo'
 import type { ThemePreference } from '../../utils/theme'
+import { UserAvatar } from '../BrandAssistantAvatar'
 import type { SettingsSection } from '../ProfileSettingsView'
 
 interface Props {
@@ -79,11 +81,7 @@ export function MobileSettingsHub({
     BACK_PRIORITY.MODAL,
   )
 
-  const versionSummary = updater.nativeInfo
-    ? `v${updater.nativeInfo.versionName}`
-    : updater.isNative
-      ? 'Android 版'
-      : `Web ${PORTAL_WEB_VERSION}`
+  const versionSummary = getClientVersionDisplay(updater.nativeInfo)
 
   const groups: Array<{ id: string; rows: MenuRow[] }> = [
     {
@@ -190,16 +188,16 @@ export function MobileSettingsHub({
     <div className="space-y-5 animate-msg-in" data-testid="mobile-settings-hub">
       {/* Centered Hero Profile Identity (Doubao-inspired) */}
       <section className="flex flex-col items-center text-center pt-1 pb-2">
-        <div
-          className="w-24 h-24 rounded-full flex items-center justify-center text-5xl select-none"
+        <UserAvatar
+          user={user}
+          sizeClass="w-24 h-24"
+          textClass="text-5xl"
           style={{
             background: 'var(--bg-surface)',
             border: '1px solid var(--border-subtle)',
             boxShadow: 'var(--shadow-card)',
           }}
-        >
-          {user.avatar_emoji}
-        </div>
+        />
         <h2 className="mt-3.5 text-[24px] font-bold tracking-tight leading-snug">{user.display_name}</h2>
 
         {summary && (

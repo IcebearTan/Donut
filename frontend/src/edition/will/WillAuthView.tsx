@@ -6,6 +6,7 @@ import {
   EyeOff,
   KeyRound,
   Loader2,
+  Mail,
   Monitor,
   Moon,
   Sun,
@@ -31,6 +32,7 @@ const THEME_OPTIONS: Array<{ id: ThemePreference; label: string; icon: typeof Su
 export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props) {
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [inviteCode, setInviteCode] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -51,7 +53,7 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
     try {
       const res =
         mode === 'register'
-          ? await api.register(name.trim(), password, inviteCode.trim())
+          ? await api.register(name.trim(), password, inviteCode.trim(), email.trim())
           : await api.login(name.trim(), password)
       onLoggedIn(res.user)
     } catch (err) {
@@ -129,18 +131,42 @@ export function WillAuthView({ themePreference, onSetTheme, onLoggedIn }: Props)
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                用户名 / 称呼
+                {mode === 'register' ? '用户名 / 昵称' : '用户名或邮箱'}
               </label>
               <input
                 type="text"
                 autoComplete="username"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={mode === 'register' ? '如：张三 或 zhangsan' : '输入你的用户名'}
+                placeholder={mode === 'register' ? '如：张三 或 zhangsan' : '输入用户名或已绑定邮箱'}
                 className="portal-field w-full px-3.5 py-2.5 rounded-2xl text-sm outline-none"
                 required
               />
             </div>
+
+            {mode === 'register' && (
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  邮箱（支持邮箱登录）
+                </label>
+                <div className="relative">
+                  <Mail
+                    size={14}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2"
+                    style={{ color: 'var(--text-muted)' }}
+                  />
+                  <input
+                    type="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="如：name@mail2.sysu.edu.cn"
+                    className="portal-field w-full pl-9 pr-3.5 py-2.5 rounded-2xl text-sm outline-none"
+                    required
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <label className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>

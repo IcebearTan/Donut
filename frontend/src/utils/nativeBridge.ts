@@ -31,6 +31,13 @@ export interface PortalAndroidBridge {
   canRequestPackageInstalls?: () => boolean
   openInstallPermissionSettings?: () => void
   downloadAndInstallUpdate?: (apkUrl: string, expectedSha256: string, versionName: string) => boolean
+  downloadAndInstallUpdateWithSize?: (
+    apkUrl: string,
+    expectedSha256: string,
+    versionName: string,
+    expectedSizeBytes: number,
+  ) => boolean
+  installDownloadedUpdate?: () => boolean
 }
 
 declare global {
@@ -173,12 +180,26 @@ export function startNativeAppUpdate(
   apkUrl: string,
   expectedSha256: string,
   versionName: string,
+  expectedSizeBytes = 0,
 ): boolean {
   if (typeof window === 'undefined') return false
+  const absoluteUrl = new URL(apkUrl, window.location.origin).toString()
+  const fnWithSize = window.PortalAndroid?.downloadAndInstallUpdateWithSize
+  if (fnWithSize) {
+    return Boolean(fnWithSize(absoluteUrl, expectedSha256 || '', versionName, expectedSizeBytes))
+  }
   const fn = window.PortalAndroid?.downloadAndInstallUpdate
   if (!fn) return false
-  const absoluteUrl = new URL(apkUrl, window.location.origin).toString()
   return Boolean(fn(absoluteUrl, expectedSha256 || '', versionName))
+}
+
+export function installDownloadedUpdateNative(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return Boolean(window.PortalAndroid?.installDownloadedUpdate?.())
+  } catch {
+    return false
+  }
 }
 
 export function openNativeInstallPermissionSettings(): void {

@@ -1,19 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import {
-  Check,
+  ChevronLeft,
+  ChevronRight,
   Code2,
-  Eye,
   Loader2,
   MessageSquarePlus,
-  Pencil,
   Plus,
-  RefreshCw,
-  Save,
   Search,
   Sparkles,
-  Trash2,
   Wrench,
   X,
 } from 'lucide-react'
@@ -24,8 +18,8 @@ import {
   type ToolScriptItem,
   type UserProfile,
 } from '../api/client'
-import { SlidingTabs } from './ui/SlidingTabs'
 import { BACK_PRIORITY, useBackHandler } from '../utils/nativeBridge'
+import { SkillDetailPanel } from './skills/SkillDetailPanel'
 
 interface Props {
   user: UserProfile
@@ -33,6 +27,8 @@ interface Props {
   onTeachInChat: () => void
   onChanged?: () => void
 }
+
+const PAGE_SIZE = 6
 
 function formatDate(ts: number): string {
   const d = new Date(ts)
@@ -62,10 +58,12 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
   const [skills, setSkills] = useState<SkillItem[]>([])
   const [tools, setTools] = useState<ToolScriptItem[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
   const [detail, setDetail] = useState<SkillDetail | null>(null)
   const [loadingList, setLoadingList] = useState(true)
   const [loadingDetail, setLoadingDetail] = useState(false)
   const [query, setQuery] = useState('')
+  const [page, setPage] = useState(1)
 
   const [mode, setMode] = useState<'preview' | 'edit'>('preview')
   const [draftContent, setDraftContent] = useState('')
@@ -73,11 +71,8 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
   const [savedTip, setSavedTip] = useState('')
   const [error, setError] = useState('')
 
-  // New skill creation
   const [creating, setCreating] = useState(false)
   const [newSlug, setNewSlug] = useState('')
-
-  // Delete confirm
   const [confirmDelete, setConfirmDelete] = useState<SkillItem | null>(null)
   const [deleting, setDeleting] = useState(false)
 
@@ -98,10 +93,17 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
   )
 
   useBackHandler(
-    mode === 'edit',
+    mode === 'edit' || mobileDetailOpen,
     () => {
-      setMode('preview')
-      return true
+      if (mode === 'edit') {
+        setMode('preview')
+        return true
+      }
+      if (mobileDetailOpen) {
+        setMobileDetailOpen(false)
+        return true
+      }
+      return false
     },
     BACK_PRIORITY.SUBVIEW,
   )
@@ -128,7 +130,7 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
   }, [])
 
   useEffect(() => {
-    loadSkills()
+    void loadSkills()
   }, [loadSkills])
 
   useEffect(() => {
@@ -161,6 +163,17 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
         (s.description || '').toLowerCase().includes(q),
     )
   }, [skills, query])
+
+  const totalPages = Math.max(1, Math.ceil(filteredSkills.length / PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+  const pagedSkills = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE
+    return filteredSkills.slice(start, start + PAGE_SIZE)
+  }, [filteredSkills, safePage])
+
+  useEffect(() => {
+    setPage(1)
+  }, [query])
 
   async function handleSave() {
     if (!selectedId || !draftContent.trim()) return
@@ -210,6 +223,9 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
       setDetail(res.skill)
       setDraftContent(res.skill.content)
       setMode('edit')
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        setMobileDetailOpen(true)
+      }
       onChanged?.()
     } catch (e2) {
       setError(e2 instanceof Error ? e2.message : '创建失败')
@@ -225,6 +241,7 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
     try {
       await api.deleteSkill(confirmDelete.id)
       setConfirmDelete(null)
+      setMobileDetailOpen(false)
       await loadSkills()
       onChanged?.()
     } catch (e) {
@@ -239,54 +256,27 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
   return (
     <div
       data-testid="skills-page"
-      className={embedded ? 'space-y-5' : 'chat-scroll flex-1 min-h-0 overflow-y-auto'}
+      className={embedded ? 'space-y-5 min-w-0 max-w-full' : 'chat-scroll flex-1 min-h-0 overflow-y-auto'}
     >
       <div
         className={
           embedded
-            ? 'space-y-5'
+            ? 'space-y-4 min-w-0 max-w-full'
             : 'max-w-6xl mx-auto px-4 sm:px-8 pt-6 sm:pt-8 pb-12 space-y-6'
         }
       >
-        {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className={`space-y-1 ${embedded ? 'hidden lg:block' : ''}`}>
-            <div className="flex items-center gap-2.5 flex-wrap">
-              {embedded ? (
-                <h2 className="text-[17px] font-semibold tracking-tight">技能库</h2>
-              ) : (
-                <h1 className="text-2xl font-semibold tracking-tight">技能库</h1>
-              )}
-              <span
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium"
-                style={{
-                  background: 'var(--bg-elevated)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                <Sparkles size={11} />
-                <span>已掌握 {skills.length} 项专属技能</span>
-              </span>
+        {/* Centered Two-Line Hero Stat + Clean Action Pills */}
+        <div className="flex flex-col items-center text-center gap-3.5 pt-1 pb-1">
+          <div>
+            <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+              掌握专属技能
             </div>
-            <p className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
-              {assistantName} 在日常协作中为你沉淀的自进化技能（skills/*/SKILL.md），支持在线查阅、微调规则或新建专属工作流
-            </p>
+            <div className="mt-0.5 text-[28px] font-bold tracking-tight tabular-nums leading-tight">
+              {skills.length} 项
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 flex-wrap">
-            <button
-              type="button"
-              onClick={() => loadSkills(selectedId)}
-              title="刷新技能列表"
-              className="w-9 h-9 rounded-full flex items-center justify-center sidebar-row pressable cursor-pointer"
-              style={{
-                background: 'var(--bg-surface)',
-                border: '1px solid var(--border-subtle)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <RefreshCw size={14} className={loadingList ? 'animate-spin' : ''} />
-            </button>
+          <div className="flex items-center justify-center gap-2.5 flex-wrap">
             <button
               type="button"
               onClick={onTeachInChat}
@@ -295,6 +285,7 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
                 background: 'var(--bg-surface)',
                 border: '1px solid var(--border-subtle)',
                 color: 'var(--text-primary)',
+                boxShadow: 'var(--shadow-sm)',
               }}
             >
               <MessageSquarePlus size={14} />
@@ -326,8 +317,9 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
             onSubmit={handleCreateSkill}
             className="p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center gap-3 animate-msg-in"
             style={{
-              background: 'var(--bg-sidebar)',
+              background: 'var(--bg-surface)',
               border: '1px solid var(--border-strong)',
+              boxShadow: 'var(--shadow-sm)',
             }}
           >
             <div className="flex-1 min-w-0">
@@ -336,12 +328,7 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
                 value={newSlug}
                 onChange={(e) => setNewSlug(e.target.value)}
                 placeholder="输入技能英文 ID，例如 weekly-report 或 study-review"
-                className="w-full px-3.5 py-2 rounded-xl text-sm outline-none font-mono"
-                style={{
-                  background: 'var(--bg-surface)',
-                  border: '1px solid var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
+                className="w-full px-3.5 py-2 rounded-xl text-sm outline-none font-mono portal-field"
               />
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -378,18 +365,18 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
           </div>
         )}
 
-        {/* Main 2-column Skills Studio */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left column: Skill cards + tools */}
-          <div className="lg:col-span-4 space-y-4">
+        {/* Responsive Master-Detail: Paginated list on left (mobile taps open full-screen detail sheet) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
+          <div className="lg:col-span-4 space-y-3.5 min-w-0">
             <div
-              className="flex items-center gap-2 px-3.5 py-2 rounded-full"
+              className="flex items-center gap-2 px-3.5 h-10 rounded-full"
               style={{
                 background: 'var(--bg-surface)',
                 border: '1px solid var(--border-subtle)',
+                boxShadow: 'var(--shadow-sm)',
               }}
             >
-              <Search size={14} style={{ color: 'var(--text-muted)' }} />
+              <Search size={14} style={{ color: 'var(--text-muted)' }} className="shrink-0" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -413,33 +400,37 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
               <div className="py-10 flex justify-center" style={{ color: 'var(--text-muted)' }}>
                 <Loader2 size={20} className="animate-spin" />
               </div>
-            ) : filteredSkills.length === 0 ? (
+            ) : pagedSkills.length === 0 ? (
               <div
-                className="p-6 rounded-2xl text-center text-xs space-y-2"
+                className="p-8 rounded-2xl text-center text-xs space-y-2"
                 style={{
-                  background: 'var(--bg-sidebar)',
-                  border: '1px solid var(--border-subtle)',
+                  border: '1px dashed var(--border-subtle)',
                   color: 'var(--text-muted)',
                 }}
               >
-                <Sparkles size={20} className="mx-auto opacity-60" />
+                <Sparkles size={20} className="mx-auto opacity-55" />
                 <div>还没有匹配的技能</div>
               </div>
             ) : (
               <div className="space-y-2">
-                {filteredSkills.map((sk) => {
+                {pagedSkills.map((sk) => {
                   const active = selectedId === sk.id
                   return (
                     <button
                       key={sk.id}
                       type="button"
                       data-testid={`skill-card-${sk.id}`}
-                      onClick={() => setSelectedId(sk.id)}
-                      className="w-full text-left p-4 rounded-2xl transition-all cursor-pointer pressable"
+                      onClick={() => {
+                        setSelectedId(sk.id)
+                        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                          setMobileDetailOpen(true)
+                        }
+                      }}
+                      className="w-full text-left p-3.5 rounded-2xl transition-all cursor-pointer sidebar-row pressable"
                       style={{
-                        background: active ? 'var(--bg-surface)' : 'var(--bg-sidebar)',
+                        background: 'var(--bg-surface)',
                         border: `1px solid ${active ? 'var(--border-strong)' : 'var(--border-subtle)'}`,
-                        boxShadow: active ? 'var(--shadow-sm)' : 'none',
+                        boxShadow: 'var(--shadow-sm)',
                       }}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -451,12 +442,15 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
                           />
                           <span className="text-[14.5px] font-semibold truncate">{sk.name}</span>
                         </div>
-                        <span
-                          className="text-[11px] tabular-nums shrink-0"
-                          style={{ color: 'var(--text-muted)' }}
-                        >
-                          {formatDate(sk.updated_at)}
-                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span
+                            className="text-[11px] tabular-nums"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {formatDate(sk.updated_at)}
+                          </span>
+                          <ChevronRight size={14} className="lg:hidden opacity-45" />
+                        </div>
                       </div>
                       <div
                         className="text-[11px] font-mono mt-1 opacity-75 truncate"
@@ -466,7 +460,7 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
                       </div>
                       {sk.description && (
                         <p
-                          className="text-xs mt-2 leading-relaxed line-clamp-2"
+                          className="text-xs mt-1.5 leading-relaxed line-clamp-2"
                           style={{ color: 'var(--text-secondary)' }}
                         >
                           {sk.description}
@@ -478,12 +472,49 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
               </div>
             )}
 
+            {/* Compact Pagination Strip (only shown when > PAGE_SIZE) */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-center gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  aria-label="上一页"
+                  className="w-8 h-8 rounded-full flex items-center justify-center sidebar-row pressable cursor-pointer disabled:opacity-35"
+                  style={{
+                    background: 'var(--bg-surface)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                <span className="text-xs font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                  {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  aria-label="下一页"
+                  className="w-8 h-8 rounded-full flex items-center justify-center sidebar-row pressable cursor-pointer disabled:opacity-35"
+                  style={{
+                    background: 'var(--bg-surface)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+            )}
+
             {/* Helper scripts strip (tools/) */}
             {tools.length > 0 && (
               <div
-                className="p-4 rounded-2xl space-y-2.5"
+                className="p-3.5 rounded-2xl space-y-2"
                 style={{
-                  background: 'var(--bg-sidebar)',
+                  background: 'var(--bg-surface)',
                   border: '1px solid var(--border-subtle)',
                 }}
               >
@@ -500,8 +531,7 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
                       key={t.name}
                       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-mono"
                       style={{
-                        background: 'var(--bg-surface)',
-                        border: '1px solid var(--border-subtle)',
+                        background: 'var(--bg-elevated)',
                         color: 'var(--text-secondary)',
                       }}
                     >
@@ -514,137 +544,46 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
             )}
           </div>
 
-          {/* Right column: Full Skill Reader & Editor */}
-          <div
-            className="lg:col-span-8 rounded-3xl overflow-hidden"
-            style={{
-              background: 'var(--bg-surface)',
-              border: '1px solid var(--border-subtle)',
-              boxShadow: 'var(--shadow-sm)',
-            }}
-          >
-            {loadingDetail ? (
-              <div
-                className="py-24 flex flex-col items-center justify-center gap-2 text-xs"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <Loader2 size={20} className="animate-spin" />
-                <span>正在读取技能文档…</span>
-              </div>
-            ) : !detail ? (
-              <div
-                className="py-24 px-6 text-center text-sm"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                在左侧选择一个技能查看或编辑其完整规则
-              </div>
-            ) : (
-              <div>
-                {/* Detail toolbar */}
-                <div
-                  className="px-5 py-4 flex flex-wrap items-center justify-between gap-3"
-                  style={{ borderBottom: '1px solid var(--border-subtle)' }}
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-lg font-semibold truncate">{detail.name}</h2>
-                      <span
-                        className="text-xs px-2 py-0.5 rounded-md font-mono"
-                        style={{ background: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
-                      >
-                        {detail.id}
-                      </span>
-                    </div>
-                    {savedTip && (
-                      <div
-                        className="inline-flex items-center gap-1 text-xs mt-1"
-                        style={{ color: 'var(--success)' }}
-                      >
-                        <Check size={12} />
-                        <span>{savedTip}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
-                    <SlidingTabs<'preview' | 'edit'>
-                      rounded="xl"
-                      size="sm"
-                      className="!p-0.5"
-                      buttonClassName="!gap-1"
-                      value={mode}
-                      onChange={setMode}
-                      items={[
-                        { id: 'preview', label: '阅读', icon: <Eye size={13} /> },
-                        { id: 'edit', label: '编辑', icon: <Pencil size={13} />, testId: 'skill-edit-mode-btn' },
-                      ]}
-                    />
-
-                    {mode === 'edit' && (
-                      <button
-                        type="button"
-                        disabled={saving || !isDirty}
-                        onClick={handleSave}
-                        data-testid="skill-save-btn"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium pressable cursor-pointer disabled:opacity-40"
-                        style={{
-                          background: 'var(--accent)',
-                          color: 'var(--accent-contrast)',
-                        }}
-                      >
-                        {saving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />}
-                        <span>保存</span>
-                      </button>
-                    )}
-
-                    {detail.id !== 'skill-forge' && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setConfirmDelete({
-                            id: detail.id,
-                            name: detail.name,
-                            description: detail.description,
-                            updated_at: detail.updated_at,
-                          })
-                        }
-                        title="删除技能"
-                        className="p-2 rounded-xl sidebar-row pressable cursor-pointer"
-                        style={{ color: 'var(--danger)' }}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Content body */}
-                <div className="p-5 sm:p-6">
-                  {mode === 'preview' ? (
-                    <div className="md-body">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {detail.content.replace(/^---[\s\S]*?---\s*/, '')}
-                      </ReactMarkdown>
-                    </div>
-                  ) : (
-                    <textarea
-                      value={draftContent}
-                      onChange={(e) => setDraftContent(e.target.value)}
-                      rows={20}
-                      className="w-full p-4 rounded-2xl font-mono text-[13px] leading-relaxed outline-none resize-y"
-                      style={{
-                        background: 'var(--bg-sidebar)',
-                        border: '1px solid var(--border-subtle)',
-                        color: 'var(--text-primary)',
-                      }}
-                    />
-                  )}
-                </div>
-              </div>
-            )}
+          {/* Desktop Right-Column Detail Reader & Editor */}
+          <div className="hidden lg:block lg:col-span-8 min-w-0">
+            <SkillDetailPanel
+              detail={detail}
+              loadingDetail={loadingDetail}
+              mode={mode}
+              draftContent={draftContent}
+              saving={saving}
+              isDirty={isDirty}
+              savedTip={savedTip}
+              onModeChange={setMode}
+              onDraftChange={setDraftContent}
+              onSave={() => void handleSave()}
+              onRequestDelete={setConfirmDelete}
+            />
           </div>
         </div>
       </div>
+
+      {/* Mobile Full-Screen Skill Detail Sheet */}
+      {mobileDetailOpen && (
+        <SkillDetailPanel
+          mobileSheet
+          detail={detail}
+          loadingDetail={loadingDetail}
+          mode={mode}
+          draftContent={draftContent}
+          saving={saving}
+          isDirty={isDirty}
+          savedTip={savedTip}
+          onCloseMobile={() => {
+            setMode('preview')
+            setMobileDetailOpen(false)
+          }}
+          onModeChange={setMode}
+          onDraftChange={setDraftContent}
+          onSave={() => void handleSave()}
+          onRequestDelete={setConfirmDelete}
+        />
+      )}
 
       {/* Delete skill confirm modal */}
       {confirmDelete && (
@@ -664,7 +603,7 @@ export function SkillsView({ user, embedded = false, onTeachInChat, onChanged }:
             <div className="space-y-1.5">
               <h3 className="text-[16px] font-semibold">删除这个技能？</h3>
               <p className="text-[13.5px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                将删除「<span className="font-medium" style={{ color: 'var(--text-primary)' }}>{confirmDelete.name}</span>」（`skills/{confirmDelete.id}`），之后 {assistantName} 将不再自动调用该技能。
+                将删除「<span className="font-medium" style={{ color: 'var(--text-primary)' }}>{confirmDelete.name}</span>」（skills/{confirmDelete.id}），之后 {assistantName} 将不再自动调用该技能。
               </p>
             </div>
             <div className="flex items-center justify-end gap-2">
