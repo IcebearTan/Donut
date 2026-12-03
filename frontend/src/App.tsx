@@ -23,6 +23,7 @@ import { CompanionPanel, type LiveStreamState } from './components/CompanionPane
 import { NotificationStack } from './components/NotificationStack'
 import { PortalToast } from './components/PortalToast'
 import { EDITION_CONFIG, IS_WILL } from './edition'
+import { useAppUpdate } from './hooks/useAppUpdate'
 import { usePortalRealtime } from './hooks/usePortalRealtime'
 import { BACK_PRIORITY, isNativeApp, useBackHandler } from './utils/nativeBridge'
 import { PORTAL_BUILTIN_APP_IDS, usePortalRoute } from './utils/portalRoute'
@@ -37,6 +38,9 @@ const ProjectModal = lazy(() =>
 )
 const PwaInstallModal = lazy(() =>
   import('./components/PwaInstallModal').then((m) => ({ default: m.PwaInstallModal })),
+)
+const AppUpdateModal = lazy(() =>
+  import('./components/AppUpdateModal').then((m) => ({ default: m.AppUpdateModal })),
 )
 const VaultView = lazy(() =>
   import('./components/VaultView').then((m) => ({ default: m.VaultView })),
@@ -134,10 +138,11 @@ export function App() {
     projectId: null,
   })
 
-  // PWA install state
+  // PWA install & native APK auto-update state
   const [standalone] = useState<boolean>(isRunningStandalone)
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [pwaModalOpen, setPwaModalOpen] = useState(false)
+  const appUpdater = useAppUpdate(Boolean(user))
 
   // Hierarchical Android Back button: Modal -> Drawer -> Workbench sub-module -> Main chat root
   useBackHandler(
@@ -1638,6 +1643,7 @@ export function App() {
               resolvedTheme={resolvedTheme}
               initialSection={settingsSection}
               showInstallApp={!standalone}
+              updater={appUpdater}
               onSectionChange={(sec) => navigateTo({ appId: 'settings', settingsSection: sec })}
               onSetTheme={setThemePreference}
               onUserUpdated={(u) => {
@@ -1790,6 +1796,12 @@ export function App() {
             onTriggerNativeInstall={handleTriggerNativePwaInstall}
             onClose={() => setPwaModalOpen(false)}
           />
+        </Suspense>
+      )}
+
+      {appUpdater.promptOpen && (
+        <Suspense fallback={null}>
+          <AppUpdateModal updater={appUpdater} />
         </Suspense>
       )}
     </div>

@@ -22,9 +22,9 @@ export interface PortalRouteState {
 /** Views rendered by the SPA itself; every other app id is an external app under `#app/<id>`. */
 export const PORTAL_BUILTIN_APP_IDS: readonly string[] = ['donut', 'workbench', 'vault', 'settings']
 
-/** Sections allowed in the hash; anything else resolves to the first one. */
+/** Sections allowed in the hash; empty `#settings` resolves to `'hub'` (mobile grouped menu / desktop overview). */
 const SETTINGS_SECTIONS: readonly SettingsSection[] = [
-  'overview', 'assistant', 'skills', 'appearance', 'account',
+  'hub', 'overview', 'assistant', 'skills', 'appearance', 'account', 'about',
 ]
 
 /** sessionStorage fallback for contexts that lose the hash on reload. */
@@ -49,7 +49,7 @@ function isSettingsSection(value: string): value is SettingsSection {
   return (SETTINGS_SECTIONS as readonly string[]).includes(value)
 }
 
-const CHAT_ROUTE: PortalRouteState = { appId: 'donut', workbenchModule: null, settingsSection: 'overview' }
+const CHAT_ROUTE: PortalRouteState = { appId: 'donut', workbenchModule: null, settingsSection: 'hub' }
 
 export function parsePortalHash(hash = window.location.hash): PortalRouteState {
   const [head, ...rest] = hash
@@ -66,7 +66,7 @@ export function parsePortalHash(hash = window.location.hash): PortalRouteState {
     case 'vault':
       return { ...CHAT_ROUTE, appId: 'vault' }
     case 'settings':
-      return { ...CHAT_ROUTE, appId: 'settings', settingsSection: isSettingsSection(sub) ? sub : 'overview' }
+      return { ...CHAT_ROUTE, appId: 'settings', settingsSection: isSettingsSection(sub) ? sub : 'hub' }
     case 'app':
       // Reserved words keep standing for their own route shape, never for an external app id.
       return sub && !PORTAL_BUILTIN_APP_IDS.includes(sub) && sub !== 'app'
@@ -88,7 +88,7 @@ export function formatPortalHash(state: PortalRouteState): string {
     case 'vault':
       return '#vault'
     case 'settings':
-      return isSettingsSection(state.settingsSection) && state.settingsSection !== 'overview'
+      return isSettingsSection(state.settingsSection) && state.settingsSection !== 'hub'
         ? `#settings/${state.settingsSection}`
         : '#settings'
     default:
@@ -157,7 +157,7 @@ export function usePortalRoute(): readonly [
       const cur = routeRef.current
       const entersOtherApp = next.appId !== undefined && next.appId !== cur.appId
       const base: PortalRouteState = entersOtherApp
-        ? { ...cur, workbenchModule: null, settingsSection: 'overview' }
+        ? { ...cur, workbenchModule: null, settingsSection: 'hub' }
         : cur
       commit({ ...base, ...next }, replace)
     },

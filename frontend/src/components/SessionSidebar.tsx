@@ -676,7 +676,7 @@ export function SessionSidebar({
               data-testid="menu-open-profile-overview"
               onClick={() => {
                 setMenuOpen(false)
-                onOpenSettings('overview')
+                onOpenSettings('hub')
                 if (isMobile) onCloseMobile()
               }}
               className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left sidebar-row pressable cursor-pointer"

@@ -8,11 +8,29 @@ import { useEffect, useRef } from 'react'
  * module so UI components stay clean and platform-agnostic.
  */
 
+export const PORTAL_WEB_VERSION = 'v41'
+
+export interface NativeAppInfo {
+  versionName: string
+  versionCode: number
+  applicationId: string
+}
+
+export interface NativeUpdateProgress {
+  state: 'idle' | 'downloading' | 'verifying' | 'installing' | 'permission_required' | 'error'
+  percent: number
+  message?: string
+}
+
 export interface PortalAndroidBridge {
   isAndroidShell?: () => boolean
   setStatusBarStyle?: (isDark: boolean, bgColorHex: string) => void
   saveBase64File?: (base64: string, filename: string, mimeType: string) => boolean
   setKeepScreenOn?: (enabled: boolean) => void
+  getAppVersionInfo?: () => string
+  canRequestPackageInstalls?: () => boolean
+  openInstallPermissionSettings?: () => void
+  downloadAndInstallUpdate?: (apkUrl: string, expectedSha256: string, versionName: string) => boolean
 }
 
 declare global {
@@ -23,6 +41,7 @@ declare global {
       getPlatform?: () => string
     }
     __portalHandleBack?: () => boolean
+    __portalUpdateProgress?: (payload: NativeUpdateProgress) => void
   }
 }
 
@@ -102,9 +121,72 @@ export function handleNativeBack(): boolean {
   return false
 }
 
-// Install global hook immediately on client module evaluation so MainActivity can call it anytime.
+// Install global hooks immediately on client module evaluation so MainActivity can call them anytime.
+const updateListeners = new Set<(payload: NativeUpdateProgress) => void>()
+
 if (typeof window !== 'undefined') {
   window.__portalHandleBack = handleNativeBack
+  window.__portalUpdateProgress = (payload: NativeUpdateProgress) => {
+    for (const listener of updateListeners) {
+      try {
+        listener(payload)
+      } catch {
+        // isolate listener errors
+      }
+    }
+  }
+}
+
+export function getNativeAppInfo(): NativeAppInfo | null {
+  if (typeof window === 'undefined') return null
+  const raw = window.PortalAndroid?.getAppVersionInfo?.()
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as Partial<NativeAppInfo>
+    if (typeof parsed.versionName === 'string' && typeof parsed.versionCode === 'number') {
+      return {
+        versionName: parsed.versionName,
+        versionCode: parsed.versionCode,
+        applicationId: String(parsed.applicationId || ''),
+      }
+    }
+  } catch {
+    // ignore malformed bridge JSON
+  }
+  return null
+}
+
+export function supportsInAppApkUpdate(): boolean {
+  return typeof window !== 'undefined' && typeof window.PortalAndroid?.downloadAndInstallUpdate === 'function'
+}
+
+export function subscribeNativeUpdateProgress(
+  listener: (payload: NativeUpdateProgress) => void,
+): () => void {
+  updateListeners.add(listener)
+  return () => {
+    updateListeners.delete(listener)
+  }
+}
+
+export function startNativeAppUpdate(
+  apkUrl: string,
+  expectedSha256: string,
+  versionName: string,
+): boolean {
+  if (typeof window === 'undefined') return false
+  const fn = window.PortalAndroid?.downloadAndInstallUpdate
+  if (!fn) return false
+  const absoluteUrl = new URL(apkUrl, window.location.origin).toString()
+  return Boolean(fn(absoluteUrl, expectedSha256 || '', versionName))
+}
+
+export function openNativeInstallPermissionSettings(): void {
+  try {
+    window.PortalAndroid?.openInstallPermissionSettings?.()
+  } catch {
+    // ignore outside Android shell
+  }
 }
 
 /**
