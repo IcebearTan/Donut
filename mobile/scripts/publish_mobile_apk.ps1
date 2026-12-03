@@ -3,10 +3,26 @@
     [string]$Edition = "both",
     [string]$VersionName = "",
     [int]$VersionCode = 0,
-    [string[]]$Notes = @("优化原生体验与稳定性")
+    [string[]]$Notes = @(),
+    [string]$NotesFile = ""
 )
 
 $ErrorActionPreference = "Stop"
+
+$resolvedNotes = @()
+if ($NotesFile -and (Test-Path $NotesFile)) {
+    $resolvedNotes = @(Get-Content -Path $NotesFile -Encoding UTF8 | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+} elseif ($Notes.Count -gt 0) {
+    foreach ($n in $Notes) {
+        foreach ($part in ($n -split '[\r\n|]+')) {
+            $t = $part.Trim()
+            if ($t) { $resolvedNotes += $t }
+        }
+    }
+}
+if ($resolvedNotes.Count -eq 0) {
+    $resolvedNotes = @("优化原生体验与稳定性")
+}
 
 $mobileRoot = Split-Path -Parent $PSScriptRoot
 $distDir = Join-Path $mobileRoot "dist"
@@ -46,11 +62,12 @@ function Publish-EditionApk(
         version_code  = $VersionCode
         filename      = $apkName
         sha256        = $sha256
-        release_notes = @($Notes)
+        release_notes = @($resolvedNotes)
         published_at  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     }
     $metaTmp = Join-Path ([IO.Path]::GetTempPath()) "latest-$EdId.json"
-    ($metaObj | ConvertTo-Json -Depth 4) | Set-Content -Path $metaTmp -Encoding UTF8
+    $jsonText = ($metaObj | ConvertTo-Json -Depth 4) + "`n"
+    [System.IO.File]::WriteAllText($metaTmp, $jsonText, (New-Object System.Text.UTF8Encoding($false)))
 
     Write-Host "=== Publishing $apkName (code=$VersionCode) -> $SshHost`:$RemoteDir ===" -ForegroundColor Cyan
     $sshBase = @("-p", "$SshPort", "-o", "StrictHostKeyChecking=accept-new")

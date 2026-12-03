@@ -47,7 +47,7 @@ def get_latest_mobile_release() -> dict[str, Any]:
         return {"available": False, "edition": ed.id}
 
     try:
-        raw = json.loads(meta_path.read_text(encoding="utf-8"))
+        raw = json.loads(meta_path.read_text(encoding="utf-8-sig"))
     except Exception:
         return {"available": False, "edition": ed.id}
 
