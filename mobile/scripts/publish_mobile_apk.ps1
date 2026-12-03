@@ -112,5 +112,5 @@ if ($Edition -eq "both" -or $Edition -eq "will") {
         -SshHost "sysu@172.25.56.83" `
         -SshPort 2222 `
         -RemoteDir "/opt/will/data/mobile-releases" `
-        -VerifyUrl "https://ameii-will.top:18760/portal-api/mobile/latest"
+        -VerifyUrl "https://app.ameii-will.top/portal-api/mobile/latest"
 }
