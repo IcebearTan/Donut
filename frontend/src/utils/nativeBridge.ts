@@ -24,6 +24,9 @@ export interface NativeUpdateProgress {
 
 export interface PortalAndroidBridge {
   isAndroidShell?: () => boolean
+  hasAudioPermission?: () => boolean
+  requestAudioPermission?: () => void
+  openAppSettings?: () => void
   setStatusBarStyle?: (isDark: boolean, bgColorHex: string) => void
   saveBase64File?: (base64: string, filename: string, mimeType: string) => boolean
   setKeepScreenOn?: (enabled: boolean) => void
@@ -40,6 +43,11 @@ export interface PortalAndroidBridge {
   installDownloadedUpdate?: () => boolean
 }
 
+export interface NativePermissionResult {
+  permission: 'audio' | string
+  granted: boolean
+}
+
 declare global {
   interface Window {
     PortalAndroid?: PortalAndroidBridge
@@ -49,6 +57,7 @@ declare global {
     }
     __portalHandleBack?: () => boolean
     __portalUpdateProgress?: (payload: NativeUpdateProgress) => void
+    __portalPermissionResult?: (payload: NativePermissionResult) => void
   }
 }
 
@@ -292,4 +301,59 @@ export function downloadBlobNative(blob: Blob, filename: string): Promise<void> 
     reader.onerror = () => reject(new Error('读取导出文件失败'))
     reader.readAsDataURL(blob)
   })
+}
+
+export function hasNativeAudioPermission(): boolean {
+  if (typeof window === 'undefined') return true
+  if (!window.PortalAndroid?.hasAudioPermission) return true
+  try {
+    return !!window.PortalAndroid.hasAudioPermission()
+  } catch {
+    return false
+  }
+}
+
+export function requestNativeAudioPermission(timeoutMs = 30000): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false)
+  const bridge = window.PortalAndroid
+  if (!bridge?.requestAudioPermission) {
+    return Promise.resolve(true)
+  }
+  if (bridge.hasAudioPermission?.()) {
+    return Promise.resolve(true)
+  }
+  return new Promise((resolve) => {
+    const prev = window.__portalPermissionResult
+    let settled = false
+    const finish = (granted: boolean) => {
+      if (settled) return
+      settled = true
+      window.clearTimeout(timer)
+      if (window.__portalPermissionResult === handler) {
+        window.__portalPermissionResult = prev
+      }
+      resolve(granted)
+    }
+    const handler = (payload: NativePermissionResult) => {
+      prev?.(payload)
+      if (payload?.permission === 'audio') {
+        finish(!!payload.granted)
+      }
+    }
+    const timer = window.setTimeout(() => finish(!!bridge.hasAudioPermission?.()), timeoutMs)
+    window.__portalPermissionResult = handler
+    try {
+      bridge.requestAudioPermission?.()
+    } catch {
+      finish(false)
+    }
+  })
+}
+
+export function openNativeAppSettings(): void {
+  try {
+    window.PortalAndroid?.openAppSettings?.()
+  } catch {
+    // ignore
+  }
 }

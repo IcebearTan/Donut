@@ -1,5 +1,7 @@
 package fun.icebear.donut;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Build;
@@ -11,6 +13,9 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -32,9 +37,14 @@ public class MainActivity extends BridgeActivity {
 
     private static final long DOUBLE_BACK_EXIT_WINDOW_MS = 2000L;
     private long lastRootBackPressAt = 0L;
+    private ActivityResultLauncher<String> audioPermissionLauncher;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        audioPermissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(),
+            granted -> emitPermissionResult("audio", Boolean.TRUE.equals(granted))
+        );
         super.onCreate(savedInstanceState);
         applySystemBarsInsets();
         applyInitialSystemBarsTheme();
@@ -137,6 +147,43 @@ public class MainActivity extends BridgeActivity {
         }
         lastRootBackPressAt = now;
         Toast.makeText(this, "再按一次返回桌面", Toast.LENGTH_SHORT).show();
+    }
+
+    public boolean hasAudioRecordPermission() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            == PackageManager.PERMISSION_GRANTED;
+    }
+
+    public void requestAudioRecordPermission() {
+        runOnUiThread(() -> {
+            if (hasAudioRecordPermission()) {
+                emitPermissionResult("audio", true);
+                return;
+            }
+            if (audioPermissionLauncher != null) {
+                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
+            } else {
+                emitPermissionResult("audio", false);
+            }
+        });
+    }
+
+    public void emitPermissionResult(final String permission, final boolean granted) {
+        runOnUiThread(() -> {
+            WebView webView = bridge != null ? bridge.getWebView() : null;
+            if (webView == null) return;
+            try {
+                JSONObject payload = new JSONObject();
+                payload.put("permission", permission);
+                payload.put("granted", granted);
+                webView.evaluateJavascript(
+                    "window.__portalPermissionResult&&window.__portalPermissionResult(" + payload + ");",
+                    null
+                );
+            } catch (Exception ignored) {
+                // ignore serialization errors
+            }
+        });
     }
 
     public void emitUpdateProgress(final String state, final int percent, final String message) {

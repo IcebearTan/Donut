@@ -4,10 +4,12 @@ import android.app.DownloadManager;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.Base64;
 import android.view.WindowManager;
@@ -37,6 +39,28 @@ public class PortalNativeBridge {
     @JavascriptInterface
     public boolean isAndroidShell() {
         return true;
+    }
+
+    @JavascriptInterface
+    public boolean hasAudioPermission() {
+        return activity.hasAudioRecordPermission();
+    }
+
+    @JavascriptInterface
+    public void requestAudioPermission() {
+        activity.requestAudioRecordPermission();
+    }
+
+    @JavascriptInterface
+    public void openAppSettings() {
+        activity.runOnUiThread(() -> {
+            Intent intent = new Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:" + activity.getPackageName())
+            );
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(intent);
+        });
     }
 
     @JavascriptInterface

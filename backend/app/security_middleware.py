@@ -13,6 +13,7 @@ PROTECTED_PATH_PREFIX = "/portal-api/"
 # so the public origins are pinned here. PORTAL_ALLOWED_ORIGINS (comma-separated) adds more.
 DEFAULT_ALLOWED_ORIGINS = (
     "https://icebear-yearning.fun",
+    "https://www.icebear-yearning.fun",
     "http://43.139.111.113:8443",
     "https://ameii-will.top",
     "https://www.ameii-will.top",

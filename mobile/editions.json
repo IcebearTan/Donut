@@ -2,10 +2,9 @@
   "donut": {
     "appId": "fun.icebear.donut",
     "appName": "Donut",
-    "serverUrl": "http://43.139.111.113:8443",
-    "cleartext": true,
+    "serverUrl": "https://icebear-yearning.fun",
+    "cleartext": false,
     "allowNavigation": [
-      "43.139.111.113",
       "icebear-yearning.fun",
       "*.icebear-yearning.fun"
     ],

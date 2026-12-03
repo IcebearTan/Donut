@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Pre-ICP transition: allow cleartext HTTP ONLY to the personal cloud IP; keep HTTPS everywhere else -->
+    <!-- Post-ICP: enforce HTTPS-only traffic across Donut -->
     <base-config cleartextTrafficPermitted="false" />
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">43.139.111.113</domain>
-    </domain-config>
 </network-security-config>

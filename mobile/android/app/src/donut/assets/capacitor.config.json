@@ -3,10 +3,9 @@
   "appName": "Donut",
   "webDir": "www",
   "server": {
-    "url": "http://43.139.111.113:8443",
-    "cleartext": true,
+    "url": "https://icebear-yearning.fun",
+    "cleartext": false,
     "allowNavigation": [
-      "43.139.111.113",
       "icebear-yearning.fun",
       "*.icebear-yearning.fun"
     ],
