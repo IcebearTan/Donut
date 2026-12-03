@@ -20,7 +20,7 @@ from typing import Any, Optional
 
 from fastapi import HTTPException
 
-from .config import VAULT_DIR
+from .config import VAULT_DIR, get_user_vault_root
 from .db import now_ms
 from .workbench_ledger_rules import ENTRY_TYPES, PAYMENT_METHODS, normalize_category, strip_pii
 
@@ -48,7 +48,7 @@ ENTRY_FIELDS = (
 EXPORT_COLUMNS = ("日期", "月份", "收支", "金额", "分类", "商户", "支付方式", "备注", "来源", "记录时间")
 
 def _db_path(user_id: str) -> Path:
-    root = VAULT_DIR / user_id / "workbench"
+    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench"
     root.mkdir(parents=True, exist_ok=True)
     return root / "ledger.db"
 

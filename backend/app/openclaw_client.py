@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from .config import OPENCLAW_GATEWAY_URL, USER_AGENT_MAP, load_openclaw_token
+from .config import OPENCLAW_GATEWAY_URL, load_openclaw_token, resolve_agent_id
 
 BUBBLE_BREAK_MARKER = "\n\n<!-- donut-bubble -->\n\n"
 
@@ -257,7 +257,7 @@ async def stream_openclaw_response(
       - {"type": "done", "usage": {...}}
       - {"type": "error", "message": "..."}
     """
-    agent_id = USER_AGENT_MAP.get(user_id)
+    agent_id = resolve_agent_id(user_id)
     if not agent_id:
         yield {"type": "error", "message": f"No OpenClaw agent mapped for user '{user_id}'"}
         return
@@ -503,7 +503,7 @@ async def run_openclaw_once(
     instructions: str | None = None,
 ) -> str:
     """Run a single non-streaming turn against the user's isolated OpenClaw agent."""
-    agent_id = USER_AGENT_MAP.get(user_id)
+    agent_id = resolve_agent_id(user_id)
     if not agent_id:
         raise RuntimeError(f"No OpenClaw agent mapped for user '{user_id}'")
     token = load_openclaw_token()

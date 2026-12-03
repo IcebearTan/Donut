@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from .config import OPENCLAW_GATEWAY_URL, USER_AGENT_MAP, VAULT_DIR
+from .config import OPENCLAW_GATEWAY_URL, VAULT_DIR, get_user_vault_root, resolve_agent_id
 from .cron_service import list_user_cron_jobs
 from .db import db_session
 from .persona import get_agent_workspace
@@ -293,7 +293,8 @@ async def _load_user_routines(
             return cached[1]
 
     briefing_streams: list[dict[str, Any]] = []
-    briefings_cfg_path = VAULT_DIR / uid / "workbench" / "briefings" / "config.json"
+    vault_root = get_user_vault_root(uid, vault_dir=VAULT_DIR)
+    briefings_cfg_path = vault_root / "workbench" / "briefings" / "config.json"
     if briefings_cfg_path.exists():
         try:
             cfg = load_briefings_config(uid)
@@ -414,8 +415,9 @@ def _collect_user_outputs(
     outputs: list[dict[str, Any]] = []
 
     # 1. Published briefing issues (strictly per-user; backed by MultiDB or legacy index.json)
-    issues_index = VAULT_DIR / uid / "workbench" / "briefings" / "index.json"
-    multidb_repo = VAULT_DIR / uid / "multidb" / "repo.sqlite"
+    vault_root = get_user_vault_root(uid, vault_dir=VAULT_DIR)
+    issues_index = vault_root / "workbench" / "briefings" / "index.json"
+    multidb_repo = vault_root / "multidb" / "repo.sqlite"
     if issues_index.exists() or multidb_repo.exists():
         try:
             for issue in list_briefing_issues(uid, limit=8):
@@ -485,7 +487,7 @@ async def get_companion_status(
     user: dict[str, Any], *, force_refresh: bool = False
 ) -> dict[str, Any]:
     uid = user["id"]
-    agent_id = USER_AGENT_MAP.get(uid, "main")
+    agent_id = resolve_agent_id(uid)
     gateway_online = await _check_gateway_online()
     model_label, has_notion, has_memory = _load_openclaw_meta(agent_id)
     today_ms = _today_start_ms()

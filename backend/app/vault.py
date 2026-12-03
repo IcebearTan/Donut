@@ -6,7 +6,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from .config import GENERATED_DIR, UPLOAD_DIR, VAULT_DIR
+from .config import GENERATED_DIR, UPLOAD_DIR, VAULT_DIR, get_user_vault_root
 from .persona import get_agent_workspace
 
 VAULT_SCOPES = ("inbox", "artifacts", "archive")
@@ -38,18 +38,18 @@ def ensure_user_vault(user_id: str) -> dict[str, Path]:
     Also ensures a `vault` symlink inside the user's OpenClaw workspace so Donut
     sees ONLY this user's own vault natively at `vault/...`.
     """
-    root = VAULT_DIR / user_id
+    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR)
     dirs: dict[str, Path] = {}
     for scope in VAULT_SCOPES:
         d = root / scope
         d.mkdir(parents=True, exist_ok=True)
         dirs[scope] = d
 
-    # Keep workspace/vault symlink in sync (isolated per user)
+    # Keep workspace/vault symlink in sync when vault lives outside workspace
     try:
         ws = get_agent_workspace(user_id)
         link = ws / "vault"
-        if not link.exists() and not link.is_symlink():
+        if root.resolve() != link.resolve() and not link.exists() and not link.is_symlink():
             os.symlink(str(root), str(link))
     except OSError:
         pass

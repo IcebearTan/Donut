@@ -8,7 +8,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Optional
 
-from .config import VAULT_DIR
+from .config import VAULT_DIR, get_user_vault_root
 from .db import now_ms
 from .source_adapters import (
     ADAPTER_TYPES,
@@ -24,7 +24,7 @@ _SLUG_RE = re.compile(r"[^a-z0-9_-]+")
 
 
 def _sources_root(user_id: str) -> Path:
-    root = (VAULT_DIR / str(user_id) / "sources").resolve()
+    root = (get_user_vault_root(str(user_id), vault_dir=VAULT_DIR) / "sources").resolve()
     root.mkdir(parents=True, exist_ok=True)
     return root
 

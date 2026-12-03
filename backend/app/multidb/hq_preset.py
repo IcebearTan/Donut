@@ -9,6 +9,7 @@ import json
 import sqlite3
 from typing import Any
 
+from ..edition import get_edition
 from .automations_revisions import create_automation
 from .hq_preset_extra import ensure_reimbursements_preset
 from .query_service import create_view
@@ -40,11 +41,15 @@ PROJECT_STATUS_ALIASES: dict[str, str] = {
 
 
 def normalize_project_domain(raw: Any, default: str = "生活") -> str:
+    ed = get_edition()
+    domains = ed.cockpit_domains
+    aliases = ed.cockpit_domain_aliases
+    fallback = default if default in domains else domains[-1]
     s = str(raw or "").strip()
     if not s:
-        return default
-    mapped = PROJECT_DOMAIN_ALIASES.get(s, s)
-    return mapped if mapped in CANONICAL_PROJECT_DOMAINS else default
+        return fallback
+    mapped = aliases.get(s, s)
+    return mapped if mapped in domains else fallback
 
 
 def normalize_project_status(raw: Any, default: str = "推进中") -> str:
@@ -81,6 +86,13 @@ def ensure_hq_preset(conn: sqlite3.Connection, *, actor: str = "system") -> dict
     if not conn.execute("SELECT 1 FROM nodes WHERE slug = 'hq-home'").fetchone():
         create_node(conn, kind="page", title="个人 HQ 仓库", slug="hq-home", icon="layout-grid", actor=actor)
 
+    ed = get_edition()
+    domain_opts = [
+        {"name": name, "color": ed.cockpit_domain_colors.get(name, "stone")}
+        for name in ed.cockpit_domains
+    ]
+    domain_desc = f"六大互斥主战场（开启严格锁，禁止自造新分类：{'/'.join(ed.cockpit_domains)}）"
+
     # 1. Projects & Domains (项目与领域)
     if not _ds_exists(conn, "projects"):
         proj_ds = create_data_source(
@@ -92,16 +104,9 @@ def ensure_hq_preset(conn: sqlite3.Connection, *, actor: str = "system") -> dict
                 {"key": "title", "name": "名称", "type": "title", "is_system": True},
                 {
                     "key": "domain", "name": "分类", "type": "select",
-                    "description": "六大互斥主战场（开启严格锁，禁止自造新分类：科研/学业/造物/辅导员/恋爱/生活）",
+                    "description": domain_desc,
                     "config": {
-                        "options": [
-                            {"name": "科研", "color": "purple"},
-                            {"name": "学业", "color": "cyan"},
-                            {"name": "造物", "color": "blue"},
-                            {"name": "辅导员", "color": "amber"},
-                            {"name": "恋爱", "color": "rose"},
-                            {"name": "生活", "color": "stone"},
-                        ],
+                        "options": domain_opts,
                         "strict_options": True,
                     },
                 },
@@ -305,15 +310,18 @@ def ensure_hq_preset(conn: sqlite3.Connection, *, actor: str = "system") -> dict
         )
         created.append("knowledge")
 
-    # 5. Reimbursements ledger (报销台账)
-    if ensure_reimbursements_preset(conn, actor=actor):
-        created.append("reimbursements")
+    # 5. Reimbursements ledger (报销台账, edition-gated)
+    ds_list = ["projects", "tasks", "supplements", "knowledge"]
+    if ed.enable_reimbursements:
+        if ensure_reimbursements_preset(conn, actor=actor):
+            created.append("reimbursements")
+        ds_list = ["projects", "tasks", "supplements", "reimbursements", "knowledge"]
 
     ensure_bridge_columns(conn, actor=actor)
 
     return {
         "created": created,
-        "data_sources": ["projects", "tasks", "supplements", "reimbursements", "knowledge"],
+        "data_sources": ds_list,
     }
 
 
@@ -422,10 +430,10 @@ def ensure_project_taxonomy(conn: sqlite3.Connection, proj_ds_id: str) -> None:
         "SELECT id, key, config_json FROM properties WHERE data_source_id = ? AND key IN ('domain', 'status')",
         (proj_ds_id,),
     ).fetchall()
-    color_by_domain = {
-        "科研": "purple", "学业": "cyan", "造物": "blue",
-        "辅导员": "amber", "恋爱": "rose", "生活": "stone",
-    }
+    ed = get_edition()
+    canonical_domains = ed.cockpit_domains
+    domain_aliases = ed.cockpit_domain_aliases
+    color_by_domain = ed.cockpit_domain_colors
     color_by_status = {"推进中": "blue", "持续领域": "emerald", "暂缓": "amber", "已结项": "slate"}
     for row in rows:
         cfg = json.loads(row["config_json"] or "{}")
@@ -435,20 +443,21 @@ def ensure_project_taxonomy(conn: sqlite3.Connection, proj_ds_id: str) -> None:
             seen: set[str] = set()
             new_opts: list[dict[str, Any]] = []
             for o in opts:
-                name = PROJECT_DOMAIN_ALIASES.get(o.get("name", ""), o.get("name", ""))
-                if name in CANONICAL_PROJECT_DOMAINS and name not in seen:
-                    if name != o.get("name") or o.get("color") != color_by_domain[name]:
+                name = domain_aliases.get(o.get("name", ""), o.get("name", ""))
+                if name in canonical_domains and name not in seen:
+                    c = color_by_domain.get(name, "stone")
+                    if name != o.get("name") or o.get("color") != c:
                         changed = True
-                    new_opts.append({**o, "name": name, "color": color_by_domain[name]})
+                    new_opts.append({**o, "name": name, "color": c})
                     seen.add(name)
                 else:
                     changed = True
-            for cname in CANONICAL_PROJECT_DOMAINS:
+            for cname in canonical_domains:
                 if cname not in seen:
-                    new_opts.append({"id": f"opt_{uuid.uuid4().hex[:8]}", "name": cname, "color": color_by_domain[cname]})
+                    new_opts.append({"id": f"opt_{uuid.uuid4().hex[:8]}", "name": cname, "color": color_by_domain.get(cname, "stone")})
                     changed = True
             # Keep canonical order
-            order = {n: i for i, n in enumerate(CANONICAL_PROJECT_DOMAINS)}
+            order = {n: i for i, n in enumerate(canonical_domains)}
             new_opts.sort(key=lambda x: order.get(x["name"], 99))
             if cfg.get("strict_options") is not True:
                 changed = True
@@ -459,7 +468,7 @@ def ensure_project_taxonomy(conn: sqlite3.Connection, proj_ds_id: str) -> None:
                     "UPDATE properties SET config_json = ?, description = ? WHERE id = ?",
                     (
                         json.dumps(cfg, ensure_ascii=False),
-                        "六大互斥主战场（开启严格锁，禁止自造新分类：科研/学业/造物/辅导员/恋爱/生活）",
+                        f"六大互斥主战场（开启严格锁，禁止自造新分类：{'/'.join(canonical_domains)}）",
                         row["id"],
                     ),
                 )

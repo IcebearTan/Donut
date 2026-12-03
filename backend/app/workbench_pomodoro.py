@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .config import VAULT_DIR
+from .config import VAULT_DIR, get_user_vault_root
 from .db import now_ms
 
 TZ_CN = datetime.timezone(datetime.timedelta(hours=8))
@@ -29,7 +29,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 
 
 def get_pomodoro_file_path(user_id: str) -> Path:
-    root = VAULT_DIR / user_id / "workbench"
+    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench"
     root.mkdir(parents=True, exist_ok=True)
     return root / "pomodoro.json"
 

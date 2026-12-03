@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 
 from fastapi import HTTPException
 
-from .config import OPENCLAW_GATEWAY_URL, USER_AGENT_MAP, load_openclaw_token
+from .config import OPENCLAW_GATEWAY_URL, load_openclaw_token, resolve_agent_id
 from .notifications import (
     delete_cron_notify_mode,
     get_cron_notify_mode,
@@ -25,7 +25,7 @@ def _gateway_ws_url() -> str:
 
 
 def _user_agent_id(user_id: str) -> str:
-    agent_id = USER_AGENT_MAP.get(user_id)
+    agent_id = resolve_agent_id(user_id)
     if not agent_id:
         raise HTTPException(status_code=400, detail=f"未配置用户 {user_id} 对应的 OpenClaw Agent")
     return agent_id

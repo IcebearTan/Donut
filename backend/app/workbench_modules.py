@@ -6,8 +6,9 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .config import VAULT_DIR
+from .config import VAULT_DIR, get_user_vault_root
 from .db import now_ms
+from .edition import get_edition
 
 RESERVED_MODULE_IDS = {
     "focus",
@@ -95,13 +96,13 @@ BUILTIN_PLUGINS = [
 
 
 def _get_modules_config_path(user_id: str) -> Path:
-    root = VAULT_DIR / user_id / "workbench"
+    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench"
     root.mkdir(parents=True, exist_ok=True)
     return root / "modules.json"
 
 
 def _get_apps_root(user_id: str) -> Path:
-    root = VAULT_DIR / user_id / "workbench" / "apps"
+    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench" / "apps"
     root.mkdir(parents=True, exist_ok=True)
     return root
 
@@ -196,21 +197,35 @@ def _scan_micro_app_manifests(user_id: str) -> list[dict[str, Any]]:
 
 
 def list_workbench_modules(user_id: str) -> dict[str, Any]:
+    ed = get_edition()
     cfg = _load_modules_config(user_id)
     order_index = {mid: idx for idx, mid in enumerate(cfg["order"])}
     enabled_map = cfg["enabled"]
 
+    core_modules = [m for m in CORE_MODULES if ed.is_module_available(m["id"])]
+
     candidates: list[dict[str, Any]] = []
     for plugin in BUILTIN_PLUGINS:
         pid = plugin["id"]
-        is_enabled = enabled_map[pid] if pid in enabled_map else (user_id in plugin["default_users"])
+        if not ed.is_module_available(pid):
+            continue
+        default_on = (
+            (pid in ed.default_enabled_plugins)
+            if ed.is_will
+            else (user_id in plugin["default_users"])
+        )
+        is_enabled = enabled_map[pid] if pid in enabled_map else default_on
         candidates.append(
             {
                 "id": pid,
                 "kind": plugin["kind"],
                 "template": None,
                 "name": plugin["name"],
-                "description": plugin["description"],
+                "description": (
+                    "分项目追踪硬截止、关键节点、推进阶段与思路快照，全程由 Will 副驾驶通过 API 维护"
+                    if (pid == "cockpit" and ed.is_will)
+                    else plugin["description"]
+                ),
                 "icon": plugin["icon"],
                 "enabled": bool(is_enabled),
                 "removable": False,
@@ -218,22 +233,23 @@ def list_workbench_modules(user_id: str) -> dict[str, Any]:
             }
         )
 
-    for app in _scan_micro_app_manifests(user_id):
-        aid = app["id"]
-        is_enabled = enabled_map[aid] if aid in enabled_map else app["default_enabled"]
-        candidates.append(
-            {
-                "id": aid,
-                "kind": app["kind"],
-                "template": app["template"],
-                "name": app["name"],
-                "description": app["description"],
-                "icon": app["icon"],
-                "enabled": bool(is_enabled),
-                "removable": True,
-                "_sort": (0, order_index[aid]) if aid in order_index else (2, 0),
-            }
-        )
+    if ed.is_module_available("apps"):
+        for app in _scan_micro_app_manifests(user_id):
+            aid = app["id"]
+            is_enabled = enabled_map[aid] if aid in enabled_map else app["default_enabled"]
+            candidates.append(
+                {
+                    "id": aid,
+                    "kind": app["kind"],
+                    "template": app["template"],
+                    "name": app["name"],
+                    "description": app["description"],
+                    "icon": app["icon"],
+                    "enabled": bool(is_enabled),
+                    "removable": True,
+                    "_sort": (0, order_index[aid]) if aid in order_index else (2, 0),
+                }
+            )
 
     candidates.sort(key=lambda m: (m["_sort"][0], m["_sort"][1], m["name"].lower()))
     modules: list[dict[str, Any]] = []
@@ -242,7 +258,7 @@ def list_workbench_modules(user_id: str) -> dict[str, Any]:
         clean["order"] = idx
         modules.append(clean)
 
-    return {"core": CORE_MODULES, "modules": modules}
+    return {"core": core_modules, "modules": modules}
 
 
 def update_workbench_modules(

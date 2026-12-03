@@ -13,7 +13,7 @@ import sqlite3
 from contextlib import closing
 from typing import Any
 
-from .config import VAULT_DIR
+from .config import VAULT_DIR, get_user_vault_root
 from .multidb.briefings_bridge import collect_multidb_hq_summary
 from .persona import get_agent_workspace
 from .source_fetcher import fetch_sources
@@ -76,7 +76,7 @@ def _collect_focus(user_id: str) -> tuple[str, list[dict[str, str]]]:
 
 
 def _collect_ledger(user_id: str, start_day: str, end_day: str, cadence: str) -> tuple[str, list[dict[str, str]]]:
-    db_path = VAULT_DIR / user_id / "workbench" / "ledger.db"
+    db_path = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench" / "ledger.db"
     if not db_path.is_file():
         return "- 账本暂无记录", []
     try:

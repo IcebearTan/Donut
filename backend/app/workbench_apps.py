@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .config import VAULT_DIR
+from .config import VAULT_DIR, get_user_vault_root
 from .workbench_modules import (
     APP_ID_RE,
     RESERVED_MODULE_IDS,
@@ -22,7 +22,7 @@ MAX_APP_PAYLOAD_BYTES = 512 * 1024
 
 
 def _get_apps_root(user_id: str) -> Path:
-    root = VAULT_DIR / user_id / "workbench" / "apps"
+    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench" / "apps"
     root.mkdir(parents=True, exist_ok=True)
     return root
 

@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .config import VAULT_DIR
+from .config import VAULT_DIR, get_user_vault_root
 from .db import now_ms
 
 URGENCY_ORDER = {"must": 0, "soon": 1, "plan": 2}
@@ -17,7 +17,7 @@ VALID_TAG_COLORS = {"slate", "blue", "emerald", "amber", "rose", "violet"}
 
 
 def get_workbench_dir(user_id: str) -> Path:
-    root = VAULT_DIR / user_id / "workbench"
+    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench"
     root.mkdir(parents=True, exist_ok=True)
     return root
 
