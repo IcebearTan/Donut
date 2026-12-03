@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN" data-brand="will" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#FBFCF9" />
+    <meta
+      name="description"
+      content="Will — 面向高校学习与科研的个人 AI 工作台。自然对话、项目驾驶舱、离线截图识待办、时光简报与独立文件仓，校园网私有部署、数据按账号严格隔离。"
+    />
+    <meta property="og:title" content="Will — 你的个人 AI 学习与项目工作台" />
+    <meta
+      property="og:description"
+      content="思考、计划与专注，回到自己的节奏。支持 Web / PWA 与 Android 原生客户端，校内私有部署，立即申请内测资格。"
+    />
+    <link rel="icon" type="image/svg+xml" href="/brand/app-icon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/brand/apple-touch-icon.png" />
+    <title>Will — 你的个人 AI 学习与项目工作台</title>
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem('will_site_theme') || 'system';
+          var dark =
+            pref === 'dark' ||
+            (pref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var theme = dark ? 'dark' : 'light';
+          document.documentElement.setAttribute('data-theme', theme);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', dark ? '#141A16' : '#FBFCF9');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -40,6 +40,10 @@ cp -f /tmp/will-stage/backend/requirements.txt /opt/will/backend/requirements.tx
 rm -rf /opt/will/openclaw-skills && [ -d /tmp/will-stage/openclaw-skills ] && cp -a /tmp/will-stage/openclaw-skills /opt/will/openclaw-skills
 mkdir -p /opt/will/scripts && [ -f /tmp/will-stage/scripts/sync_openclaw_skills.py ] && cp -f /tmp/will-stage/scripts/sync_openclaw_skills.py /opt/will/scripts/sync_openclaw_skills.py
 rm -rf /opt/will/frontend/dist && mkdir -p /opt/will/frontend && cp -a /tmp/will-stage/frontend/dist /opt/will/frontend/dist
+if [ -d /tmp/will-stage/website/dist ]; then
+  rm -rf /opt/will/website/dist.prev && [ -d /opt/will/website/dist ] && cp -a /opt/will/website/dist /opt/will/website/dist.prev
+  rm -rf /opt/will/website/dist && mkdir -p /opt/will/website && cp -a /tmp/will-stage/website/dist /opt/will/website/dist
+fi
 rm -rf /tmp/will-stage /tmp/will-release.tar.gz
 
 # Non-destructively upgrade skills & tools in existing Will user workspaces
