@@ -9,8 +9,8 @@ export type ClientPlatform = 'Android' | 'iOS' | 'HarmonyOS' | 'macOS' | 'Window
  * so Web features and each native shell can evolve independently without confusion.
  */
 export const EDITION_RELEASE_VERSIONS = {
-  donut: '1.3.0',
-  will: '1.3.0',
+  donut: '1.3.1',
+  will: '1.3.1',
 } as const
 
 export function getEditionReleaseVersion(): string {

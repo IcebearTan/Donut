@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import io
 import json
 from pathlib import Path
 from typing import Any, AsyncIterator
@@ -13,6 +14,16 @@ from .config import OPENCLAW_GATEWAY_URL, load_openclaw_token, resolve_agent_id
 
 BUBBLE_BREAK_MARKER = "\n\n<!-- donut-bubble -->\n\n"
 
+_ALLOWED_IMAGE_MIMES = {
+    "image/jpeg",
+    "image/png",
+    "image/gif",
+    "image/webp",
+}
+_MAX_SINGLE_INLINE_IMAGE_BYTES = 3_500_000
+_MAX_TOTAL_INLINE_IMAGE_BYTES = 10_000_000
+_MAX_NORMALIZED_IMAGE_EDGE = 2048
+
 
 def _gateway_ws_url() -> str:
     parsed = urlparse(OPENCLAW_GATEWAY_URL)
@@ -21,31 +32,107 @@ def _gateway_ws_url() -> str:
     return f"{scheme}://{netloc}"
 
 
+def _sniff_image_mime(raw: bytes, fallback_suffix: str) -> str | None:
+    """Detect real image MIME type from magic bytes to satisfy strict Gateway validation."""
+    if raw.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if raw[:6] in (b"GIF87a", b"GIF89a"):
+        return "image/gif"
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    return {
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "png": "image/png",
+        "webp": "image/webp",
+        "gif": "image/gif",
+    }.get(fallback_suffix)
+
+
+def _prepare_inline_image(img_path: Path, max_bytes: int) -> tuple[str, bytes] | None:
+    """Return a Gateway-compliant (media_type, raw_bytes) pair within budget, transcoding if needed."""
+    try:
+        raw = img_path.read_bytes()
+    except OSError:
+        return None
+    if not raw:
+        return None
+
+    suffix = img_path.suffix.lower().lstrip(".")
+    detected = _sniff_image_mime(raw, suffix)
+    if detected in _ALLOWED_IMAGE_MIMES and len(raw) <= max_bytes:
+        return detected, raw
+
+    # Normalize unsupported formats or oversized photos to compressed JPEG via Pillow
+    try:
+        from PIL import Image, ImageOps
+
+        with Image.open(io.BytesIO(raw)) as im:
+            im = ImageOps.exif_transpose(im)
+            if im.mode not in ("RGB", "L"):
+                if im.mode in ("RGBA", "LA") or "transparency" in im.info:
+                    bg = Image.new("RGB", im.size, (255, 255, 255))
+                    rgba = im.convert("RGBA")
+                    bg.paste(rgba, mask=rgba.split()[-1])
+                    im = bg
+                else:
+                    im = im.convert("RGB")
+            elif im.mode == "L":
+                im = im.convert("RGB")
+
+            if max(im.size) > _MAX_NORMALIZED_IMAGE_EDGE:
+                im.thumbnail((_MAX_NORMALIZED_IMAGE_EDGE, _MAX_NORMALIZED_IMAGE_EDGE), Image.Resampling.LANCZOS)
+
+            for quality in (85, 72, 55):
+                buf = io.BytesIO()
+                im.save(buf, format="JPEG", quality=quality, optimize=True)
+                out = buf.getvalue()
+                if len(out) <= max_bytes:
+                    return "image/jpeg", out
+    except Exception:
+        return None
+    return None
+
+
 def build_input_payload(text: str, image_paths: list[Path]) -> Any:
-    """Build OpenResponses `input` field with optional multimodal images."""
+    """Build OpenResponses `/v1/responses` `input` payload with strict `source.base64` images."""
     if not image_paths:
         return text
+
+    image_parts: list[dict[str, Any]] = []
+    remaining_budget = _MAX_TOTAL_INLINE_IMAGE_BYTES
+
+    for img_path in image_paths:
+        if not img_path.exists() or not img_path.is_file():
+            continue
+        per_image_cap = min(_MAX_SINGLE_INLINE_IMAGE_BYTES, remaining_budget)
+        if per_image_cap < 32_000:
+            break
+        prepared = _prepare_inline_image(img_path, per_image_cap)
+        if not prepared:
+            continue
+        media_type, raw_bytes = prepared
+        remaining_budget -= len(raw_bytes)
+        image_parts.append(
+            {
+                "type": "input_image",
+                "source": {
+                    "type": "base64",
+                    "media_type": media_type,
+                    "data": base64.b64encode(raw_bytes).decode("ascii"),
+                },
+            }
+        )
+
+    if not image_parts:
+        return text
+
     content: list[dict[str, Any]] = []
     if text.strip():
         content.append({"type": "input_text", "text": text})
-    for img_path in image_paths:
-        if not img_path.exists():
-            continue
-        suffix = img_path.suffix.lower().lstrip(".")
-        mime = {
-            "jpg": "image/jpeg",
-            "jpeg": "image/jpeg",
-            "png": "image/png",
-            "webp": "image/webp",
-            "gif": "image/gif",
-        }.get(suffix, "image/jpeg")
-        b64 = base64.b64encode(img_path.read_bytes()).decode("ascii")
-        content.append(
-            {
-                "type": "input_image",
-                "image_url": f"data:{mime};base64,{b64}",
-            }
-        )
+    content.extend(image_parts)
     return [{"type": "message", "role": "user", "content": content}]
 
 
