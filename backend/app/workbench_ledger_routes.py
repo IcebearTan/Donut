@@ -7,11 +7,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from .auth import get_current_user
+from .notify_routes import _resolve_notify_caller_uid
 from .workbench_ledger import (
+    convert_entry_to_reimbursement,
     create_entries,
     delete_entry,
     existing_fingerprints,
     export_ledger_csv,
+    get_budget_tag_summary,
     get_ledger_overview,
     update_entry,
     update_settings,
@@ -22,6 +25,7 @@ from .workbench_ledger_import import parse_bill_file, parse_quick_text
 from .workbench_ledger_ocr import MAX_OCR_BYTES, parse_receipt_image
 
 router = APIRouter(prefix="/ledger", tags=["ledger"])
+agent_router = APIRouter(prefix="/portal-api/agent/ledger", tags=["ledger-agent"])
 
 _BOUNDARY_RE = re.compile(r'boundary="?([^";]+)"?', re.I)
 _MULTIPART_OVERHEAD = 64 * 1024  # headroom for multipart framing (boundaries + part headers) only
@@ -71,6 +75,8 @@ class LedgerEntryPayload(BaseModel):
     note: str = Field(default="", max_length=300)
     source: str = Field(default="manual", max_length=16)
     fingerprint: str = Field(default="", max_length=32)
+    project_id: str = Field(default="", max_length=64)
+    budget_tag: str = Field(default="", max_length=40)
 
 
 class LedgerEntriesPayload(BaseModel):
@@ -85,6 +91,22 @@ class LedgerEntryPatchPayload(BaseModel):
     merchant: Optional[str] = Field(default=None, max_length=120)
     payment_method: Optional[str] = Field(default=None, max_length=16)
     note: Optional[str] = Field(default=None, max_length=300)
+    project_id: Optional[str] = Field(default=None, max_length=64)
+    budget_tag: Optional[str] = Field(default=None, max_length=40)
+
+
+class ConvertToReimbursementPayload(BaseModel):
+    title: Optional[str] = Field(default=None, max_length=160)
+    platform: Optional[str] = Field(default=None, max_length=64)
+    has_invoice: Optional[str] = Field(default=None, max_length=32)
+    has_order: Optional[str] = Field(default=None, max_length=32)
+    has_payment: Optional[str] = Field(default=None, max_length=32)
+    material_status: Optional[str] = Field(default=None, max_length=32)
+    claim_status: Optional[str] = Field(default=None, max_length=32)
+    note: Optional[str] = Field(default=None, max_length=500)
+    attachment_path: Optional[str] = Field(default=None, max_length=400)
+    project_id: Optional[str] = Field(default=None, max_length=64)
+    task_ids: Optional[list[str]] = Field(default=None, max_length=32)
 
 
 class LedgerSettingsPayload(BaseModel):
@@ -172,3 +194,86 @@ def api_wipe_ledger(body: LedgerWipePayload, user: dict = Depends(get_current_us
     if body.confirm != "WIPE":
         raise HTTPException(400, "请输入 WIPE 以确认清空全部账本数据")
     return wipe_all_ledger_data(user["id"])
+
+
+@router.get("/budget-tags")
+def api_ledger_budget_tags(
+    month: Optional[str] = None,
+    budget_tag: Optional[str] = None,
+    project_id: Optional[str] = None,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    return get_budget_tag_summary(user["id"], month=month, budget_tag=budget_tag, project_id=project_id)
+
+
+@router.post("/entries/{entry_id}/convert-to-reimbursement")
+def api_convert_entry_to_reimbursement(
+    entry_id: str,
+    body: Optional[ConvertToReimbursementPayload] = None,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    extra = body.model_dump(exclude_unset=True) if body else None
+    return convert_entry_to_reimbursement(user["id"], entry_id, extra=extra, actor=user["id"])
+
+
+# ---------- Loopback OpenClaw Agent Routes (/portal-api/agent/ledger/*) ----------
+
+
+def _agent_actor(request: Request) -> tuple[str, str]:
+    uid = _resolve_notify_caller_uid(request)
+    agent_id = (request.headers.get("x-openclaw-agent-id") or "main").strip()
+    return uid, f"agent:{agent_id}"
+
+
+@agent_router.get("")
+def api_agent_ledger_overview(request: Request, month: Optional[str] = None) -> dict[str, Any]:
+    uid, _ = _agent_actor(request)
+    return {"user_id": uid, **get_ledger_overview(uid, month)}
+
+
+@agent_router.get("/budget-tags")
+def api_agent_ledger_budget_tags(
+    request: Request,
+    month: Optional[str] = None,
+    budget_tag: Optional[str] = None,
+    project_id: Optional[str] = None,
+) -> dict[str, Any]:
+    uid, _ = _agent_actor(request)
+    return {"user_id": uid, **get_budget_tag_summary(uid, month=month, budget_tag=budget_tag, project_id=project_id)}
+
+
+@agent_router.post("/entries")
+def api_agent_create_ledger_entries(body: LedgerEntriesPayload, request: Request) -> dict[str, Any]:
+    uid, _ = _agent_actor(request)
+    return create_entries(uid, [x.model_dump() for x in body.items])
+
+
+@agent_router.patch("/entries/{entry_id}")
+def api_agent_update_ledger_entry(
+    entry_id: str, body: LedgerEntryPatchPayload, request: Request
+) -> dict[str, Any]:
+    uid, _ = _agent_actor(request)
+    return {"ok": True, "item": update_entry(uid, entry_id, body.model_dump(exclude_unset=True))}
+
+
+@agent_router.delete("/entries/{entry_id}")
+def api_agent_delete_ledger_entry(entry_id: str, request: Request) -> dict[str, Any]:
+    uid, _ = _agent_actor(request)
+    return delete_entry(uid, entry_id)
+
+
+@agent_router.put("/settings")
+def api_agent_update_ledger_settings(body: LedgerSettingsPayload, request: Request) -> dict[str, Any]:
+    uid, _ = _agent_actor(request)
+    return {"ok": True, "settings": update_settings(uid, body.monthly_budget, body.strict_offline)}
+
+
+@agent_router.post("/entries/{entry_id}/convert-to-reimbursement")
+def api_agent_convert_entry_to_reimbursement(
+    entry_id: str,
+    request: Request,
+    body: Optional[ConvertToReimbursementPayload] = None,
+) -> dict[str, Any]:
+    uid, actor = _agent_actor(request)
+    extra = body.model_dump(exclude_unset=True) if body else None
+    return convert_entry_to_reimbursement(uid, entry_id, extra=extra, actor=actor)

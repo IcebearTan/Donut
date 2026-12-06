@@ -20,9 +20,19 @@ from typing import Any, Optional
 
 from fastapi import HTTPException
 
-from .config import VAULT_DIR, get_user_vault_root
+from . import config
+from .config import get_user_vault_root
 from .db import now_ms
+from .edition import get_edition
+from .plugin_bus import PluginEvent, build_linked_context, emit_event
 from .workbench_ledger_rules import ENTRY_TYPES, PAYMENT_METHODS, normalize_category, strip_pii
+
+VAULT_DIR = config.VAULT_DIR
+_INITIAL_VAULT_DIR = VAULT_DIR
+
+
+def _effective_vault_dir() -> Path:
+    return VAULT_DIR if VAULT_DIR != _INITIAL_VAULT_DIR else config.VAULT_DIR
 
 SOURCES = ("quick", "ocr", "wechat_import", "alipay_import", "manual")
 LEAK_MIN_COUNT, LEAK_MAX_AVG = 3, 60.0  # "拿铁因子": frequent (>= 3x) small (avg <= ¥60) spends
@@ -36,6 +46,7 @@ CREATE TABLE IF NOT EXISTS ledger_entries (
     entry_type TEXT NOT NULL DEFAULT 'expense', amount REAL NOT NULL,
     category TEXT NOT NULL, merchant TEXT NOT NULL DEFAULT '', payment_method TEXT NOT NULL DEFAULT '',
     note TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'manual', fingerprint TEXT NOT NULL DEFAULT '',
+    project_id TEXT NOT NULL DEFAULT '', budget_tag TEXT NOT NULL DEFAULT '',
     created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_ledger_month ON ledger_entries(month, occurred_date);
 CREATE INDEX IF NOT EXISTS idx_ledger_fp ON ledger_entries(fingerprint);
@@ -43,12 +54,13 @@ CREATE TABLE IF NOT EXISTS ledger_settings (key TEXT PRIMARY KEY, value TEXT NOT
 """
 ENTRY_FIELDS = (
     "id", "occurred_date", "month", "entry_type", "amount", "category", "merchant",
-    "payment_method", "note", "source", "fingerprint", "created_at", "updated_at",
+    "payment_method", "note", "source", "fingerprint", "project_id", "budget_tag",
+    "created_at", "updated_at",
 )
 EXPORT_COLUMNS = ("日期", "月份", "收支", "金额", "分类", "商户", "支付方式", "备注", "来源", "记录时间")
 
 def _db_path(user_id: str) -> Path:
-    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench"
+    root = get_user_vault_root(user_id, vault_dir=_effective_vault_dir()) / "workbench"
     root.mkdir(parents=True, exist_ok=True)
     return root / "ledger.db"
 
@@ -56,6 +68,10 @@ def _ensure_migrations(conn: sqlite3.Connection) -> None:
     cols = {r[1] for r in conn.execute("PRAGMA table_info(ledger_entries)")}
     if "entry_type" not in cols:
         conn.execute("ALTER TABLE ledger_entries ADD COLUMN entry_type TEXT NOT NULL DEFAULT 'expense'")
+    if "project_id" not in cols:
+        conn.execute("ALTER TABLE ledger_entries ADD COLUMN project_id TEXT NOT NULL DEFAULT ''")
+    if "budget_tag" not in cols:
+        conn.execute("ALTER TABLE ledger_entries ADD COLUMN budget_tag TEXT NOT NULL DEFAULT ''")
 
 def _connect(user_id: str) -> sqlite3.Connection:
     path = _db_path(user_id)
@@ -106,6 +122,8 @@ def _normalize(raw: Any, base: Optional[dict[str, Any]] = None) -> dict[str, Any
         "note": strip_pii(raw.get("note", cur.get("note") or ""))[:200].replace("\n", " ").strip(),
         "source": source if source in SOURCES else "manual",
         "fingerprint": fingerprint if re.fullmatch(r"[0-9a-f]{8,32}", fingerprint) else "",
+        "project_id": str(raw.get("project_id", cur.get("project_id") or "") or "").strip()[:64],
+        "budget_tag": str(raw.get("budget_tag", cur.get("budget_tag") or "") or "").strip()[:40],
     }
 
 def _existing_fingerprints(conn: sqlite3.Connection, fingerprints: list[str]) -> set[str]:
@@ -150,7 +168,25 @@ def create_entries(user_id: str, items: Any) -> dict[str, Any]:
             f"INSERT INTO ledger_entries ({','.join(ENTRY_FIELDS)}) VALUES ({','.join('?' * len(ENTRY_FIELDS))})",
             [tuple(r[f] for f in ENTRY_FIELDS) for r in fresh],
         )
-    return {"ok": True, "inserted": [{k: r[k] for k in ENTRY_FIELDS} for r in fresh], "skipped": len(rows) - len(fresh)}
+    inserted = [{k: r[k] for k in ENTRY_FIELDS} for r in fresh]
+    bus = emit_event(
+        PluginEvent(
+            name="ledger.entry_created",
+            user_id=user_id,
+            origin="ledger",
+            actor=user_id,
+            payload={"count": len(inserted), "entries": inserted[:20]},
+        )
+    ) if inserted else {"auto_synced": [], "sync_warnings": []}
+    return {
+        "ok": True,
+        "inserted": inserted,
+        "skipped": len(rows) - len(fresh),
+        "linked_context": build_linked_context(
+            auto_synced=bus["auto_synced"],
+            sync_warnings=bus["sync_warnings"] or None,
+        ),
+    }
 
 def update_entry(user_id: str, entry_id: str, patch: dict[str, Any]) -> dict[str, Any]:
     with closing(_connect(user_id)) as conn, conn:
@@ -290,3 +326,151 @@ def wipe_all_ledger_data(user_id: str) -> dict[str, Any]:
         conn.commit()  # VACUUM cannot run inside an open transaction
         conn.execute("VACUUM")
     return {"ok": True, "removed": removed}
+
+
+def get_budget_tag_summary(
+    user_id: str,
+    *,
+    month: Optional[str] = None,
+    budget_tag: Optional[str] = None,
+    project_id: Optional[str] = None,
+) -> dict[str, Any]:
+    """Summarize ledger spending/income grouped by `budget_tag` and `project_id`."""
+    _validate_month(month)
+    clauses: list[str] = []
+    params: list[Any] = []
+    if month:
+        clauses.append("month = ?")
+        params.append(month)
+    if budget_tag:
+        clauses.append("budget_tag = ?")
+        params.append(budget_tag.strip())
+    if project_id:
+        clauses.append("project_id = ?")
+        params.append(project_id.strip())
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    with closing(_connect(user_id)) as conn:
+        rows = conn.execute(
+            f"SELECT * FROM ledger_entries{where} ORDER BY occurred_date DESC, created_at DESC LIMIT 2000",
+            tuple(params),
+        ).fetchall()
+    by_tag: dict[str, dict[str, Any]] = {}
+    by_proj: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        amt = float(r["amount"])
+        is_inc = (r["entry_type"] or "expense") == "income"
+        tag = str(r["budget_tag"] or "").strip()
+        if tag:
+            slot = by_tag.setdefault(tag, {"budget_tag": tag, "expense": 0.0, "income": 0.0, "count": 0})
+            slot["income" if is_inc else "expense"] += amt
+            slot["count"] += 1
+        pid = str(r["project_id"] or "").strip()
+        if pid:
+            slot = by_proj.setdefault(pid, {"project_id": pid, "expense": 0.0, "income": 0.0, "count": 0})
+            slot["income" if is_inc else "expense"] += amt
+            slot["count"] += 1
+    for d in list(by_tag.values()) + list(by_proj.values()):
+        d["expense"] = round(d["expense"], 2)
+        d["income"] = round(d["income"], 2)
+        d["net"] = round(d["income"] - d["expense"], 2)
+    return {
+        "ok": True,
+        "month": month or "all",
+        "budget_tags": sorted(by_tag.values(), key=lambda x: -x["expense"]),
+        "projects": sorted(by_proj.values(), key=lambda x: -x["expense"]),
+        "count": len(rows),
+    }
+
+
+def get_ledger_period_summary(user_id: str, start_day: str, end_day: str) -> dict[str, Any]:
+    """Shared official-plugin period summary interface consumed by Briefings & Agent tools."""
+    db_path = _db_path(user_id)
+    if not db_path.is_file():
+        return {"has_data": False}
+    with closing(_connect(user_id)) as conn:
+        rows = conn.execute(
+            """
+            SELECT occurred_date, amount, category, merchant, entry_type, budget_tag
+            FROM ledger_entries
+            WHERE occurred_date >= ? AND occurred_date <= ?
+            ORDER BY occurred_date DESC
+            """,
+            (start_day, end_day),
+        ).fetchall()
+        month_prefix = end_day[:7]
+        month_rows = conn.execute(
+            "SELECT amount, entry_type FROM ledger_entries WHERE month = ?",
+            (month_prefix,),
+        ).fetchall()
+        settings = _read_settings(conn)
+    exp_rows = [r for r in rows if (r["entry_type"] or "expense") != "income"]
+    inc_rows = [r for r in rows if (r["entry_type"] or "expense") == "income"]
+    cat_totals: dict[str, float] = {}
+    for r in exp_rows:
+        cat_totals[str(r["category"])] = cat_totals.get(str(r["category"]), 0.0) + float(r["amount"])
+    top_cats = sorted(cat_totals.items(), key=lambda x: -x[1])[:4]
+    month_total = round(sum(float(r["amount"]) for r in month_rows if (r["entry_type"] or "expense") != "income"), 2)
+    month_income = round(sum(float(r["amount"]) for r in month_rows if (r["entry_type"] or "expense") == "income"), 2)
+    return {
+        "has_data": True,
+        "window_expense": round(sum(float(r["amount"]) for r in exp_rows), 2),
+        "window_expense_count": len(exp_rows),
+        "window_income": round(sum(float(r["amount"]) for r in inc_rows), 2),
+        "window_income_count": len(inc_rows),
+        "month_total": month_total,
+        "month_income": month_income,
+        "monthly_budget": settings["monthly_budget"],
+        "top_categories": [{"name": k, "total": round(v, 2)} for k, v in top_cats],
+    }
+
+
+def convert_entry_to_reimbursement(
+    user_id: str,
+    entry_id: str,
+    *,
+    extra: Optional[dict[str, Any]] = None,
+    actor: Optional[str] = None,
+) -> dict[str, Any]:
+    """Convert a misclassified personal expense into an official Reimbursement & remove from personal ledger."""
+    if not get_edition().enable_reimbursements:
+        raise HTTPException(status_code=404, detail="Module not available in this edition")
+    with closing(_connect(user_id)) as conn:
+        cur = conn.execute("SELECT * FROM ledger_entries WHERE id = ?", (entry_id,)).fetchone()
+        if not cur:
+            raise HTTPException(status_code=404, detail="账目不存在")
+        entry = {k: cur[k] for k in ENTRY_FIELDS}
+    if (entry.get("entry_type") or "expense") == "income":
+        raise HTTPException(status_code=400, detail="收入条目不能转为报销")
+
+    from .reimbursement import create_reimbursement
+
+    opts = dict(extra or {})
+    default_title = " ".join(x for x in (entry["merchant"], entry["note"]) if x).strip() or f"{entry['category']}垫付"
+    reimb_payload: dict[str, Any] = {
+        "spend_date": entry["occurred_date"],
+        "title": str(opts.get("title") or default_title)[:160],
+        "platform": str(opts.get("platform") or entry["merchant"] or entry["payment_method"] or "")[:64],
+        "amount": float(entry["amount"]),
+        "has_invoice": str(opts.get("has_invoice") or "待开"),
+        "has_order": str(opts.get("has_order") or "有"),
+        "has_payment": str(opts.get("has_payment") or "有"),
+        "material_status": str(opts.get("material_status") or "待补"),
+        "claim_status": str(opts.get("claim_status") or "未整理"),
+        "note": str(opts.get("note") or f"由个人账目 {entry_id} 转为报销" + (f" · {entry['note']}" if entry["note"] else ""))[:500],
+        "attachment_path": str(opts.get("attachment_path") or ""),
+        "project_id": opts.get("project_id") or entry.get("project_id") or None,
+        "task_ids": opts.get("task_ids") or None,
+    }
+    reimb_res = create_reimbursement(user_id, reimb_payload, actor=actor or user_id)
+    delete_entry(user_id, entry_id)
+
+    lc = dict(reimb_res.get("linked_context") or build_linked_context())
+    synced = list(lc.get("auto_synced") or [])
+    synced.append({"module": "ledger", "action": "removed_converted_entry", "id": entry_id})
+    lc["auto_synced"] = synced
+    return {
+        "ok": True,
+        "converted_entry_id": entry_id,
+        "reimbursement": reimb_res["item"],
+        "linked_context": lc,
+    }

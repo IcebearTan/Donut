@@ -24,7 +24,8 @@ from .workbench_briefings import (
     list_briefing_issues,
 )
 from .workbench_focus import get_focus_state
-from .workbench_pomodoro import get_pomodoro_state
+from .workbench_ledger import get_ledger_period_summary
+from .workbench_pomodoro import get_pomodoro_period_summary
 
 AI_METRICS_COMMENT_RE = re.compile(r"<!--\s*briefing-metrics:\s*(\[[\s\S]*?\])\s*-->", re.IGNORECASE)
 
@@ -76,54 +77,31 @@ def _collect_focus(user_id: str) -> tuple[str, list[dict[str, str]]]:
 
 
 def _collect_ledger(user_id: str, start_day: str, end_day: str, cadence: str) -> tuple[str, list[dict[str, str]]]:
-    db_path = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench" / "ledger.db"
-    if not db_path.is_file():
-        return "- 账本暂无记录", []
     try:
-        with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=3)) as conn:
-            cols = {r[1] for r in conn.execute("PRAGMA table_info(ledger_entries)")}
-            type_col = "entry_type" if "entry_type" in cols else "'expense'"
-            rows = conn.execute(
-                f"""
-                SELECT occurred_date, amount, category, merchant, {type_col}
-                FROM ledger_entries
-                WHERE occurred_date >= ? AND occurred_date <= ?
-                ORDER BY occurred_date DESC
-                """,
-                (start_day, end_day),
-            ).fetchall()
-            month_prefix = end_day[:7]
-            month_rows = conn.execute(
-                f"SELECT amount, {type_col} FROM ledger_entries WHERE month = ?",
-                (month_prefix,),
-            ).fetchall()
-            month_total = round(sum(float(r[0]) for r in month_rows if (r[1] or "expense") != "income"), 2)
-            month_income = round(sum(float(r[0]) for r in month_rows if (r[1] or "expense") == "income"), 2)
-            budget_row = conn.execute(
-                "SELECT value FROM ledger_settings WHERE key = 'monthly_budget'"
-            ).fetchone()
-            budget = float(budget_row[0]) if (budget_row and str(budget_row[0]).strip()) else 0.0
+        summary = get_ledger_period_summary(user_id, start_day, end_day)
     except Exception:
         return "", []
+    if not summary.get("has_data"):
+        return "- 账本暂无记录", []
 
-    exp_rows = [r for r in rows if (r[4] or "expense") != "income"]
-    inc_rows = [r for r in rows if (r[4] or "expense") == "income"]
-    window_total = round(sum(float(r[1]) for r in exp_rows), 2)
-    window_income = round(sum(float(r[1]) for r in inc_rows), 2)
-    cat_totals: dict[str, float] = {}
-    for r in exp_rows:
-        cat_totals[str(r[2])] = cat_totals.get(str(r[2]), 0.0) + float(r[1])
-    top_cats = sorted(cat_totals.items(), key=lambda x: -x[1])[:4]
-    cat_str = "、".join(f"{k} ¥{v:.0f}" for k, v in top_cats) if top_cats else "无"
+    window_total = float(summary.get("window_expense") or 0.0)
+    window_income = float(summary.get("window_income") or 0.0)
+    exp_cnt = int(summary.get("window_expense_count") or 0)
+    inc_cnt = int(summary.get("window_income_count") or 0)
+    month_total = float(summary.get("month_total") or 0.0)
+    month_income = float(summary.get("month_income") or 0.0)
+    budget = float(summary.get("monthly_budget") or 0.0)
+    top_cats = summary.get("top_categories") or []
+    cat_str = "、".join(f"{c['name']} ¥{float(c['total']):.0f}" for c in top_cats) if top_cats else "无"
     budget_note = f"，本月预算 ¥{budget:.0f}（剩余 ¥{budget - month_total:.0f}）" if budget > 0 else ""
     label = "昨日/今日消费" if cadence == "daily" else "本周期消费"
     lines = [
-        f"- {label}：¥{window_total:.2f}（共 {len(exp_rows)} 笔）；主要分类：{cat_str}",
+        f"- {label}：¥{window_total:.2f}（共 {exp_cnt} 笔）；主要分类：{cat_str}",
         f"- 本月累计支出：¥{month_total:.2f}{budget_note}",
     ]
     if window_income > 0 or month_income > 0:
         lines.append(
-            f"- 收支情况：本周期收入 +¥{window_income:.2f}（{len(inc_rows)} 笔），本月累计收入 +¥{month_income:.2f}，本月净结余 ¥{month_income - month_total:.2f}"
+            f"- 收支情况：本周期收入 +¥{window_income:.2f}（{inc_cnt} 笔），本月累计收入 +¥{month_income:.2f}，本月净结余 ¥{month_income - month_total:.2f}"
         )
     metric_label = "近期消费" if cadence == "daily" else "周期消费"
     return "\n".join(lines), [{"label": metric_label, "value": f"¥{window_total:.0f}"}]
@@ -131,26 +109,19 @@ def _collect_ledger(user_id: str, start_day: str, end_day: str, cadence: str) ->
 
 def _collect_pomodoro(user_id: str, start_day: str, end_day: str, cadence: str) -> tuple[str, list[dict[str, str]]]:
     try:
-        st = get_pomodoro_state(user_id)
+        summary = get_pomodoro_period_summary(user_id, start_day, end_day)
     except Exception:
         return "", []
-    sessions = [
-        s for s in (st.get("recent_sessions") or [])
-        if start_day <= str(s.get("date") or "") <= end_day
-    ]
-    total_min = sum(int(s.get("duration_minutes") or 0) for s in sessions)
-    tags: dict[str, int] = {}
-    for s in sessions:
-        t = str(s.get("tag") or "专注")
-        tags[t] = tags.get(t, 0) + 1
-    tag_str = "、".join(f"{k}×{c}" for k, c in sorted(tags.items(), key=lambda x: -x[1])[:4]) or "暂无"
-    summary = st.get("summary") or {}
+    cnt = int(summary.get("count") or 0)
+    total_min = int(summary.get("total_minutes") or 0)
+    tags = summary.get("tags") or []
+    tag_str = "、".join(f"{k}×{c}" for k, c in tags[:4]) or "暂无"
     lines = [
-        f"- 统计区间收获 {len(sessions)} 颗番茄（共 {total_min} 分钟），标签分布：{tag_str}",
+        f"- 统计区间收获 {cnt} 颗番茄（共 {total_min} 分钟），标签分布：{tag_str}",
         f"- 当前连续专注 {summary.get('streak_days', 0)} 天，今日目标 {summary.get('daily_goal', 6)} 颗",
     ]
     metric_label = "番茄专注" if cadence != "daily" else "近期番茄"
-    return "\n".join(lines), [{"label": metric_label, "value": f"{len(sessions)} 颗 · {total_min}m"}]
+    return "\n".join(lines), [{"label": metric_label, "value": f"{cnt} 颗 · {total_min}m"}]
 
 
 def _collect_memory(user_id: str) -> str:

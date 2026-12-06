@@ -95,6 +95,8 @@ from .plugin_bus import ensure_builtin_subscribers
 from .reimbursement_routes import agent_router as reimbursement_agent_router
 from .workbench_cockpit_routes import agent_router as cockpit_agent_router
 from .workbench_focus_agent_routes import agent_router as focus_agent_router
+from .workbench_ledger_routes import agent_router as ledger_agent_router
+from .workbench_pomodoro_routes import agent_router as pomodoro_agent_router
 from .multidb_routes import agent_router as multidb_agent_router
 from .multidb_routes import user_router as multidb_user_router
 from .workbench_routes import router as workbench_router
@@ -138,6 +140,8 @@ app.include_router(workbench_router)
 app.include_router(cockpit_agent_router)
 app.include_router(focus_agent_router)
 app.include_router(reimbursement_agent_router)
+app.include_router(ledger_agent_router)
+app.include_router(pomodoro_agent_router)
 app.include_router(multidb_user_router)
 app.include_router(multidb_agent_router)
 app.include_router(notify_router)

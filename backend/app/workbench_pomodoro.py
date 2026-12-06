@@ -9,8 +9,17 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .config import VAULT_DIR, get_user_vault_root
+from . import config
+from .config import get_user_vault_root
 from .db import now_ms
+from .plugin_bus import PluginEvent, build_linked_context, emit_event
+
+VAULT_DIR = config.VAULT_DIR
+_INITIAL_VAULT_DIR = VAULT_DIR
+
+
+def _effective_vault_dir() -> Path:
+    return VAULT_DIR if VAULT_DIR != _INITIAL_VAULT_DIR else config.VAULT_DIR
 
 TZ_CN = datetime.timezone(datetime.timedelta(hours=8))
 WEEKDAY_LABELS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -29,7 +38,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 
 
 def get_pomodoro_file_path(user_id: str) -> Path:
-    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench"
+    root = get_user_vault_root(user_id, vault_dir=_effective_vault_dir()) / "workbench"
     root.mkdir(parents=True, exist_ok=True)
     return root / "pomodoro.json"
 
@@ -74,6 +83,8 @@ def _normalize_session(raw: Any, fallback_ts: int) -> dict[str, Any] | None:
     client_id = str(raw.get("client_id") or "").strip()[:64]
     tag = str(raw.get("tag") or "").strip()[:24] or "学习"
     note = str(raw.get("note") or "").strip()[:120]
+    task_record_id = str(raw.get("task_record_id") or "").strip()[:64]
+    project_id = str(raw.get("project_id") or "").strip()[:64]
     return {
         "id": sid[:64],
         "client_id": client_id,
@@ -83,6 +94,8 @@ def _normalize_session(raw: Any, fallback_ts: int) -> dict[str, Any] | None:
         "duration_minutes": duration,
         "tag": tag,
         "note": note,
+        "task_record_id": task_record_id,
+        "project_id": project_id,
     }
 
 
@@ -226,6 +239,8 @@ def record_pomodoro_session(user_id: str, payload: dict[str, Any]) -> dict[str, 
         "duration_minutes": duration,
         "tag": payload.get("tag") or "学习",
         "note": payload.get("note") or "",
+        "task_record_id": payload.get("task_record_id") or "",
+        "project_id": payload.get("project_id") or "",
     }
     norm = _normalize_session(raw, ts)
     if not norm:
@@ -235,7 +250,55 @@ def record_pomodoro_session(user_id: str, payload: dict[str, Any]) -> dict[str, 
     doc["sessions"] = doc["sessions"][:MAX_STORED_SESSIONS]
     doc["updated_at"] = ts
     _atomic_write_json(get_pomodoro_file_path(user_id), doc)
-    return {"ok": True, "duplicated": False, "session": norm, "state": _build_pomodoro_response(doc)}
+    bus = emit_event(
+        PluginEvent(
+            name="pomodoro.completed",
+            user_id=user_id,
+            origin="pomodoro",
+            actor=user_id,
+            payload=norm,
+        )
+    )
+    return {
+        "ok": True,
+        "duplicated": False,
+        "session": norm,
+        "state": _build_pomodoro_response(doc),
+        "linked_context": build_linked_context(
+            auto_synced=bus["auto_synced"],
+            sync_warnings=bus["sync_warnings"] or None,
+        ),
+    }
+
+
+def get_pomodoro_period_summary(user_id: str, start_day: str, end_day: str) -> dict[str, Any]:
+    """Shared official-plugin period summary interface (including per-project focus minutes)."""
+    doc = _load_raw_pomodoro(user_id)
+    state = _build_pomodoro_response(doc)
+    sessions = [
+        s for s in doc["sessions"]
+        if (not start_day or str(s.get("date") or "") >= start_day)
+        and (not end_day or str(s.get("date") or "") <= end_day)
+    ]
+    total_min = sum(int(s.get("duration_minutes") or 0) for s in sessions)
+    tags: dict[str, int] = {}
+    by_project: dict[str, dict[str, Any]] = {}
+    for s in sessions:
+        t = str(s.get("tag") or "专注")
+        tags[t] = tags.get(t, 0) + 1
+        pid = str(s.get("project_id") or "").strip()
+        if pid:
+            slot = by_project.setdefault(pid, {"project_id": pid, "tomatoes": 0, "minutes": 0})
+            slot["tomatoes"] += 1
+            slot["minutes"] += int(s.get("duration_minutes") or 0)
+    return {
+        "count": len(sessions),
+        "total_minutes": total_min,
+        "tags": sorted(tags.items(), key=lambda x: -x[1]),
+        "by_project": sorted(by_project.values(), key=lambda x: -x["minutes"]),
+        "streak_days": int((state.get("summary") or {}).get("streak_days", 0)),
+        "daily_goal": int((state.get("summary") or {}).get("daily_goal", 6)),
+    }
 
 
 def delete_pomodoro_session(user_id: str, session_id: str) -> dict[str, Any]:
