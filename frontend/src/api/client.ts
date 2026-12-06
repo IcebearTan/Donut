@@ -259,6 +259,7 @@ export interface WorkbenchModuleItem {
   icon: string
   enabled: boolean
   removable: boolean
+  permissions?: string[]
   order?: number
 }
 
@@ -1438,6 +1439,18 @@ export const api = {
   getMicroAppHtml: (appId: string) =>
     request<MicroAppHtmlResponse>(
       `/portal-api/workbench/apps/${encodeURIComponent(appId)}/html`,
+    ),
+  invokeMicroAppCapability: (
+    appId: string,
+    action: string,
+    params: Record<string, unknown> = {},
+  ) =>
+    request<{ ok: boolean; data: unknown }>(
+      `/portal-api/workbench/apps/${encodeURIComponent(appId)}/capabilities/${encodeURIComponent(action)}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ params }),
+      },
     ),
   deleteMicroApp: (appId: string) =>
     request<{ ok: boolean }>(`/portal-api/workbench/apps/${encodeURIComponent(appId)}`, {

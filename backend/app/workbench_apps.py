@@ -9,7 +9,9 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .config import VAULT_DIR, get_user_vault_root
+from . import config
+from .config import get_user_vault_root
+from .workbench_capabilities import invoke_app_capability
 from .workbench_modules import (
     APP_ID_RE,
     RESERVED_MODULE_IDS,
@@ -17,12 +19,19 @@ from .workbench_modules import (
     remove_module_from_config,
 )
 
+VAULT_DIR = config.VAULT_DIR
+_INITIAL_VAULT_DIR = VAULT_DIR
+
 TZ_CN = datetime.timezone(datetime.timedelta(hours=8))
 MAX_APP_PAYLOAD_BYTES = 512 * 1024
 
 
+def _effective_vault_dir() -> Path:
+    return VAULT_DIR if VAULT_DIR != _INITIAL_VAULT_DIR else config.VAULT_DIR
+
+
 def _get_apps_root(user_id: str) -> Path:
-    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench" / "apps"
+    root = get_user_vault_root(user_id, vault_dir=_effective_vault_dir()) / "workbench" / "apps"
     root.mkdir(parents=True, exist_ok=True)
     return root
 
@@ -198,3 +207,10 @@ def delete_user_app(user_id: str, app_id: str) -> dict[str, Any]:
     shutil.rmtree(app_dir, ignore_errors=False)
     remove_module_from_config(user_id, app_id)
     return {"ok": True}
+
+
+def invoke_user_app_capability(
+    user_id: str, app_id: str, action: str, params: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    _app_dir, manifest = _resolve_app_dir(user_id, app_id)
+    return invoke_app_capability(user_id, app_id, manifest, action, params)

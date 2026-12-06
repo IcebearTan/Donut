@@ -6,9 +6,18 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .config import VAULT_DIR, get_user_vault_root
+from . import config
+from .config import get_user_vault_root
 from .db import now_ms
 from .edition import get_edition
+from .workbench_capabilities import sanitize_manifest_permissions
+
+VAULT_DIR = config.VAULT_DIR
+_INITIAL_VAULT_DIR = VAULT_DIR
+
+
+def _effective_vault_dir() -> Path:
+    return VAULT_DIR if VAULT_DIR != _INITIAL_VAULT_DIR else config.VAULT_DIR
 
 RESERVED_MODULE_IDS = {
     "focus",
@@ -96,13 +105,13 @@ BUILTIN_PLUGINS = [
 
 
 def _get_modules_config_path(user_id: str) -> Path:
-    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench"
+    root = get_user_vault_root(user_id, vault_dir=_effective_vault_dir()) / "workbench"
     root.mkdir(parents=True, exist_ok=True)
     return root / "modules.json"
 
 
 def _get_apps_root(user_id: str) -> Path:
-    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench" / "apps"
+    root = get_user_vault_root(user_id, vault_dir=_effective_vault_dir()) / "workbench" / "apps"
     root.mkdir(parents=True, exist_ok=True)
     return root
 
@@ -181,6 +190,7 @@ def parse_app_manifest(app_dir: Path, app_id: str) -> dict[str, Any] | None:
         "icon": str(raw.get("icon") or ("code" if engine == "html" else "puzzle")).strip()[:32],
         "entry": entry,
         "data_file": data_file,
+        "permissions": sanitize_manifest_permissions(raw.get("permissions")),
         "removable": True,
         "default_enabled": bool(raw.get("enabled", True)),
     }
@@ -245,6 +255,7 @@ def list_workbench_modules(user_id: str) -> dict[str, Any]:
                     "name": app["name"],
                     "description": app["description"],
                     "icon": app["icon"],
+                    "permissions": list(app.get("permissions") or []),
                     "enabled": bool(is_enabled),
                     "removable": True,
                     "_sort": (0, order_index[aid]) if aid in order_index else (2, 0),

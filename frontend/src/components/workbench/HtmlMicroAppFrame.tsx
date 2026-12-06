@@ -19,6 +19,7 @@ export function HtmlMicroAppFrame({ appId, onToast }: Props) {
   )
   const [rawHtml, setRawHtml] = useState('')
   const [initialData, setInitialData] = useState<Record<string, unknown>>({})
+  const [permissions, setPermissions] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
   const [reloadNonce, setReloadNonce] = useState(0)
@@ -31,6 +32,7 @@ export function HtmlMicroAppFrame({ appId, onToast }: Props) {
       bridgeTokenRef.current = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
       setRawHtml(res.html)
       setInitialData(res.data || {})
+      setPermissions(Array.isArray(res.app?.permissions) ? res.app.permissions : [])
       setReloadNonce((n) => n + 1)
     } catch (e) {
       setErr(e instanceof Error ? e.message : '加载 HTML 微应用失败')
@@ -51,10 +53,11 @@ export function HtmlMicroAppFrame({ appId, onToast }: Props) {
       bridgeTokenRef.current,
       initialData,
       snapshot,
+      permissions,
     )
     return injectIntoHtml(rawHtml, snippet)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appId, rawHtml, initialData, reloadNonce])
+  }, [appId, rawHtml, initialData, permissions, reloadNonce])
 
   useEffect(() => {
     const observer = new MutationObserver(() => {
@@ -117,6 +120,18 @@ export function HtmlMicroAppFrame({ appId, onToast }: Props) {
             { channel: 'donut-microapp', token: bridgeTokenRef.current, reqId, result: res.data },
             '*',
           )
+        } else if (msg.type === 'app:capability') {
+          const action = String(msg.payload?.action || '').trim()
+          const params =
+            msg.payload?.params && typeof msg.payload.params === 'object' && !Array.isArray(msg.payload.params)
+              ? (msg.payload.params as Record<string, unknown>)
+              : {}
+          if (!action) throw new Error('Missing capability action')
+          const res = await api.invokeMicroAppCapability(appId, action, params)
+          win.postMessage(
+            { channel: 'donut-microapp', token: bridgeTokenRef.current, reqId, result: res.data },
+            '*',
+          )
         }
       } catch (e) {
         win.postMessage(
@@ -137,9 +152,13 @@ export function HtmlMicroAppFrame({ appId, onToast }: Props) {
   return (
     <div data-testid={`microapp-html-${appId}`} className="space-y-3 animate-msg-in">
       <div className="flex items-center justify-between gap-2 px-1">
-        <div className="inline-flex items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div className="inline-flex items-center gap-1.5 text-xs flex-wrap" style={{ color: 'var(--text-muted)' }}>
           <ShieldCheck size={13} />
-          <span>受控沙箱微应用 · 仅读写本应用隔离数据</span>
+          <span>
+            {permissions.length > 0
+              ? `受控沙箱微应用 · 已声明权限：${permissions.join(', ')}`
+              : '受控沙箱微应用 · 仅读写本应用隔离数据'}
+          </span>
         </div>
         <button
           type="button"

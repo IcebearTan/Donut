@@ -34,6 +34,7 @@ export function buildBridgeInjection(
   bridgeToken: string,
   initialData: Record<string, unknown>,
   snapshot: { theme: 'light' | 'dark'; vars: Record<string, string> },
+  permissions: string[] = [],
 ): string {
   const cssLines = Object.entries(snapshot.vars)
     .map(([k, v]) => `${k}: ${v};`)
@@ -41,6 +42,7 @@ export function buildBridgeInjection(
 
   const safeDataJson = JSON.stringify(initialData).replace(/</g, '\\u003c')
   const safeVarsJson = JSON.stringify(snapshot.vars).replace(/</g, '\\u003c')
+  const safePermsJson = JSON.stringify(permissions).replace(/</g, '\\u003c')
 
   return `
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:;">
@@ -110,6 +112,7 @@ html, body {
 
   window.DonutApp = {
     appId: APP_ID,
+    permissions: Object.freeze(${safePermsJson}),
     getInitialData: function () { return cachedData; },
     getData: function () {
       return callParent('app:getData').then(function (d) {
@@ -122,6 +125,18 @@ html, body {
         cachedData = d || nextData || {};
         return cachedData;
       });
+    },
+    capabilities: {
+      invoke: function (action, params) {
+        return callParent('app:capability', { action: String(action || ''), params: params || {} });
+      },
+      focusList: function () { return callParent('app:capability', { action: 'focus.list', params: {} }); },
+      focusAdd: function (item) { return callParent('app:capability', { action: 'focus.add', params: item || {} }); },
+      focusToggle: function (id, done) { return callParent('app:capability', { action: 'focus.toggle', params: { id: id, done: Boolean(done) } }); },
+      projectsList: function () { return callParent('app:capability', { action: 'projects.list', params: {} }); },
+      pomodoroSummary: function (startDay, endDay) { return callParent('app:capability', { action: 'pomodoro.summary', params: { start_day: startDay || '', end_day: endDay || '' } }); },
+      ledgerSummary: function (month) { return callParent('app:capability', { action: 'ledger.summary', params: month ? { month: month } : {} }); },
+      ledgerBudgetTags: function (params) { return callParent('app:capability', { action: 'ledger.budget_tags', params: params || {} }); }
     },
     getTheme: function () { return currentTheme; },
     onThemeChange: function (fn) {

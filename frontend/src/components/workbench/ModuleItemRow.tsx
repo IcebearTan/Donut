@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, KeyRound, Trash2 } from 'lucide-react'
 import type { WorkbenchModuleItem } from '../../api/client'
 import { WorkbenchIcon } from './iconMap'
 
@@ -64,6 +64,20 @@ export function ModuleItemRow({
               <p className="text-[11.5px] truncate" style={{ color: 'var(--text-muted)' }}>
                 {mod.description}
               </p>
+            )}
+            {mod.permissions && mod.permissions.length > 0 && (
+              <div className="flex items-center gap-1 flex-wrap pt-0.5">
+                <KeyRound size={11} style={{ color: 'var(--text-muted)' }} />
+                {mod.permissions.map((perm) => (
+                  <span
+                    key={perm}
+                    className="px-1.5 py-0.5 rounded-md text-[10px]"
+                    style={{ background: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}
+                  >
+                    {perm}
+                  </span>
+                ))}
+              </div>
             )}
           </div>
         </div>

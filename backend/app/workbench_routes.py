@@ -22,6 +22,7 @@ from .workbench_apps import (
     get_user_app_data,
     get_user_app_detail,
     get_user_app_html,
+    invoke_user_app_capability,
     save_user_app_data,
 )
 from .workbench_focus import (
@@ -238,6 +239,20 @@ def api_get_micro_app_html(
     app_id: str, user: dict = Depends(get_current_user)
 ) -> dict[str, Any]:
     return get_user_app_html(user["id"], app_id)
+
+
+class MicroAppCapabilityPayload(BaseModel):
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+@router.post("/apps/{app_id}/capabilities/{action}")
+def api_invoke_micro_app_capability(
+    app_id: str,
+    action: str,
+    body: MicroAppCapabilityPayload,
+    user: dict = Depends(get_current_user),
+) -> dict[str, Any]:
+    return invoke_user_app_capability(user["id"], app_id, action, body.params)
 
 
 @router.delete("/apps/{app_id}")
