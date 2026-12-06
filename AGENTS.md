@@ -39,6 +39,25 @@
    - Payment screenshot OCR MUST stay strictly in-memory (no `UploadFile` disk spooling, no persisting raw screenshots, no external LLM calls).
 6. **Clean checkpoints**: Run build/tests before committing; remove any stray local artifacts (`portal-release.tar.gz`, `backend/.secret`, `backend/vault`, etc.) before `git commit`.
 
+## 2.5 Official Plugin vs. Micro-App Interconnection Constitution (MANDATORY)
+
+Every new or refactored workbench capability MUST strictly respect the architectural boundary between **Official Plugins** (platform core OS) and **Micro-Apps** (sandboxed vertical extensions):
+
+1. **Clear Boundary (Official Plugin vs. Micro-App)**:
+   - **Official Plugins** (`focus`, `cockpit`, `multidb`, `reimbursements`, `ledger`, `pomodoro`, `briefings`, `cron`): Core domain data with long-term accumulation or cross-module relevance. They MUST share a unified entity spine, expose reusable internal & Agent capability interfaces, and stay interconnected by design.
+   - **Micro-Apps** (`vault/<uid>/workbench/apps/<app-id>/`): Lightweight, vertical, self-contained tools. Default to 100% sandbox isolation (`data.json` + 1-to-1 bidirectional sync with Agent via `workbench_app.py` / `window.DonutApp`). If a micro-app ever needs official plugin data or actions, it MUST declare minimal `permissions` in `manifest.json` and call the host-brokered official capability API — never read/write official files directly.
+2. **Single Source of Truth (No Dual-Write, No Detached Snapshots)**:
+   - Never maintain two competing primary stores for the same domain entity (e.g., `ledger.csv` + MultiDB `reimbursements`). Any view/projection/cache (such as `focus.json`) MUST retain the canonical `source_record_id` (`rec_xxx`) so state changes stay bidirectionally synchronized.
+3. **Single Write Path (No Direct Disk Bypass by CLI or Cron)**:
+   - All mutating operations on official plugins — from Web/Android UI, OpenClaw Agent CLIs, and Cron jobs — MUST flow through Portal's backend Domain Services / loopback Agent APIs (`/portal-api/agent/*` with `_resolve_notify_caller_uid`), never raw direct writes to SQLite/CSV/JSON files on disk. This guarantees schema validation, auditability, and cross-plugin event propagation.
+4. **Relation-First & Event-Driven Interconnection**:
+   - Before implementing or upgrading an official plugin, explicitly define: (a) its `record_relations` / foreign keys to core entities (`projects`, `tasks`, `focus`, `briefings`), and (b) the domain events it emits and subscribes to via the in-process event bus (`backend/app/plugin_bus.py`, guarded against re-entrant loops).
+   - **100% deterministic consistency** (e.g., task completed ↔ focus synced) MUST execute automatically in backend code, never rely on Agent memory.
+5. **Context-Rich Tool Responses (`linked_context`)**:
+   - Official plugin mutation APIs and CLIs MUST return a compact `linked_context` envelope listing affected/related open entities (`auto_synced`, `linked_open_tasks`, `linked_focus_items`, `linked_projects`) so the Agent has structural awareness to close the loop on judgment-based cross-plugin updates without blind full-DB searches.
+6. **Zero Band-Aid Glue in `MEMORY.md` / `SKILL.md`**:
+   - Official `SKILL.md` files describe semantic rules and unified capability calls — NEVER add "remember to also manually update B and C after editing A" band-aid patches into `MEMORY.md` or `USER-RULES`. Whenever multi-place manual syncing is discovered, treat it as an underlying architecture bug and push the linkage down into backend code.
+
 ## 3. Dual-Edition Governance (`donut` Personal Cloud vs `will` SYSU Campus)
 
 This repository is the **single unified upstream** for both **Donut** (`PORTAL_EDITION=donut`, default zero-config) and **Will** (`PORTAL_EDITION=will`, SYSU intranet multi-user edition).
