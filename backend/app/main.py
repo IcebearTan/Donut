@@ -91,7 +91,9 @@ from .titler import generate_smart_title
 from .usage_guard import check_daily_quota, router as usage_admin_router
 from .will_beta import router as will_beta_router
 from .will_users_admin import router as will_users_admin_router
+from .plugin_bus import ensure_builtin_subscribers
 from .workbench_cockpit_routes import agent_router as cockpit_agent_router
+from .workbench_focus_agent_routes import agent_router as focus_agent_router
 from .multidb_routes import agent_router as multidb_agent_router
 from .multidb_routes import user_router as multidb_user_router
 from .workbench_routes import router as workbench_router
@@ -121,6 +123,7 @@ from .vault import (
 async def lifespan(_app: FastAPI):
     init_db()
     seed_users()
+    ensure_builtin_subscribers()
     if get_edition().is_module_available("cron"):
         start_cron_bridge()
     try:
@@ -132,6 +135,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Portal API", lifespan=lifespan)
 app.include_router(workbench_router)
 app.include_router(cockpit_agent_router)
+app.include_router(focus_agent_router)
 app.include_router(multidb_user_router)
 app.include_router(multidb_agent_router)
 app.include_router(notify_router)

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import config
+from ..plugin_bus import build_linked_context, merge_bus_results
 from .hq_preset import (
     CANONICAL_PROJECT_DOMAINS,
     ensure_hq_preset,
@@ -22,6 +23,7 @@ from .hq_preset import (
 from .records_service import create_record, get_record, update_record
 from .schema_service import get_data_source
 from .storage import PRIVATE_SCOPE, repo_session
+from .task_sync import emit_task_deleted_event, emit_task_transition, snapshot_task_state
 
 _ALLOWED_DOMAINS = frozenset(CANONICAL_PROJECT_DOMAINS)
 _ALLOWED_DDL_NATURES = frozenset({"已确认硬截止", "个人计划", "待确认"})
@@ -57,7 +59,7 @@ def _find_record_by_cockpit_id(conn: sqlite3.Connection, ds_id: str, cid: str) -
     row = conn.execute(
         """
         SELECT id FROM records
-        WHERE data_source_id = ? AND lifecycle != 'deleted'
+        WHERE data_source_id = ? AND lifecycle != 'trashed'
           AND (id = ? OR source_ref = ? OR source_ref = ?)
         LIMIT 1
         """,
@@ -194,7 +196,12 @@ def _upsert_project_in_conn(conn: sqlite3.Connection, proj: dict[str, Any], *, a
 
 
 def _upsert_task_in_conn(
-    conn: sqlite3.Connection, proj_rec_id: str, task: dict[str, Any], *, actor: str
+    conn: sqlite3.Connection,
+    proj_rec_id: str,
+    task: dict[str, Any],
+    *,
+    actor: str,
+    transitions: list[tuple[dict[str, Any] | None, dict[str, Any]]] | None = None,
 ) -> str:
     task_ds = get_data_source(conn, "tasks")
     status = str(task.get("status") or "待办")
@@ -215,14 +222,23 @@ def _upsert_task_in_conn(
         "completed_time": str(task.get("completed_time") or "") if status == "已完成" else "",
         "project": [proj_rec_id],
     }
-    existing_id = _find_record_by_cockpit_id(conn, task_ds["id"], str(task.get("id") or ""))
+    existing_id = _find_record_by_cockpit_id(
+        conn, task_ds["id"], str(task.get("record_id") or task.get("id") or "")
+    )
     if existing_id:
-        update_record(conn, existing_id, title=task["title"], props=props, actor=actor)
+        old_snap = snapshot_task_state(conn, get_record(conn, existing_id), task_ds) if transitions is not None else None
+        updated = update_record(conn, existing_id, title=task["title"], props=props, actor=actor)
+        task["record_id"] = existing_id
+        if transitions is not None:
+            transitions.append((old_snap, snapshot_task_state(conn, updated, task_ds)))
         return existing_id
     rec = create_record(
         conn, task_ds["id"], title=task["title"], props=props,
         source_ref=f"cockpit:{task['id']}", actor=actor,
     )
+    task["record_id"] = rec["id"]
+    if transitions is not None:
+        transitions.append((None, snapshot_task_state(conn, rec, task_ds)))
     return rec["id"]
 
 
@@ -231,7 +247,7 @@ def _maybe_migrate_legacy_json(conn: sqlite3.Connection, user_id: str, legacy_pa
         return
     proj_ds = get_data_source(conn, "projects")
     cnt = conn.execute(
-        "SELECT COUNT(*) FROM records WHERE data_source_id = ? AND lifecycle != 'deleted'",
+        "SELECT COUNT(*) FROM records WHERE data_source_id = ? AND lifecycle != 'trashed'",
         (proj_ds["id"],),
     ).fetchone()[0]
     if cnt > 0:
@@ -300,9 +316,11 @@ def sync_cockpit_doc_to_multidb(
     *,
     vault_dir: Path | None = None,
     delete_missing: bool = False,
-) -> None:
-    """Persist normalized Cockpit doc into MultiDB `projects` & `tasks` records."""
+) -> dict[str, Any]:
+    """Persist normalized Cockpit doc into MultiDB `projects` & `tasks` records and emit domain events."""
     prev = _sync_vault_dir(vault_dir)
+    transitions: list[tuple[dict[str, Any] | None, dict[str, Any]]] = []
+    deleted_tasks: list[tuple[str, str]] = []
     try:
         with repo_session(user_id, scope=PRIVATE_SCOPE) as conn:
             ensure_hq_preset(conn, actor=user_id)
@@ -313,9 +331,12 @@ def sync_cockpit_doc_to_multidb(
             kept_task_ids: set[str] = set()
             for proj in (doc.get("projects") or []):
                 prec_id = _upsert_project_in_conn(conn, proj, actor=user_id)
+                proj["record_id"] = prec_id
                 kept_proj_ids.add(prec_id)
                 for task in (proj.get("tasks") or []):
-                    trec_id = _upsert_task_in_conn(conn, prec_id, task, actor=user_id)
+                    trec_id = _upsert_task_in_conn(
+                        conn, prec_id, task, actor=user_id, transitions=transitions
+                    )
                     kept_task_ids.add(trec_id)
 
             if delete_missing:
@@ -324,7 +345,7 @@ def sync_cockpit_doc_to_multidb(
                     (proj_ds["id"],),
                 ).fetchall():
                     if pr["id"] not in kept_proj_ids:
-                        conn.execute("UPDATE records SET lifecycle = 'deleted' WHERE id = ?", (pr["id"],))
+                        conn.execute("UPDATE records SET lifecycle = 'trashed' WHERE id = ?", (pr["id"],))
                 for tr in conn.execute(
                     "SELECT id FROM records WHERE data_source_id = ? AND lifecycle = 'active'",
                     (task_ds["id"],),
@@ -332,6 +353,15 @@ def sync_cockpit_doc_to_multidb(
                     if tr["id"] not in kept_task_ids:
                         trec = get_record(conn, tr["id"])
                         if not bool((trec.get("props_by_key") or {}).get("archived")):
-                            conn.execute("UPDATE records SET lifecycle = 'deleted' WHERE id = ?", (tr["id"],))
+                            conn.execute("UPDATE records SET lifecycle = 'trashed' WHERE id = ?", (tr["id"],))
+                            deleted_tasks.append((str(tr["id"]), _cockpit_id_of(trec)))
+        # Emit post-commit events while VAULT_DIR is still synced for focus.json resolution
+        ctx_list = [
+            emit_task_transition(user_id, old_s, new_s, actor=user_id, scope=PRIVATE_SCOPE)
+            for old_s, new_s in transitions
+        ]
+        for rid, cid in deleted_tasks:
+            ctx_list.append(emit_task_deleted_event(user_id, rid, cockpit_id=cid, actor=user_id))
+        return merge_bus_results(ctx_list) if ctx_list else build_linked_context()
     finally:
         config.VAULT_DIR = prev

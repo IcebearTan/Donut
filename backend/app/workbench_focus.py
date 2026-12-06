@@ -8,16 +8,32 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .config import VAULT_DIR, get_user_vault_root
+from . import config
+from .config import get_user_vault_root
 from .db import now_ms
+from .plugin_bus import (
+    PluginEvent,
+    build_linked_context,
+    emit_event,
+    is_in_sync_origin,
+    register_subscriber,
+)
+
+VAULT_DIR = config.VAULT_DIR
+_INITIAL_VAULT_DIR = VAULT_DIR
 
 URGENCY_ORDER = {"must": 0, "soon": 1, "plan": 2}
 VALID_URGENCIES = set(URGENCY_LEVELS := ("must", "soon", "plan"))
 VALID_TAG_COLORS = {"slate", "blue", "emerald", "amber", "rose", "violet"}
+VALID_SOURCE_KINDS = {"", "manual", "multidb_task"}
+
+
+def _effective_vault_dir() -> Path:
+    return VAULT_DIR if VAULT_DIR != _INITIAL_VAULT_DIR else config.VAULT_DIR
 
 
 def get_workbench_dir(user_id: str) -> Path:
-    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench"
+    root = get_user_vault_root(user_id, vault_dir=_effective_vault_dir()) / "workbench"
     root.mkdir(parents=True, exist_ok=True)
     return root
 
@@ -58,6 +74,12 @@ def _normalize_item(raw: Any, fallback_ts: int) -> dict[str, Any] | None:
     item_id = str(raw.get("id") or "").strip() or f"fc_{uuid.uuid4().hex[:10]}"
     created_at = int(raw.get("created_at") or fallback_ts)
     updated_at = int(raw.get("updated_at") or created_at)
+    source_record_id = str(raw.get("source_record_id") or "").strip()[:64]
+    source_kind = str(raw.get("source_kind") or "").strip().lower()
+    if source_kind not in VALID_SOURCE_KINDS:
+        source_kind = "multidb_task" if source_record_id else ""
+    elif source_record_id and not source_kind:
+        source_kind = "multidb_task"
     return {
         "id": item_id[:64],
         "title": title[:200],
@@ -67,6 +89,8 @@ def _normalize_item(raw: Any, fallback_ts: int) -> dict[str, Any] | None:
         "countdown": str(raw.get("countdown") or "").strip()[:48],
         "progress": str(raw.get("progress") or "").strip()[:200],
         "source_url": _sanitize_url(raw.get("source_url")),
+        "source_kind": source_kind,
+        "source_record_id": source_record_id,
         "done": bool(raw.get("done", False)),
         "created_at": created_at,
         "updated_at": updated_at,
@@ -162,6 +186,8 @@ def replace_focus_state(
     user_id: str,
     items: list[dict[str, Any]],
     external_links: list[dict[str, Any]] | None = None,
+    *,
+    keep_done: bool = False,
 ) -> dict[str, Any]:
     existing = _load_raw_focus(user_id)
     ts = now_ms()
@@ -172,6 +198,12 @@ def replace_focus_state(
         if norm and norm["id"] not in seen:
             seen.add(norm["id"])
             norm_items.append(norm)
+
+    if keep_done:
+        for old in existing["items"]:
+            if old.get("done") and old["id"] not in seen:
+                seen.add(old["id"])
+                norm_items.append(old)
 
     if external_links is None:
         links = existing["external_links"]
@@ -201,7 +233,7 @@ def add_focus_item(user_id: str, payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def update_focus_item(
-    user_id: str, item_id: str, patch: dict[str, Any]
+    user_id: str, item_id: str, patch: dict[str, Any], *, actor: str | None = None
 ) -> dict[str, Any]:
     doc = _load_raw_focus(user_id)
     ts = now_ms()
@@ -209,14 +241,48 @@ def update_focus_item(
     if target_idx < 0:
         raise HTTPException(status_code=404, detail="未找到该焦点事项")
 
-    merged = {**doc["items"][target_idx], **patch, "id": item_id, "updated_at": ts}
+    prev_item = doc["items"][target_idx]
+    prev_done = bool(prev_item.get("done", False))
+    merged = {**prev_item, **patch, "id": item_id, "updated_at": ts}
     norm = _normalize_item(merged, ts)
     if not norm:
         raise HTTPException(status_code=400, detail="标题不能为空")
     doc["items"][target_idx] = norm
     doc["updated_at"] = ts
     _atomic_write_json(get_focus_file_path(user_id), doc)
-    return {"ok": True, "item": norm, "focus": _build_focus_response(doc)}
+
+    linked_context = build_linked_context()
+    if (
+        norm["done"] != prev_done
+        and norm.get("source_record_id")
+        and not is_in_sync_origin("multidb_task")
+    ):
+        res = emit_event(
+            PluginEvent(
+                name="focus.item_toggled",
+                user_id=user_id,
+                origin="focus_toggle",
+                actor=actor or user_id,
+                payload={
+                    "focus_item_id": norm["id"],
+                    "source_kind": norm.get("source_kind", ""),
+                    "source_record_id": norm["source_record_id"],
+                    "done": norm["done"],
+                    "title": norm["title"],
+                },
+            )
+        )
+        linked_context = build_linked_context(
+            auto_synced=res["auto_synced"],
+            sync_warnings=res["sync_warnings"] or None,
+        )
+
+    return {
+        "ok": True,
+        "item": norm,
+        "focus": _build_focus_response(doc),
+        "linked_context": linked_context,
+    }
 
 
 def delete_focus_item(user_id: str, item_id: str) -> dict[str, Any]:
@@ -253,3 +319,133 @@ def update_focus_links(
     doc["updated_at"] = now_ms()
     _atomic_write_json(get_focus_file_path(user_id), doc)
     return {"ok": True, "focus": _build_focus_response(doc)}
+
+
+def list_focus_items_by_source_ids(user_id: str, record_ids: list[str]) -> list[dict[str, Any]]:
+    """Return active/done focus items linked to any of `record_ids` (for linked_context)."""
+    wanted = {str(rid).strip() for rid in record_ids if str(rid).strip()}
+    if not wanted:
+        return []
+    path = get_focus_file_path(user_id)
+    if not path.is_file():
+        return []
+    doc = _load_raw_focus(user_id)
+    out: list[dict[str, Any]] = []
+    for item in doc["items"]:
+        if item.get("source_record_id") in wanted or item["id"] in wanted:
+            out.append(
+                {
+                    "id": item["id"],
+                    "title": item["title"],
+                    "done": item["done"],
+                    "urgency": item["urgency"],
+                    "source_record_id": item.get("source_record_id", ""),
+                }
+            )
+    return out
+
+
+def _matches_task_payload(item: dict[str, Any], record_id: str, cockpit_id: str) -> bool:
+    src = str(item.get("source_record_id") or "").strip()
+    if not src:
+        return False
+    if src == record_id:
+        return True
+    if cockpit_id and src == cockpit_id:
+        return True
+    return False
+
+
+def sync_focus_from_task_event(event: PluginEvent) -> list[dict[str, Any]]:
+    """Subscriber for `task.*` events: keep linked focus items synchronized in real time."""
+    if is_in_sync_origin("focus_toggle"):
+        return []
+    payload = event.payload or {}
+    record_id = str(payload.get("record_id") or "").strip()
+    cockpit_id = str(payload.get("cockpit_id") or "").strip()
+    if not record_id:
+        return []
+
+    path = get_focus_file_path(event.user_id)
+    if not path.is_file():
+        return []
+
+    doc = _load_raw_focus(event.user_id)
+    ts = now_ms()
+    synced: list[dict[str, Any]] = []
+    changed = False
+
+    if event.name == "task.deleted":
+        kept: list[dict[str, Any]] = []
+        for item in doc["items"]:
+            if _matches_task_payload(item, record_id, cockpit_id):
+                synced.append(
+                    {
+                        "module": "focus",
+                        "action": "removed",
+                        "id": item["id"],
+                        "source_record_id": record_id,
+                    }
+                )
+                changed = True
+            else:
+                kept.append(item)
+        if changed:
+            doc["items"] = kept
+            doc["updated_at"] = ts
+            _atomic_write_json(path, doc)
+        return synced
+
+    for item in doc["items"]:
+        if not _matches_task_payload(item, record_id, cockpit_id):
+            continue
+        item_changed = False
+        action = "updated"
+
+        if event.name == "task.completed":
+            if not item.get("done"):
+                item["done"] = True
+                item_changed = True
+            action = "marked_done"
+        elif event.name == "task.reopened":
+            if item.get("done"):
+                item["done"] = False
+                item_changed = True
+            action = "reopened"
+        elif event.name == "task.updated":
+            new_title = str(payload.get("title") or "").strip()[:200]
+            if new_title and new_title != item["title"]:
+                item["title"] = new_title
+                item_changed = True
+            if "progress_note" in payload:
+                new_prog = str(payload.get("progress_note") or "").strip()[:200]
+                if new_prog and new_prog != item.get("progress", ""):
+                    item["progress"] = new_prog
+                    item_changed = True
+            if "done" in payload:
+                want_done = bool(payload["done"])
+                if bool(item.get("done")) != want_done:
+                    item["done"] = want_done
+                    item_changed = True
+                    action = "marked_done" if want_done else "reopened"
+
+        if item_changed:
+            item["updated_at"] = ts
+            changed = True
+            synced.append(
+                {
+                    "module": "focus",
+                    "action": action,
+                    "id": item["id"],
+                    "source_record_id": record_id,
+                }
+            )
+
+    if changed:
+        doc["updated_at"] = ts
+        _atomic_write_json(path, doc)
+    return synced
+
+
+for _ev_name in ("task.completed", "task.reopened", "task.updated", "task.deleted"):
+    register_subscriber(_ev_name, "focus.sync_task", sync_focus_from_task_event)

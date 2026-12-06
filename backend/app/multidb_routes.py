@@ -31,8 +31,10 @@ from .multidb.schema_service import (
 )
 from .multidb.sql_and_export import export_snapshot_bundle, run_readonly_sql
 from .multidb.storage import COUPLE_SCOPE, PRIVATE_SCOPE, repo_session
+from .multidb.task_sync import emit_task_transition, snapshot_task_state
 from .multidb.types import today_cn_str
 from .notify_routes import _resolve_notify_caller_uid
+from .plugin_bus import merge_bus_results
 
 user_router = APIRouter(prefix="/portal-api/multidb", tags=["multidb"])
 agent_router = APIRouter(prefix="/portal-api/agent/multidb", tags=["multidb-agent"])
@@ -229,29 +231,87 @@ def _register_routes(router: APIRouter, *, is_agent: bool) -> None:
     @router.patch("/records/{record_id}")
     def api_patch_record(record_id: str, body: RecordPatchPayload, scope: str = PRIVATE_SCOPE, caller: tuple[str, str] = Depends(caller_dep)) -> dict:
         uid, actor = caller
+        s = _check_scope(scope)
+        old_snap: dict[str, Any] | None = None
+        new_snap: dict[str, Any] | None = None
         try:
-            with repo_session(uid, scope=_check_scope(scope)) as conn:
-                return update_record(conn, record_id, **body.model_dump(exclude_unset=True), actor=actor)
+            with repo_session(uid, scope=s) as conn:
+                old_rec = get_record(conn, record_id)
+                ds = get_data_source(conn, old_rec["data_source_id"])
+                if s == PRIVATE_SCOPE and ds.get("slug") == "tasks":
+                    old_snap = snapshot_task_state(conn, old_rec, ds)
+                updated = update_record(conn, record_id, **body.model_dump(exclude_unset=True), actor=actor)
+                if s == PRIVATE_SCOPE and ds.get("slug") == "tasks":
+                    new_snap = snapshot_task_state(conn, updated, ds)
         except Exception as exc:
             raise _handle_err(exc) from exc
+        if new_snap is not None:
+            updated["linked_context"] = emit_task_transition(
+                uid, old_snap, new_snap, actor=actor, scope=s
+            )
+        return updated
 
     @router.post("/records/{record_id}/restore")
     def api_restore_record(record_id: str, body: RestorePayload, scope: str = PRIVATE_SCOPE, caller: tuple[str, str] = Depends(caller_dep)) -> dict:
         uid, actor = caller
+        s = _check_scope(scope)
+        old_snap: dict[str, Any] | None = None
+        new_snap: dict[str, Any] | None = None
         try:
-            with repo_session(uid, scope=_check_scope(scope)) as conn:
-                return restore_record_revision(conn, record_id, body.revision, actor=actor)
+            with repo_session(uid, scope=s) as conn:
+                old_rec = get_record(conn, record_id)
+                ds = get_data_source(conn, old_rec["data_source_id"])
+                if s == PRIVATE_SCOPE and ds.get("slug") == "tasks":
+                    old_snap = snapshot_task_state(conn, old_rec, ds)
+                restored = restore_record_revision(conn, record_id, body.revision, actor=actor)
+                if s == PRIVATE_SCOPE and ds.get("slug") == "tasks":
+                    new_snap = snapshot_task_state(conn, restored, ds)
         except Exception as exc:
             raise _handle_err(exc) from exc
+        if new_snap is not None:
+            restored["linked_context"] = emit_task_transition(
+                uid, old_snap, new_snap, actor=actor, scope=s
+            )
+        return restored
 
     @router.post("/batch")
     def api_batch(body: BatchPayload, scope: str = PRIVATE_SCOPE, caller: tuple[str, str] = Depends(caller_dep)) -> dict:
         uid, actor = caller
+        s = _check_scope(scope)
+        transitions: list[tuple[dict[str, Any] | None, dict[str, Any]]] = []
         try:
-            with repo_session(uid, scope=_check_scope(scope)) as conn:
-                return run_batch_ops(conn, body.ops, actor=actor, dry_run=body.dry_run)
+            with repo_session(uid, scope=s) as conn:
+                pre_snaps: dict[str, dict[str, Any]] = {}
+                if s == PRIVATE_SCOPE and not body.dry_run:
+                    for item in body.ops:
+                        if str(item.get("op") or "") == "update" and item.get("record_id"):
+                            rid = str(item["record_id"])
+                            if rid not in pre_snaps:
+                                try:
+                                    rec0 = get_record(conn, rid)
+                                    ds0 = get_data_source(conn, rec0["data_source_id"])
+                                    if ds0.get("slug") == "tasks":
+                                        pre_snaps[rid] = snapshot_task_state(conn, rec0, ds0)
+                                except Exception:
+                                    pass
+                res = run_batch_ops(conn, body.ops, actor=actor, dry_run=body.dry_run)
+                if pre_snaps:
+                    for rid, old_snap in pre_snaps.items():
+                        try:
+                            rec1 = get_record(conn, rid)
+                            ds1 = get_data_source(conn, rec1["data_source_id"])
+                            transitions.append((old_snap, snapshot_task_state(conn, rec1, ds1)))
+                        except Exception:
+                            pass
         except Exception as exc:
             raise _handle_err(exc) from exc
+        if transitions:
+            ctx_list = [
+                emit_task_transition(uid, old_s, new_s, actor=actor, scope=s)
+                for old_s, new_s in transitions
+            ]
+            res["linked_context"] = merge_bus_results(ctx_list)
+        return res
 
     @router.post("/data-sources/{ds_ref}/query")
     def api_query_ds(ds_ref: str, body: QueryPayload, scope: str = PRIVATE_SCOPE, caller: tuple[str, str] = Depends(caller_dep)) -> dict:

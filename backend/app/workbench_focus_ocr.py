@@ -176,21 +176,11 @@ def confirm_ocr_candidates(
         title = str(item.get("title") or "").strip()[:200]
         if not title:
             continue
-        add_focus_item(
-            user_id,
-            {
-                "title": title,
-                "urgency": item.get("urgency") or "soon",
-                "tag": item.get("tag") or "",
-                "tag_color": item.get("tag_color") or "blue",
-                "countdown": item.get("countdown") or "",
-                "progress": item.get("progress") or "",
-            },
-        )
-        added += 1
+        source_kind = ""
+        source_record_id = ""
         if project_id:
             try:
-                upsert_cockpit_task(
+                res = upsert_cockpit_task(
                     user_id,
                     project_id,
                     {
@@ -203,8 +193,26 @@ def confirm_ocr_candidates(
                     },
                 )
                 synced += 1
+                rec_id = str((res.get("task") or {}).get("record_id") or "").strip()
+                if rec_id:
+                    source_kind = "multidb_task"
+                    source_record_id = rec_id
             except Exception:
                 pass
+        add_focus_item(
+            user_id,
+            {
+                "title": title,
+                "urgency": item.get("urgency") or "soon",
+                "tag": item.get("tag") or "",
+                "tag_color": item.get("tag_color") or "blue",
+                "countdown": item.get("countdown") or "",
+                "progress": item.get("progress") or "",
+                "source_kind": source_kind,
+                "source_record_id": source_record_id,
+            },
+        )
+        added += 1
     return {
         "ok": True,
         "added_count": added,

@@ -58,6 +58,8 @@ class FocusItemPayload(BaseModel):
     countdown: str = Field(default="", max_length=48)
     progress: str = Field(default="", max_length=200)
     source_url: str = Field(default="", max_length=500)
+    source_kind: str = Field(default="", max_length=32)
+    source_record_id: str = Field(default="", max_length=64)
     done: bool = False
 
 
@@ -69,6 +71,8 @@ class FocusItemPatchPayload(BaseModel):
     countdown: Optional[str] = Field(default=None, max_length=48)
     progress: Optional[str] = Field(default=None, max_length=200)
     source_url: Optional[str] = Field(default=None, max_length=500)
+    source_kind: Optional[str] = Field(default=None, max_length=32)
+    source_record_id: Optional[str] = Field(default=None, max_length=64)
     done: Optional[bool] = None
 
 

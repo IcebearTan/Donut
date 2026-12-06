@@ -15,8 +15,16 @@ from typing import Any
 
 from fastapi import HTTPException
 
-from .config import VAULT_DIR, get_user_vault_root
+from . import config
+from .config import get_user_vault_root
 from .db import now_ms
+
+VAULT_DIR = config.VAULT_DIR
+_INITIAL_VAULT_DIR = VAULT_DIR
+
+
+def _effective_vault_dir() -> Path:
+    return VAULT_DIR if VAULT_DIR != _INITIAL_VAULT_DIR else config.VAULT_DIR
 from .edition import get_edition
 from .multidb.cockpit_bridge import (
     load_cockpit_doc_from_multidb,
@@ -45,7 +53,7 @@ def now_cn_hm() -> str:
 
 
 def get_cockpit_path(user_id: str) -> Path:
-    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench"
+    root = get_user_vault_root(user_id, vault_dir=_effective_vault_dir()) / "workbench"
     root.mkdir(parents=True, exist_ok=True)
     return root / "cockpit.json"
 
@@ -116,6 +124,7 @@ def _normalize_task(raw: Any, fallback_ts: int) -> dict[str, Any] | None:
         completed_time = ""
     return {
         "id": _make_id("tsk", raw.get("id")),
+        "record_id": str(raw.get("record_id") or "").strip()[:64],
         "group": (str(raw.get("group") or "常规推进").strip()[:32] or "常规推进"),
         "title": title,
         "status": status,
@@ -209,8 +218,9 @@ def _normalize_project(raw: Any, fallback_ts: int) -> dict[str, Any] | None:
 
 
 def _load_doc(user_id: str) -> dict[str, Any]:
-    legacy_path = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench" / "cockpit.json"
-    doc = load_cockpit_doc_from_multidb(user_id, vault_dir=VAULT_DIR, legacy_path=legacy_path)
+    vdir = _effective_vault_dir()
+    legacy_path = get_user_vault_root(user_id, vault_dir=vdir) / "workbench" / "cockpit.json"
+    doc = load_cockpit_doc_from_multidb(user_id, vault_dir=vdir, legacy_path=legacy_path)
     ts = now_ms()
     projects: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -227,10 +237,10 @@ def _load_doc(user_id: str) -> dict[str, Any]:
     }
 
 
-def _save_doc(user_id: str, doc: dict[str, Any], *, delete_missing: bool = False) -> None:
+def _save_doc(user_id: str, doc: dict[str, Any], *, delete_missing: bool = False) -> dict[str, Any]:
     doc["version"] = 2
     doc["updated_at"] = now_ms()
-    sync_cockpit_doc_to_multidb(user_id, doc, vault_dir=VAULT_DIR, delete_missing=delete_missing)
+    return sync_cockpit_doc_to_multidb(user_id, doc, vault_dir=_effective_vault_dir(), delete_missing=delete_missing)
 
 
 def _enrich_project(p: dict[str, Any], ref_today: str) -> dict[str, Any]:
@@ -401,8 +411,8 @@ def upsert_cockpit_task(user_id: str, project_id: str, payload: dict[str, Any]) 
             norm["id"] = f"{norm['id']}-{uuid.uuid4().hex[:4]}"
         proj["tasks"].append(norm)
     proj["updated_at"] = ts
-    _save_doc(user_id, doc)
-    return {"ok": True, "task": norm, "state": build_cockpit_response(doc)}
+    linked_context = _save_doc(user_id, doc)
+    return {"ok": True, "task": norm, "state": build_cockpit_response(doc), "linked_context": linked_context}
 
 
 def complete_cockpit_task(
@@ -435,8 +445,8 @@ def complete_cockpit_task(
             "label": str(next_node.get("label") or "").strip()[:120],
         }
     proj["updated_at"] = ts
-    _save_doc(user_id, doc)
-    return {"ok": True, "task": task, "state": build_cockpit_response(doc)}
+    linked_context = _save_doc(user_id, doc)
+    return {"ok": True, "task": task, "state": build_cockpit_response(doc), "linked_context": linked_context}
 
 
 def park_cockpit_task(
@@ -456,8 +466,8 @@ def park_cockpit_task(
         task["note"] = note.strip()[:300]
     task["updated_at"] = ts
     proj["updated_at"] = ts
-    _save_doc(user_id, doc)
-    return {"ok": True, "task": task, "state": build_cockpit_response(doc)}
+    linked_context = _save_doc(user_id, doc)
+    return {"ok": True, "task": task, "state": build_cockpit_response(doc), "linked_context": linked_context}
 
 
 def delete_cockpit_task(user_id: str, project_id: str, task_id: str) -> dict[str, Any]:
@@ -470,8 +480,8 @@ def delete_cockpit_task(user_id: str, project_id: str, task_id: str) -> dict[str
     if len(proj["tasks"]) == before:
         raise HTTPException(status_code=404, detail="事项不存在")
     proj["updated_at"] = now_ms()
-    _save_doc(user_id, doc, delete_missing=True)
-    return {"ok": True, "deleted": task_id, "state": build_cockpit_response(doc)}
+    linked_context = _save_doc(user_id, doc, delete_missing=True)
+    return {"ok": True, "deleted": task_id, "state": build_cockpit_response(doc), "linked_context": linked_context}
 
 
 def update_cockpit_snapshot(user_id: str, project_id: str, patch: dict[str, Any]) -> dict[str, Any]:
