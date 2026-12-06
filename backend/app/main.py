@@ -92,6 +92,7 @@ from .usage_guard import check_daily_quota, router as usage_admin_router
 from .will_beta import router as will_beta_router
 from .will_users_admin import router as will_users_admin_router
 from .plugin_bus import ensure_builtin_subscribers
+from .reimbursement_routes import agent_router as reimbursement_agent_router
 from .workbench_cockpit_routes import agent_router as cockpit_agent_router
 from .workbench_focus_agent_routes import agent_router as focus_agent_router
 from .multidb_routes import agent_router as multidb_agent_router
@@ -136,6 +137,7 @@ app = FastAPI(title="Portal API", lifespan=lifespan)
 app.include_router(workbench_router)
 app.include_router(cockpit_agent_router)
 app.include_router(focus_agent_router)
+app.include_router(reimbursement_agent_router)
 app.include_router(multidb_user_router)
 app.include_router(multidb_agent_router)
 app.include_router(notify_router)

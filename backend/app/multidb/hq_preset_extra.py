@@ -23,6 +23,7 @@ ARCHIVE_MONTH_FORMULA = (
 def ensure_reimbursements_preset(conn: sqlite3.Connection, *, actor: str = "system") -> bool:
     """Idempotently initialize the 5th HQ data source: 报销台账 (reimbursements)."""
     if conn.execute("SELECT 1 FROM data_sources WHERE slug = 'reimbursements'").fetchone():
+        ensure_reimbursements_schema_v2(conn, actor=actor)
         return False
 
     ds = create_data_source(
@@ -107,7 +108,73 @@ def ensure_reimbursements_preset(conn: sqlite3.Connection, *, actor: str = "syst
         config={"expression": ARCHIVE_MONTH_FORMULA}, actor=actor,
     )
     _seed_reimbursement_views(conn, ds["id"])
+    ensure_reimbursements_schema_v2(conn, actor=actor)
     return True
+
+
+def ensure_reimbursements_schema_v2(conn: sqlite3.Connection, *, actor: str = "system") -> list[str]:
+    """Idempotently add 3-doc checks, material_status, and dual Relations to projects & tasks."""
+    if not conn.execute("SELECT 1 FROM data_sources WHERE slug = 'reimbursements'").fetchone():
+        return []
+    ds = get_data_source(conn, "reimbursements")
+    existing = {p["key"] for p in ds.get("properties") or []}
+    added: list[str] = []
+
+    doc_opts = [
+        {"name": "有", "color": "emerald"},
+        {"name": "无", "color": "rose"},
+        {"name": "金额不符", "color": "amber"},
+        {"name": "待开", "color": "blue"},
+    ]
+    mat_opts = [
+        {"name": "齐全", "color": "emerald"},
+        {"name": "缺材料", "color": "rose"},
+        {"name": "待补", "color": "amber"},
+        {"name": "核对中", "color": "blue"},
+    ]
+    select_specs = (
+        ("invoice_check", "发票", doc_opts),
+        ("order_check", "订单", doc_opts),
+        ("payment_check", "支付记录", doc_opts),
+        ("material_status", "材料状态", mat_opts),
+    )
+    for key, name, opts in select_specs:
+        if key not in existing:
+            add_property(
+                conn, ds["id"], name=name, key=key, prop_type="select",
+                config={"options": opts, "strict_options": False}, actor=actor,
+            )
+            added.append(key)
+
+    if "project" not in existing and conn.execute("SELECT 1 FROM data_sources WHERE slug = 'projects'").fetchone():
+        proj_ds = get_data_source(conn, "projects")
+        add_property(
+            conn, ds["id"], name="关联项目", key="project", prop_type="relation",
+            config={
+                "target_data_source_id": proj_ds["id"],
+                "sync_type": "dual",
+                "synced_property_key": "reimbursements",
+                "synced_property_name": "关联报销",
+            },
+            actor=actor,
+        )
+        added.append("project")
+
+    if "related_tasks" not in existing and conn.execute("SELECT 1 FROM data_sources WHERE slug = 'tasks'").fetchone():
+        task_ds = get_data_source(conn, "tasks")
+        add_property(
+            conn, ds["id"], name="关联任务", key="related_tasks", prop_type="relation",
+            config={
+                "target_data_source_id": task_ds["id"],
+                "sync_type": "dual",
+                "synced_property_key": "reimbursements",
+                "synced_property_name": "关联报销",
+            },
+            actor=actor,
+        )
+        added.append("related_tasks")
+
+    return added
 
 
 def _seed_reimbursement_views(conn: sqlite3.Connection, ds_id: str) -> None:
