@@ -9,9 +9,9 @@ description: 工作台造物与今日焦点同步技能。当用户要求「刷�
 
 ---
 
-## 一、同步或修改「今日焦点」（`vault/workbench/focus.json`）
+## 一、同步或修改「今日焦点」（双向联动 MultiDB `tasks`）
 
-优先使用专属 CLI 工具 `tools/focus_sync.py`（自动原子写入当前用户的 `vault/workbench/focus.json`）：
+统一使用专属 CLI 工具 `tools/focus_sync.py`（通过本机 `/portal-api/agent/focus/*` 写入，并与 MultiDB `tasks` 双向自动同步完成态）：
 
 ```bash
 # 查看当前今日焦点
@@ -46,7 +46,7 @@ description: 工作台造物与今日焦点同步技能。当用户要求「刷�
 ## 二、在工作台新建或更新微应用（`vault/workbench/apps/<app-id>/`）
 
 ### 目录与 ID 规范
-- `<app-id>` 仅限小写字母、数字、连字符或下划线（正则 `^[a-z0-9][a-z0-9_-]{0,47}$`），不可使用保留词（`focus`、`cron`、`manage`、`modules`、`reimbursements`、`ledger`、`apps`、`schedule`）。
+- `<app-id>` 仅限小写字母、数字、连字符或下划线（正则 `^[a-z0-9][a-z0-9_-]{0,47}$`），不可使用保留词（`focus`、`cron`、`manage`、`modules`、`reimbursements`、`ledger`、`pomodoro`、`briefings`、`cockpit`、`apps`、`schedule`）。
 - 图标 `icon` 使用语义化矢量图标名（严禁 Emoji）：`pill`, `heart-pulse`, `check-square`, `table`, `layout-grid`, `file-text`, `book-open`, `calendar`, `wallet`, `dumbbell`, `coffee`, `target`, `list-todo`, `code`, `puzzle`, `sparkles`。
 
 ### 引擎 A · 声明式结构化模板（优先推荐！100% 原生质感与亮暗主题）
@@ -126,6 +126,7 @@ description: 工作台造物与今日焦点同步技能。当用户要求「刷�
   - `await window.DonutApp.setData(nextObj)`（持久化回当前微应用隔离的 `data.json`）
   - `window.DonutApp.onThemeChange((theme) => ...)`
   - `window.DonutApp.toast('已保存')`
+  - 若微应用需联动官方插件能力，创建时通过 `--permissions` 显式声明（支持 `focus:read`、`focus:write`、`projects:read`、`pomodoro:read`、`ledger:read`），并在前端调用 `await window.DonutApp.callCapability('focus:read', {})`。
 - 用命令生成并注册：
 ```bash
 /home/donut/.openclaw/tools-venv/bin/python tools/workbench_app.py create-html pomodoro \

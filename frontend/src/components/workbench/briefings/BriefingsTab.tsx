@@ -115,13 +115,19 @@ export function BriefingsTab({ userId, initialIssueId, onToast, onChatWithBriefi
 
   async function handleToggleStream(stream: BriefingStream) {
     setSavingStream(true)
+    const needsInitialSync = stream.enabled && !stream.cron_job_id
+    const nextEnabled = needsInitialSync ? true : !stream.enabled
     try {
       const res = await api.updateBriefingStream(stream.id, {
         ...stream,
-        enabled: !stream.enabled,
+        enabled: nextEnabled,
       })
       setState(res.state)
-      onToast(`${stream.name}已${res.stream.enabled ? '开启' : '暂停'}`)
+      onToast(
+        needsInitialSync
+          ? `${stream.name}排期已激活并同步`
+          : `${stream.name}已${res.stream.enabled ? '开启' : '暂停'}`,
+      )
     } catch (e) {
       onToast(e instanceof Error ? e.message : '切换刊物状态失败')
     } finally {
@@ -314,13 +320,22 @@ export function BriefingsTab({ userId, initialIssueId, onToast, onChatWithBriefi
                     type="button"
                     disabled={savingStream}
                     onClick={() => void handleToggleStream(s)}
+                    title={s.enabled && !s.cron_job_id ? '尚未绑定定时排期，点击立即激活同步' : undefined}
                     className="px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer shrink-0"
                     style={{
-                      background: s.enabled ? 'var(--accent)' : 'var(--bg-elevated)',
-                      color: s.enabled ? 'var(--accent-contrast)' : 'var(--text-muted)',
+                      background: !s.enabled
+                        ? 'var(--bg-elevated)'
+                        : s.cron_job_id
+                          ? 'var(--accent)'
+                          : 'rgba(245, 158, 11, 0.16)',
+                      color: !s.enabled
+                        ? 'var(--text-muted)'
+                        : s.cron_job_id
+                          ? 'var(--accent-contrast)'
+                          : '#d97706',
                     }}
                   >
-                    {s.enabled ? '已开启' : '已暂停'}
+                    {!s.enabled ? '已暂停' : s.cron_job_id ? '已开启' : '待激活排期'}
                   </button>
                 </div>
 

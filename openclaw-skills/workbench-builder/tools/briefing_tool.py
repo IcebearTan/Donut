@@ -32,8 +32,8 @@ from typing import Any
 
 TZ_CN = datetime.timezone(datetime.timedelta(hours=8))
 DEFAULT_PORTAL_URL = os.environ.get("PORTAL_LOCAL_URL", "http://127.0.0.1:8081").rstrip("/")
-VALID_SECTIONS = ("focus", "ledger", "pomodoro", "calendar_cron", "memory", "prev_briefings", "weather", "news_topics", "sources")
-VALID_CAPSULE_SOURCES = ("focus", "ledger", "pomodoro", "prev_briefings", "sources", "ai")
+VALID_SECTIONS = ("focus", "hq_multidb", "ledger", "pomodoro", "calendar_cron", "memory", "prev_briefings", "weather", "news_topics", "sources")
+VALID_CAPSULE_SOURCES = ("focus", "hq_multidb", "ledger", "pomodoro", "prev_briefings", "sources", "ai")
 MAX_CAPSULES = 4
 MAX_SOURCES = 6
 AI_METRICS_RE = re.compile(r"<!--\s*briefing-metrics:\s*(\[[\s\S]*?\])\s*-->", re.IGNORECASE)
@@ -403,6 +403,9 @@ def main() -> None:
     p_pub.add_argument("--content-file", default="")
     p_pub.add_argument("--metrics-json", default="")
     p_pub.add_argument("--dedupe-key", default=None)
+    p_pub.add_argument("--created-at-ms", type=int, default=None)
+    p_pub.add_argument("--chat-card", choices=("true", "false"), default=None)
+    p_pub.add_argument("--banner", choices=("true", "false"), default=None)
 
     args = parser.parse_args()
     portal_url = args.portal_url.rstrip("/")
@@ -477,29 +480,36 @@ def main() -> None:
         return
 
     if args.cmd == "collect":
-        cfg = _load_local_config()
-        stream = next((s for s in (cfg.get("streams") or []) if s.get("id") == args.stream), None)
-        if not stream:
-            state = _call_portal("GET", "/portal-api/agent/briefings/state", portal_url=portal_url, agent_id=agent_id)
-            cfg = {"settings": state.get("settings") or {}, "streams": state.get("streams") or []}
-            stream = next((s for s in cfg["streams"] if s.get("id") == args.stream), None)
-        if not stream:
-            raise SystemExit(f"Stream not found: {args.stream}")
-        collected = _collect_local(
-            stream,
-            cfg.get("settings") or {},
-            portal_url=portal_url,
-            agent_id=agent_id,
-            include_sources=True,
-        )
-        pending_path = _pending_seen_file(args.stream)
-        if collected.get("fetched_source_items"):
-            pending_path.write_text(
-                json.dumps(collected["fetched_source_items"], ensure_ascii=False),
-                encoding="utf-8",
+        try:
+            collected = _call_portal(
+                "POST",
+                "/portal-api/agent/briefings/collect",
+                {"stream_id": args.stream},
+                portal_url=portal_url,
+                agent_id=agent_id,
             )
-        elif pending_path.exists():
-            pending_path.unlink(missing_ok=True)
+        except SystemExit:
+            cfg = _load_local_config()
+            stream = next((s for s in (cfg.get("streams") or []) if s.get("id") == args.stream), None)
+            if not stream:
+                raise SystemExit(f"Stream not found: {args.stream}")
+            collected = _collect_local(
+                stream,
+                cfg.get("settings") or {},
+                portal_url=portal_url,
+                agent_id=agent_id,
+                include_sources=True,
+            )
+        pending_path = _pending_seen_file(args.stream)
+        pending_payload = {
+            "items": collected.get("fetched_source_items") or [],
+            "metrics": collected.get("metrics") or [],
+            "period_label": collected.get("period_label") or "",
+        }
+        pending_path.write_text(
+            json.dumps(pending_payload, ensure_ascii=False),
+            encoding="utf-8",
+        )
         print(json.dumps(collected, ensure_ascii=False, indent=2))
         return
 
@@ -518,23 +528,43 @@ def main() -> None:
         max_cap = int(((stream or {}).get("metrics_config") or {}).get("max_count") or MAX_CAPSULES)
         max_cap = max(1, min(MAX_CAPSULES, max_cap))
 
-        metrics: list[dict[str, str]] = []
-        if args.metrics_json:
-            parsed = json.loads(args.metrics_json)
-            if isinstance(parsed, list):
-                metrics = parsed
-        elif stream:
-            metrics = _collect_local(stream, cfg.get("settings") or {}, include_sources=False).get("metrics") or []
-
         pending_path = _pending_seen_file(args.stream)
         mark_seen_items: list[dict[str, Any]] = []
+        cached_metrics: list[dict[str, str]] = []
+        cached_period = ""
         if pending_path.is_file():
             try:
                 raw_seen = json.loads(pending_path.read_text(encoding="utf-8"))
                 if isinstance(raw_seen, list):
                     mark_seen_items = [x for x in raw_seen if isinstance(x, dict)]
+                elif isinstance(raw_seen, dict):
+                    mark_seen_items = [x for x in (raw_seen.get("items") or []) if isinstance(x, dict)]
+                    cached_metrics = [x for x in (raw_seen.get("metrics") or []) if isinstance(x, dict)]
+                    cached_period = str(raw_seen.get("period_label") or "")
             except Exception:
                 pass
+
+        metrics: list[dict[str, str]] = []
+        if args.metrics_json:
+            parsed = json.loads(args.metrics_json)
+            if isinstance(parsed, list):
+                metrics = parsed
+        elif cached_metrics:
+            metrics = cached_metrics
+        else:
+            try:
+                cres = _call_portal(
+                    "POST",
+                    "/portal-api/agent/briefings/collect",
+                    {"stream_id": args.stream},
+                    portal_url=portal_url,
+                    agent_id=agent_id,
+                )
+                metrics = cres.get("metrics") or []
+                cached_period = cached_period or str(cres.get("period_label") or "")
+            except SystemExit:
+                if stream:
+                    metrics = _collect_local(stream, cfg.get("settings") or {}, include_sources=False).get("metrics") or []
 
         # Also harvest any trailing `<!-- briefing-metrics: [...] -->` from markdown and strip it
         m_ai = AI_METRICS_RE.search(content)
@@ -559,10 +589,16 @@ def main() -> None:
             "summary": args.summary,
             "content": content,
             "metrics": metrics[:max_cap],
-            "period_label": args.period_label,
+            "period_label": args.period_label or cached_period,
             "dedupe_key": args.dedupe_key or f"cli:{args.stream}:{datetime.datetime.now(TZ_CN).strftime('%Y-%m-%d')}:{uuid.uuid4().hex[:6]}",
             "mark_seen_items": mark_seen_items,
         }
+        if args.created_at_ms is not None:
+            payload["created_at_ms"] = args.created_at_ms
+        if args.chat_card is not None:
+            payload["deliver_chat_card"] = args.chat_card == "true"
+        if args.banner is not None:
+            payload["deliver_banner"] = args.banner == "true"
         res = _call_portal("POST", "/portal-api/notify/briefing", payload, portal_url=portal_url, agent_id=agent_id)
         if pending_path.exists():
             pending_path.unlink(missing_ok=True)

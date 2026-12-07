@@ -13,7 +13,15 @@ import sqlite3
 from contextlib import closing
 from typing import Any
 
-from .config import VAULT_DIR, get_user_vault_root
+from . import config
+from .config import get_user_vault_root
+
+VAULT_DIR = config.VAULT_DIR
+_INITIAL_VAULT_DIR = VAULT_DIR
+
+
+def _effective_vault_dir() -> Path:
+    return VAULT_DIR if VAULT_DIR != _INITIAL_VAULT_DIR else config.VAULT_DIR
 from .multidb.briefings_bridge import collect_multidb_hq_summary
 from .persona import get_agent_workspace
 from .source_fetcher import fetch_sources
@@ -206,7 +214,7 @@ def collect_local_briefing_context(
         if m:
             local_values["focus"] = m[0]["value"]
     if "hq_multidb" in enabled_secs or "hq_multidb" in needed_local or "focus" in enabled_secs:
-        txt, m = collect_multidb_hq_summary(user_id, start_day, end_day, cadence, vault_dir=VAULT_DIR)
+        txt, m = collect_multidb_hq_summary(user_id, start_day, end_day, cadence, vault_dir=_effective_vault_dir())
         if txt and ("hq_multidb" in enabled_secs or "focus" in enabled_secs):
             blocks.append(f"## 站内数据 · HQ 多维库\n{txt}")
         if m:

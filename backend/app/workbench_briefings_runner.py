@@ -44,15 +44,35 @@ def build_stream_cron_description(stream: dict[str, Any]) -> str:
 def build_stream_cron_instruction(stream: dict[str, Any]) -> str:
     sid = stream["id"]
     name = stream["name"]
+    enabled_secs = {s["id"] for s in (stream.get("sections") or []) if s.get("enabled")}
+    custom_prompt = str(stream.get("custom_prompt") or "").strip()
+
+    steps: list[str] = []
+    if stream.get("cadence") == "daily" and "focus" in enabled_secs:
+        steps.append(
+            "1. 先同步「今日焦点」（若存在 `tools/focus_daily.py`，直接从本地 MultiDB `v_tasks` 管道刷新并保留 `source_record_id`，无需查 Notion）：\n"
+            "   `test -f tools/focus_daily.py && python3 tools/multidb_tool.py sql "
+            "\"SELECT id, title, status, deadline AS due, progress_note, archived, parked FROM v_tasks "
+            "WHERE status != '已完成' AND archived = 0 AND parked = 0 AND deadline IS NOT NULL AND deadline != '' "
+            "ORDER BY deadline ASC LIMIT 60\" | python3 tools/focus_daily.py --rows - --json-out || true`"
+        )
+    step_collect = len(steps) + 1
+    steps.append(
+        f"{step_collect}. 运行 `python3 tools/briefing_tool.py collect --stream {sid}` 获取当前用户的真实站内聚合数据（含今日焦点、HQ 多维库任务/逾期/撞车/报销等）、外部信源未读条目与写作要求。"
+        f"若返回中 `should_skip` 为 `true`（挂载信源无新内容），请直接回复 `NO_REPLY` 结束，不要强行出刊。"
+    )
+    step_pub = len(steps) + 1
+    custom_note = f"\n   - 定制要求：{custom_prompt}" if custom_prompt else ""
+    steps.append(
+        f"{step_pub}. 根据返回数据撰写本期干净的中文 Markdown 简报（必要时联网查天气或关注话题），然后**必须**运行 "
+        f"`python3 tools/briefing_tool.py publish --stream {sid} --title \"<本期标题>\" --summary \"<1-2句精华摘要>\" --content-file <临时md文件>` "
+        f"完成 MultiDB 归档、主对话折叠卡片/侧向气泡投递并推进信源去重水位。{custom_note}\n"
+        f"   发布成功后**只回复 `NO_REPLY`**（严禁在回复里重复输出简报全文，避免刷屏重复投递）。"
+    )
     return (
         f"现在是时光简报「{name}」（stream_id={sid}）的自动出刊时间。\n"
-        f"请严格按以下 2 步完成并保持高效省额：\n"
-        f"1. 运行 `python3 tools/briefing_tool.py collect --stream {sid}` 获取当前用户的真实站内聚合数据、外部信源未读条目与写作要求。"
-        f"若返回中 `should_skip` 为 `true`（挂载信源无新内容），请直接回复 `NO_REPLY` 结束，不要强行出刊。\n"
-        f"2. 根据返回要求撰写本期干净的中文 Markdown 简报（必要时联网查天气或关注话题），然后运行 "
-        f"`python3 tools/briefing_tool.py publish --stream {sid} --title \"<本期标题>\" --summary \"<2句精华摘要>\" --content-file <临时md文件>` "
-        f"完成归档、主对话卡片/气泡投递并自动推进信源去重水位。\n"
-        f"发布成功后只回复 `NO_REPLY`（不要重复输出全文）。"
+        f"请严格按以下步骤完成并保持高效省额（全程使用本地 Donut MultiDB 与官方 CLI，禁止查询 Notion）：\n"
+        + "\n".join(steps)
     )
 
 

@@ -16,7 +16,7 @@ Donut MultiDB 是运行在本地隔离 SQLite 的 Notion 级多维表格仓库�
    - **项目与任务（看板/阶段/硬截止/完工打卡）**：优先用 `tools/cockpit_tool.py`（底层已直连 MultiDB `projects` & `tasks`，同一份库即时同步网页「项目驾驶舱」）；需要跨表统计、批量处理或按视图筛选时，直接用 `tools/multidb_tool.py`。
    - **保健品打卡 (`supplements`)、SOP/笔记 (`knowledge`)、自定义表**：直接用 `tools/multidb_tool.py`。
    - **时光简报**：用 `tools/briefing_tool.py`（底层已直连 MultiDB `knowledge`，并支持 `hq_multidb` 0 Token 汇总）。
-   - **报销台账**：工作台附件预览与 ZIP 打包走 `tools/reimbursement_cli.py`，全量结构化台账同步记在 MultiDB `reimbursements`（不再写 Notion）。
+   - **报销台账**：优先走 `tools/reimbursement_cli.py`（底层已统一以 MultiDB `reimbursements` 为单一事实源，自动挂载发票原件、推进三单核对态并返回关联待办任务 `linked_context`，**严禁再维护独立 `ledger.csv` 或写两遍**）。
    - **个人日常收支**：走 `tools/ledger_entry.py`（独立流水库；报销垫付不进个人账，回款不算收入）。
 3. **极省 Token 查询顺序**：
    - 不确定列名/枚举/视图时，先跑一次 `digest`；
@@ -27,7 +27,7 @@ Donut MultiDB 是运行在本地隔离 SQLite 的 Notion 级多维表格仓库�
 - `projects`（项目与领域）：关联任务与知识库，与「项目驾驶舱」共用同一数据；`domain` 严格锁定为六大互斥主战场（`科研` / `学业` / `造物` / `辅导员` / `恋爱` / `生活`），`status` 锁定为四档生命周期（`推进中` / `持续领域` / `暂缓` / `已结项`），禁止自造新分类。
 - `tasks`（任务与随手记）：预置视图 `today_must` / `today_plan` / `hard_overdue` / `inbox` / `waiting_parked` / `project_tasks` / `archived_done`。
 - `reimbursements`（报销台账）：预置视图 `reimb_active`（未闭环）/ `reimb_board` / `reimb_closed` / `reimb_by_spend_month` / `reimb_missing_closed_date`；内置 Formula `spend_month`、`archive_month`。
-- `supplements`（保健品记录）：5 项布尔打卡（`ps_dha_1` / `ps_dha_2` / `vitamin_b` / `liver_guard` / `vitamin_c`），只记吃过，不追求吃满。
+- `supplements`（保健品记录）：日期字段 `log_date` + 5 项布尔打卡（`ps_dha_1` / `ps_dha_2` / `vit_b` / `liver_care` / `vit_c`），只记吃过，不追求吃满。
 - `knowledge`（SOP 与知识库）：存放工作 SOP、项目笔记、周归档以及「时光简报」全部往期正文。
 
 ## 三、常用 CLI 命令（`tools/multidb_tool.py`）
@@ -49,7 +49,7 @@ python3 tools/multidb_tool.py sql "SELECT status, COUNT(*) AS n, ROUND(SUM(amoun
 python3 tools/multidb_tool.py sql "SELECT title, status, deadline, progress_note FROM v_tasks WHERE status != '已完成' AND archived = 0 ORDER BY deadline ASC LIMIT 20"
 
 # 5) 新建或更新记录（支持中文列名或英文 key，严格锁自动拦截非法枚举）
-python3 tools/multidb_tool.py create-record --ds supplements --title "2026-12-02" --props-json '{"record_date":{"start":"2026-12-02"},"ps_dha_1":true,"vitamin_b":true}'
+python3 tools/multidb_tool.py create-record --ds supplements --title "2026-12-02" --props-json '{"log_date":{"start":"2026-12-02"},"ps_dha_1":true,"vit_b":true}'
 python3 tools/multidb_tool.py create-record --ds reimbursements --title "出差高铁票" --props-json '{"amount":59.5,"source":"12306","spend_date":{"start":"2026-12-01"},"status":"未整理"}'
 python3 tools/multidb_tool.py update-record --id rec_xxx --props-json '{"status":"已完成"}'
 

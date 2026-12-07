@@ -113,7 +113,7 @@ def _maybe_migrate_legacy_briefings(conn: sqlite3.Connection, user_id: str, lega
         return
     know_ds = get_data_source(conn, "knowledge")
     existing = conn.execute(
-        "SELECT source_ref FROM records WHERE data_source_id = ? AND source_ref LIKE 'briefing:%' AND lifecycle != 'deleted'",
+        "SELECT source_ref FROM records WHERE data_source_id = ? AND source_ref LIKE 'briefing:%' AND lifecycle != 'trashed'",
         (know_ds["id"],),
     ).fetchall()
     seen_refs = {r["source_ref"] for r in existing}
@@ -156,7 +156,7 @@ def _find_issue_record_id(conn: sqlite3.Connection, ds_id: str, issue_id: str) -
     row = conn.execute(
         """
         SELECT id FROM records
-        WHERE data_source_id = ? AND lifecycle != 'deleted'
+        WHERE data_source_id = ? AND lifecycle != 'trashed'
           AND (id = ? OR source_ref = ?)
         LIMIT 1
         """,
@@ -323,7 +323,7 @@ def delete_issue_in_multidb(
             rid = _find_issue_record_id(conn, know_ds["id"], issue_id)
             if not rid:
                 raise HTTPException(404, "未找到该期简报")
-            conn.execute("UPDATE records SET lifecycle = 'deleted' WHERE id = ?", (rid,))
+            conn.execute("UPDATE records SET lifecycle = 'trashed' WHERE id = ?", (rid,))
             return True
     finally:
         config.VAULT_DIR = prev
@@ -345,7 +345,11 @@ def collect_multidb_hq_summary(
 
             done_in_window: list[str] = []
             doing_list: list[str] = []
+            overdue_list: list[str] = []
+            upcoming_list: list[str] = []
             hard_ddl_list: list[str] = []
+            by_ddl_day: dict[str, list[str]] = {}
+            today_d = datetime.date.fromisoformat(end_day)
             for r in conn.execute(
                 "SELECT id FROM records WHERE data_source_id = ? AND lifecycle = 'active'",
                 (task_ds["id"],),
@@ -356,14 +360,37 @@ def collect_multidb_hq_summary(
                     continue
                 st = _opt_name(p.get("status"), t_opts)
                 cat_at = _date_str(p.get("completed_at"))
+                note = str(p.get("progress_note") or "").strip()
                 if st == "已完成" and start_day <= cat_at <= end_day:
-                    done_in_window.append(rec["title"])
+                    done_in_window.append(f"{rec['title']}（{cat_at}）")
                 elif st != "已完成" and not bool(p.get("parked")):
                     if st == "进行中":
                         doing_list.append(rec["title"])
                     ddl = _date_str(p.get("deadline"))
-                    if ddl and _opt_name(p.get("deadline_nature"), t_opts) == "已确认硬截止":
-                        hard_ddl_list.append(f"{rec['title']}（{ddl}）")
+                    nature = _opt_name(p.get("deadline_nature"), t_opts) or "待确认"
+                    if ddl:
+                        try:
+                            d_left = (datetime.date.fromisoformat(ddl) - today_d).days
+                        except ValueError:
+                            d_left = None
+                        if d_left is not None and d_left <= 14:
+                            by_ddl_day.setdefault(ddl, []).append(rec["title"])
+                        note_sfx = f" — {note}" if note else ""
+                        if d_left is not None and d_left < 0:
+                            tag = "硬截止逾期" if nature == "已确认硬截止" else "计划日已过"
+                            overdue_list.append(f"[{tag} {-d_left}天 · 原定 {ddl}] {rec['title']}{note_sfx}")
+                        elif d_left is not None and d_left <= 7:
+                            when = "今天截止" if d_left == 0 else ("明天截止" if d_left == 1 else f"{d_left}天后（{ddl}）")
+                            ntag = " · 硬截止" if nature == "已确认硬截止" else ""
+                            upcoming_list.append(f"{rec['title']}（{when}{ntag}）{note_sfx}")
+                        if nature == "已确认硬截止":
+                            hard_ddl_list.append(f"{rec['title']}（{ddl}）")
+
+            collisions = [
+                f"{d}（{len(titles)} 项撞车：{'、'.join(titles[:4])}）"
+                for d, titles in sorted(by_ddl_day.items())
+                if len(titles) >= 2
+            ]
 
             active_reimb = 0
             active_reimb_sum = 0.0
@@ -388,17 +415,25 @@ def collect_multidb_hq_summary(
                     sup_checked += 1
 
             lines = [
-                f"- HQ 任务：本周期完成 {len(done_in_window)} 项，当前进行中 {len(doing_list)} 项，已确认硬截止 {len(hard_ddl_list)} 项",
+                f"- HQ 任务：本周期完成 {len(done_in_window)} 项，当前进行中 {len(doing_list)} 项，逾期/超期 {len(overdue_list)} 项，已确认硬截止 {len(hard_ddl_list)} 项",
             ]
             if done_in_window:
-                lines.append("  - 周期完成：" + "、".join(done_in_window[:6]))
-            if hard_ddl_list:
+                lines.append("  - 昨日/周期完成：" + "；".join(done_in_window[:8]))
+            else:
+                lines.append("  - 昨日/周期完成：无")
+            if overdue_list:
+                lines.append("  - 逾期与计划超期：" + "；".join(overdue_list[:6]))
+            if upcoming_list:
+                lines.append("  - 近 7 天待办与截止：" + "；".join(upcoming_list[:8]))
+            if collisions:
+                lines.append("  - 同日多项撞车预警：" + "；".join(collisions[:4]))
+            elif hard_ddl_list:
                 lines.append("  - 临近硬截止：" + "、".join(hard_ddl_list[:5]))
             if active_reimb > 0:
-                lines.append(f"- 报销台账：待推进 {active_reimb} 笔，合计 ¥{active_reimb_sum:.2f}")
+                lines.append(f"- 报销台账：待推进/审批中 {active_reimb} 笔，合计 ¥{active_reimb_sum:.2f}")
             if sup_checked > 0:
                 lines.append(f"- 保健品记录：本周期有 {sup_checked} 天已打卡")
-            metric = {"label": "HQ 动态", "value": f"{len(done_in_window)} 完成 · {len(doing_list)} 进行中"}
+            metric = {"label": "HQ 动态", "value": f"{len(done_in_window)} 完成 · {len(overdue_list)} 逾期" if overdue_list else f"{len(done_in_window)} 完成 · {len(doing_list)} 进行中"}
             return "\n".join(lines), [metric]
     except Exception:
         return "", []

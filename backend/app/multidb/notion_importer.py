@@ -70,7 +70,7 @@ def _clean_notion_md(md: str, ref_to_rec: dict[str, str]) -> str:
 
 def _find_by_source_ref(conn: sqlite3.Connection, ds_id: str, source_ref: str) -> str | None:
     row = conn.execute(
-        "SELECT id FROM records WHERE data_source_id = ? AND source_ref = ? AND lifecycle != 'deleted'",
+        "SELECT id FROM records WHERE data_source_id = ? AND source_ref = ? AND lifecycle != 'trashed'",
         (ds_id, source_ref),
     ).fetchone()
     return row["id"] if row else None

@@ -15,7 +15,15 @@ from typing import Any, Optional
 
 from fastapi import HTTPException
 
-from .config import VAULT_DIR, get_user_vault_root
+from . import config
+from .config import get_user_vault_root
+
+VAULT_DIR = config.VAULT_DIR
+_INITIAL_VAULT_DIR = VAULT_DIR
+
+
+def _effective_vault_dir() -> Path:
+    return VAULT_DIR if VAULT_DIR != _INITIAL_VAULT_DIR else config.VAULT_DIR
 from .db import now_ms
 from .multidb.briefings_bridge import (
     delete_issue_in_multidb,
@@ -174,7 +182,7 @@ STREAM_TEMPLATES: list[dict[str, Any]] = [
 
 
 def briefings_root(user_id: str) -> Path:
-    root = get_user_vault_root(user_id, vault_dir=VAULT_DIR) / "workbench" / "briefings"
+    root = get_user_vault_root(user_id, vault_dir=_effective_vault_dir()) / "workbench" / "briefings"
     root.mkdir(parents=True, exist_ok=True)
     return root
 
@@ -562,6 +570,7 @@ def publish_briefing_issue(
     metrics: Optional[list[dict[str, str]]] = None,
     period_label: str = "",
     dedupe_key: Optional[str] = None,
+    created_at_ms: Optional[int] = None,
 ) -> tuple[dict[str, Any], bool]:
     clean_content = (content or "").strip()
     if not clean_content:
@@ -571,10 +580,14 @@ def publish_briefing_issue(
     stream_name = stream["name"] if stream else stream_id
     cadence = stream["cadence"] if stream else "custom"
 
-    now_dt = datetime.datetime.now(TZ_CN)
-    ts = now_ms()
-    date_part = now_dt.strftime("%Y-%m-%d")
-    year_part = now_dt.strftime("%Y")
+    now_dt = (
+        datetime.datetime.fromtimestamp(int(created_at_ms) / 1000.0, tz=TZ_CN)
+        if created_at_ms
+        else datetime.datetime.now(TZ_CN)
+    )
+    ts = int(created_at_ms) if created_at_ms else now_ms()
+    date_part = (period_label[:10] if len(period_label or "") >= 10 and (period_label or "")[4] == "-" else now_dt.strftime("%Y-%m-%d"))
+    year_part = date_part[:4]
     issue_id = f"{date_part}_{stream_id}_{uuid.uuid4().hex[:6]}"
     file_rel = f"issues/{year_part}/{issue_id}.md"
 
@@ -601,7 +614,7 @@ def publish_briefing_issue(
     }
     return publish_issue_to_multidb(
         user_id, entry=entry, content=clean_content,
-        vault_dir=VAULT_DIR, legacy_root=briefings_root(user_id),
+        vault_dir=_effective_vault_dir(), legacy_root=briefings_root(user_id),
     )
 
 
@@ -621,26 +634,26 @@ def list_briefing_issues(
         starred=starred,
         q=q,
         limit=limit,
-        vault_dir=VAULT_DIR,
+        vault_dir=_effective_vault_dir(),
         legacy_root=briefings_root(user_id),
     )
 
 
 def get_briefing_issue(user_id: str, issue_id: str) -> dict[str, Any]:
     return get_issue_from_multidb(
-        user_id, issue_id, vault_dir=VAULT_DIR, legacy_root=briefings_root(user_id)
+        user_id, issue_id, vault_dir=_effective_vault_dir(), legacy_root=briefings_root(user_id)
     )
 
 
 def patch_briefing_issue(user_id: str, issue_id: str, *, starred: Optional[bool] = None) -> dict[str, Any]:
     return patch_issue_in_multidb(
-        user_id, issue_id, starred=starred, vault_dir=VAULT_DIR, legacy_root=briefings_root(user_id)
+        user_id, issue_id, starred=starred, vault_dir=_effective_vault_dir(), legacy_root=briefings_root(user_id)
     )
 
 
 def delete_briefing_issue(user_id: str, issue_id: str) -> bool:
     return delete_issue_in_multidb(
-        user_id, issue_id, vault_dir=VAULT_DIR, legacy_root=briefings_root(user_id)
+        user_id, issue_id, vault_dir=_effective_vault_dir(), legacy_root=briefings_root(user_id)
     )
 
 

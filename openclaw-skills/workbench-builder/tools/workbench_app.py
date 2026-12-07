@@ -12,7 +12,11 @@ import re
 from pathlib import Path
 from typing import Any
 
-RESERVED_IDS = {"focus", "cron", "manage", "modules", "reimbursements", "ledger", "apps", "schedule"}
+RESERVED_IDS = {
+    "focus", "cron", "manage", "modules", "reimbursements",
+    "ledger", "pomodoro", "briefings", "cockpit", "apps", "schedule",
+}
+VALID_PERMISSIONS = {"focus:read", "focus:write", "projects:read", "pomodoro:read", "ledger:read"}
 APP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
 VALID_TEMPLATES = {"checklist", "table", "cards", "markdown"}
 
@@ -71,6 +75,7 @@ def main() -> int:
     p_html.add_argument("--icon", default="code")
     p_html.add_argument("--html-file", required=True, help="Path to index.html source")
     p_html.add_argument("--data-json", default="{}", help="Inline JSON object for initial data.json")
+    p_html.add_argument("--permissions", default="", help="Comma-separated capabilities (focus:read,focus:write,projects:read,pomodoro:read,ledger:read)")
 
     p_data = sub.add_parser("set-data", help="Update data.json for an existing micro-app")
     p_data.add_argument("app_id")
@@ -122,6 +127,10 @@ def main() -> int:
         return 0
 
     if args.cmd == "create-html":
+        perms = [
+            p.strip() for p in args.permissions.split(",")
+            if p.strip() in VALID_PERMISSIONS
+        ]
         manifest = {
             "id": app_id,
             "name": args.name.strip()[:40],
@@ -130,6 +139,7 @@ def main() -> int:
             "engine": "html",
             "entry": "index.html",
             "data_file": "data.json",
+            "permissions": perms,
             "schema_version": 1,
         }
         html_text = Path(args.html_file).read_text(encoding="utf-8")

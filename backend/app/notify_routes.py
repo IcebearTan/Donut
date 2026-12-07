@@ -86,9 +86,14 @@ class BriefingPublishNotifyRequest(BaseModel):
     metrics: list[dict[str, str]] = Field(default_factory=list, max_length=6)
     period_label: str = Field(default="", max_length=32)
     dedupe_key: Optional[str] = Field(default=None, max_length=180)
+    created_at_ms: Optional[int] = Field(default=None, ge=0)
     deliver_chat_card: Optional[bool] = None
     deliver_banner: Optional[bool] = None
     mark_seen_items: list[dict[str, Any]] = Field(default_factory=list, max_length=120)
+
+
+class BriefingCollectRequest(BaseModel):
+    stream_id: str = Field(default="daily", min_length=1, max_length=32)
 
 
 class BriefingSyncCronRequest(BaseModel):
@@ -181,6 +186,7 @@ def api_notify_briefing(
         metrics=body.metrics,
         period_label=body.period_label,
         dedupe_key=body.dedupe_key,
+        created_at_ms=body.created_at_ms,
     )
     sources_marked = (
         mark_briefing_source_items_seen(uid, body.mark_seen_items)
@@ -232,6 +238,27 @@ def api_agent_briefings_state(request: Request) -> dict[str, Any]:
 
     uid = _resolve_notify_caller_uid(request)
     return get_briefings_state(uid)
+
+
+@router.post("/agent/briefings/collect")
+def api_agent_briefings_collect(body: BriefingCollectRequest, request: Request) -> dict[str, Any]:
+    """Unified 0-token Briefings context collector for CLI & Cron (Focus + MultiDB HQ + Ledger + Pomodoro + Prev Issues + Sources)."""
+    from .workbench_briefings import load_briefings_config
+    from .workbench_briefings_collect import build_briefing_prompt, collect_local_briefing_context
+
+    uid = _resolve_notify_caller_uid(request)
+    cfg = load_briefings_config(uid)
+    stream = next((s for s in cfg["streams"] if s["id"] == body.stream_id), None)
+    if not stream:
+        raise HTTPException(status_code=404, detail=f"未找到简报刊物：{body.stream_id}")
+    collected = collect_local_briefing_context(uid, stream, cfg["settings"])
+    return {
+        "ok": True,
+        "stream": stream,
+        "now": collected["now_iso"],
+        **collected,
+        "prompt": build_briefing_prompt(stream, collected),
+    }
 
 
 @router.put("/agent/briefings/settings")

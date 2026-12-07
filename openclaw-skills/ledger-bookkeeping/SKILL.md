@@ -1,6 +1,6 @@
 ---
 name: ledger-bookkeeping
-description: 随手记账官方技能。当用户要「记一笔支出或收入」「查本月收支/结余」「消费分析/拿铁因子」「修改或删除账目」「设置月度预算」时使用。严格操作当前用户隔离的 vault/workbench/ledger.db。
+description: 随手记账官方技能。当用户要「记一笔支出或收入」「查本月收支/结余」「消费分析/拿铁因子」「修改或删除账目」「设置月度预算」时使用。通过 `/portal-api/agent/ledger/*` 操作当前用户隔离账本。
 ---
 
 # 随手记账操作规范（Official Ledger Plugin）
@@ -15,7 +15,7 @@ description: 随手记账官方技能。当用户要「记一笔支出或收入�
 - 合法支付/收款方式：`微信`、`支付宝`、`银行卡`、`现金`、`其他`
 
 ```bash
-# 记一笔支出（--date 默认今天 YYYY-MM-DD；重复指纹会被自动拦截，确认要重复再加 --force）
+# 记一笔支出（--date 默认今天 YYYY-MM-DD；可选 --project-id 关联项目或 --budget-tag 标记专项如“恋爱专项/相机基金”）
 /home/donut/.openclaw/tools-venv/bin/python tools/ledger_entry.py add \
   --type expense --amount 32.5 --category 餐饮 --merchant "牛肉面" --method 微信 --date 2026-11-27 --note "午饭"
 
