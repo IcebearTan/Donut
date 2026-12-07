@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 import sqlite3
 import uuid
 from pathlib import Path
@@ -72,6 +73,29 @@ def _opt_name(val: Any, opt_map: dict[str, str], default: str = "") -> str:
     return opt_map.get(s, s) or default
 
 
+_TITLE_DATE_RE = re.compile(r"(20\d{2}-\d{2}-\d{2})(?:[—~～至](?:(20\d{2}-)?(\d{2}-\d{2})))?")
+
+
+def _infer_historical_ms(doc_date: str, title: str, fallback_ms: int) -> int:
+    m = _TITLE_DATE_RE.search(title or "")
+    cand = doc_date
+    if m:
+        start_d = m.group(1)
+        if m.group(3):
+            yr = (m.group(2) or f"{start_d[:4]}-")
+            cand = f"{yr}{m.group(3)}"
+        elif not cand:
+            cand = start_d
+    if cand and len(cand) == 10:
+        try:
+            d = datetime.date.fromisoformat(cand)
+            dt = datetime.datetime(d.year, d.month, d.day, 8, 0, tzinfo=TZ_CN)
+            return int(dt.timestamp() * 1000)
+        except ValueError:
+            pass
+    return fallback_ms
+
+
 def _record_to_issue(
     rec: dict[str, Any], opt_map: dict[str, str], *, include_content: bool = False
 ) -> dict[str, Any] | None:
@@ -84,21 +108,25 @@ def _record_to_issue(
     doc_date = _date_str(p.get("doc_date"))
     issue_id = str(meta.get("id") or rec["id"])
     body = str(rec.get("body_md") or "")
+    title_str = str(rec.get("title") or "未命名简报")
     summary = str(meta.get("summary") or "") or (body[:177].replace("\n", " ").strip() + ("…" if len(body) > 180 else ""))
+    created_ms = int(meta["created_at"]) if meta.get("created_at") else _infer_historical_ms(
+        doc_date, title_str, int(rec.get("created_at") or 0)
+    )
     entry: dict[str, Any] = {
         "id": issue_id,
         "record_id": rec["id"],
         "stream_id": str(meta.get("stream_id") or cadence),
         "stream_name": str(meta.get("stream_name") or cat or "时光简报"),
         "cadence": cadence,
-        "title": str(rec.get("title") or "未命名简报"),
+        "title": title_str,
         "period_label": str(meta.get("period_label") or doc_date or ""),
         "summary": summary,
         "metrics": list(meta.get("metrics") or []),
         "file_rel": str(meta.get("file_rel") or ""),
         "starred": bool(meta.get("starred", False)),
         "dedupe_key": meta.get("dedupe_key"),
-        "created_at": int(meta.get("created_at") or rec.get("created_at") or 0),
+        "created_at": created_ms,
     }
     if include_content:
         entry["content"] = body
