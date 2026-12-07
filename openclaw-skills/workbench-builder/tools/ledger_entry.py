@@ -1,4 +1,4 @@
-#!/home/donut/.openclaw/tools-venv/bin/python
+#!/usr/bin/env python3
 """
 Donut Workbench Official Ledger CLI (`随手记账`)
 Default mode calls Donut Portal's loopback `/portal-api/agent/ledger/*` API
@@ -52,7 +52,23 @@ def _infer_agent_id() -> str:
     if env_id:
         return env_id
     name = Path(__file__).resolve().parent.parent.name.lower()
-    return name.split("workspace-", 1)[1] if name.startswith("workspace-") else "main"
+    if name.startswith("workspace-"):
+        return name.split("workspace-", 1)[1]
+    if name.startswith("u_"):
+        return name
+    return "main"
+
+
+def _resolve_local_vault(vault_dir: str | None) -> Path | None:
+    if vault_dir:
+        return Path(vault_dir).expanduser().resolve()
+    script_vault = Path(__file__).resolve().parent.parent / "vault"
+    if script_vault.exists():
+        return script_vault
+    cwd_vault = Path.cwd() / "vault"
+    if cwd_vault.exists():
+        return cwd_vault
+    return None
 
 
 def _load_gateway_token() -> str:
@@ -178,8 +194,11 @@ def _run_api_mode(args: argparse.Namespace) -> int:
     return 1
 
 
-def _run_offline_sqlite_mode(args: argparse.Namespace) -> int:
-    db_path = Path(args.vault_dir).expanduser().resolve() / "workbench" / "ledger.db"
+def _run_offline_sqlite_mode(args: argparse.Namespace, vault_root: Path | None = None) -> int:
+    resolved_vault = vault_root or _resolve_local_vault(args.vault_dir)
+    if resolved_vault is None:
+        raise SystemExit("Cannot locate workspace vault directory; pass --vault-dir explicitly")
+    db_path = resolved_vault / "workbench" / "ledger.db"
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(db_path), timeout=5)
     conn.row_factory = sqlite3.Row
@@ -191,7 +210,20 @@ def _run_offline_sqlite_mode(args: argparse.Namespace) -> int:
             conn.execute(f"ALTER TABLE ledger_entries ADD COLUMN {col} TEXT NOT NULL DEFAULT {default_val}")
     try:
         if args.cmd == "list":
-            rows = conn.execute("SELECT * FROM ledger_entries ORDER BY occurred_date DESC, created_at DESC LIMIT ?", (args.limit,)).fetchall()
+            clauses: list[str] = []
+            params: list[Any] = []
+            if args.month:
+                clauses.append("month = ?")
+                params.append(args.month)
+            if args.entry_type:
+                clauses.append("entry_type = ?")
+                params.append(args.entry_type)
+            where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+            params.append(max(1, min(args.limit, 200)))
+            rows = conn.execute(
+                f"SELECT * FROM ledger_entries{where} ORDER BY occurred_date DESC, created_at DESC LIMIT ?",
+                tuple(params),
+            ).fetchall()
             return emit({"ok": True, "count": len(rows), "items": [dict(r) for r in rows]}, args.pretty)
         if args.cmd == "add":
             amt = round(float(args.amount), 2)
@@ -206,6 +238,32 @@ def _run_offline_sqlite_mode(args: argparse.Namespace) -> int:
                     (eid, day, day[:7], etype, amt, cat, args.merchant.strip()[:40], args.method, args.note.strip()[:200], fp, args.project_id.strip()[:64], args.budget_tag.strip()[:40], ts, ts),
                 )
             return emit({"ok": True, "entry": dict(conn.execute("SELECT * FROM ledger_entries WHERE id = ?", (eid,)).fetchone())}, args.pretty)
+        if args.cmd == "update":
+            row = conn.execute("SELECT * FROM ledger_entries WHERE id = ?", (args.id,)).fetchone()
+            if not row:
+                raise SystemExit(f"Ledger entry not found: {args.id}")
+            cur = dict(row)
+            etype = args.entry_type or cur.get("entry_type") or "expense"
+            if args.category in INCOME_CATEGORIES:
+                etype = "income"
+            cat = norm_category(args.category, etype) if args.category is not None else cur["category"]
+            day = norm_date(args.date) if args.date is not None else cur["occurred_date"]
+            amt = round(float(args.amount), 2) if args.amount is not None else float(cur["amount"])
+            merchant = args.merchant.strip()[:40] if args.merchant is not None else cur["merchant"]
+            method = args.method if args.method is not None else cur["payment_method"]
+            note = args.note.strip()[:200] if args.note is not None else cur["note"]
+            project_id = args.project_id.strip()[:64] if args.project_id is not None else cur.get("project_id", "")
+            budget_tag = args.budget_tag.strip()[:40] if args.budget_tag is not None else cur.get("budget_tag", "")
+            ts = now_ms()
+            with conn:
+                conn.execute(
+                    """UPDATE ledger_entries
+                       SET occurred_date=?, month=?, entry_type=?, amount=?, category=?, merchant=?,
+                           payment_method=?, note=?, project_id=?, budget_tag=?, updated_at=?
+                       WHERE id=?""",
+                    (day, day[:7], etype, amt, cat, merchant, method, note, project_id, budget_tag, ts, args.id),
+                )
+            return emit({"ok": True, "item": dict(conn.execute("SELECT * FROM ledger_entries WHERE id = ?", (args.id,)).fetchone())}, args.pretty)
         if args.cmd == "delete":
             with conn:
                 cur = conn.execute("DELETE FROM ledger_entries WHERE id = ?", (args.id,))
@@ -215,6 +273,8 @@ def _run_offline_sqlite_mode(args: argparse.Namespace) -> int:
             with conn:
                 conn.execute("INSERT OR REPLACE INTO ledger_settings (key, value) VALUES ('monthly_budget', ?)", (str(amt),))
             return emit({"ok": True, "monthly_budget": amt}, args.pretty)
+        if args.cmd == "convert-reimb":
+            raise SystemExit("convert-reimb requires Portal API mode with reimbursements enabled")
     finally:
         conn.close()
     return 1
@@ -270,6 +330,11 @@ def main() -> int:
     args = p.parse_args()
     if args.vault_dir:
         return _run_offline_sqlite_mode(args)
+    if _load_gateway_token():
+        return _run_api_mode(args)
+    local_vault = _resolve_local_vault(None)
+    if local_vault is not None and args.cmd != "convert-reimb":
+        return _run_offline_sqlite_mode(args, local_vault)
     return _run_api_mode(args)
 
 

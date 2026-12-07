@@ -1,4 +1,4 @@
-#!/home/donut/.openclaw/tools-venv/bin/python
+#!/usr/bin/env python3
 """
 Donut Workbench Focus Sync CLI
 Default mode calls Donut Portal's loopback `/portal-api/agent/focus/*` API so
@@ -42,7 +42,21 @@ def _infer_agent_id() -> str:
     name = _workspace_root().name.lower()
     if name.startswith("workspace-"):
         return name.split("workspace-", 1)[1]
+    if name.startswith("u_"):
+        return name
     return "main"
+
+
+def _resolve_local_vault(vault_dir: str | None) -> Path | None:
+    if vault_dir:
+        return Path(vault_dir).expanduser().resolve()
+    script_vault = _workspace_root() / "vault"
+    if script_vault.exists():
+        return script_vault
+    cwd_vault = Path.cwd() / "vault"
+    if cwd_vault.exists():
+        return cwd_vault
+    return None
 
 
 def _load_gateway_token() -> str:
@@ -197,8 +211,11 @@ def _run_api_mode(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_offline_vault_mode(args: argparse.Namespace) -> int:
-    path = Path(args.vault_dir).expanduser().resolve() / "workbench" / "focus.json"
+def _run_offline_vault_mode(args: argparse.Namespace, vault_root: Path | None = None) -> int:
+    resolved_vault = vault_root or _resolve_local_vault(args.vault_dir)
+    if resolved_vault is None:
+        raise SystemExit("Cannot locate workspace vault directory; pass --vault-dir explicitly")
+    path = resolved_vault / "workbench" / "focus.json"
     ts = now_ms()
     if path.exists():
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -349,6 +366,11 @@ def main() -> int:
     args = parser.parse_args()
     if args.vault_dir:
         return _run_offline_vault_mode(args)
+    if _load_gateway_token():
+        return _run_api_mode(args)
+    local_vault = _resolve_local_vault(None)
+    if local_vault is not None:
+        return _run_offline_vault_mode(args, local_vault)
     return _run_api_mode(args)
 
 

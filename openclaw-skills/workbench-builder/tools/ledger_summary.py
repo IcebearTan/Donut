@@ -1,4 +1,4 @@
-#!/home/donut/.openclaw/tools-venv/bin/python
+#!/usr/bin/env python3
 """
 Donut Workbench Ledger Summary CLI (read-only)
 Default mode calls Donut Portal's loopback `/portal-api/agent/ledger` & `/budget-tags` endpoints.
@@ -27,7 +27,11 @@ def _infer_agent_id() -> str:
     if env_id:
         return env_id
     name = Path(__file__).resolve().parent.parent.name.lower()
-    return name.split("workspace-", 1)[1] if name.startswith("workspace-") else "main"
+    if name.startswith("workspace-"):
+        return name.split("workspace-", 1)[1]
+    if name.startswith("u_"):
+        return name
+    return "main"
 
 
 def _load_gateway_token() -> str:

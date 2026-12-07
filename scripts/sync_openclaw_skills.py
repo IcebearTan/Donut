@@ -33,7 +33,18 @@ DEFAULT_USER_BLOCK = (
 )
 STATE_FILENAME = ".official-sync-state.json"
 DONUT_ONLY_SKILLS = frozenset({"reimbursement-manager"})
+DONUT_ONLY_TOOLS = frozenset({"reimbursement_cli.py"})
 WILL_ONLY_SKILLS: frozenset[str] = frozenset()
+WILL_ONLY_TOOLS: frozenset[str] = frozenset()
+
+
+def _tool_allowed_in_edition(tname: str, edition: str) -> bool:
+    ed = (edition or "donut").strip().lower()
+    if ed == "will" and tname in DONUT_ONLY_TOOLS:
+        return False
+    if ed == "donut" and tname in WILL_ONLY_TOOLS:
+        return False
+    return True
 
 
 def _skill_allowed_in_edition(sname: str, src_skill: pathlib.Path, edition: str) -> bool:
@@ -251,8 +262,23 @@ def sync_workspace(
         tools_src = sdir / "tools"
         if tools_src.is_dir():
             for py_file in sorted(tools_src.glob("*.py")):
+                if not _tool_allowed_in_edition(py_file.name, edition):
+                    continue
                 action = _sync_one_tool(py_file, ws, state, source_tag)
                 report["tools"][py_file.name] = action
+
+    # Prune edition-disallowed official tools from existing workspaces (e.g. reimbursement_cli.py in Will)
+    ed_norm = (edition or "donut").strip().lower()
+    disallowed_tools = DONUT_ONLY_TOOLS if ed_norm == "will" else WILL_ONLY_TOOLS
+    for tname in disallowed_tools:
+        stale = ws / "tools" / tname
+        if stale.is_file():
+            try:
+                stale.unlink()
+                state.get("tools", {}).pop(tname, None)
+                report["tools"][tname] = "pruned-edition-disallowed"
+            except OSError:
+                pass
 
     _save_state(ws, state)
     return report

@@ -79,6 +79,7 @@ find "$STAGE/backend" -type f \( -name '*.py' -o -name '*.txt' \) -exec sed -i '
 if [ -d "$REPO_DIR/openclaw-skills" ]; then
   cp -r "$REPO_DIR/openclaw-skills" "$STAGE/openclaw-skills"
   rm -rf "$STAGE/openclaw-skills/reimbursement-manager"
+  rm -f "$STAGE/openclaw-skills/workbench-builder/tools/reimbursement_cli.py"
   find "$STAGE/openclaw-skills" -type d -name '__pycache__' -exec rm -rf {} +
   find "$STAGE/openclaw-skills" -type f -name '*.pyc' -delete
   find "$STAGE/openclaw-skills" -type f \( -name '*.py' -o -name '*.md' \) -exec sed -i 's/\r$//' {} +

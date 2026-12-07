@@ -26,6 +26,8 @@ def _infer_agent_id() -> str:
     name = ws_root.name.lower()
     if name.startswith("workspace-"):
         return name.split("workspace-", 1)[1]
+    if name.startswith("u_"):
+        return name
     return "main"
 
 

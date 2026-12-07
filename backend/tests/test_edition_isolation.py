@@ -22,9 +22,12 @@ import app.config as config
 import app.db as db_mod
 import app.main as main_mod
 import app.rate_limit as rate_limit_mod
+import app.workbench_apps as apps_mod
 import app.workbench_cockpit as cockpit_mod
 import app.workbench_focus as focus_mod
+import app.workbench_ledger as ledger_mod
 import app.workbench_modules as modules_mod
+import app.workbench_pomodoro as pomodoro_mod
 from app.usage_guard import check_daily_quota, record_usage
 
 
@@ -39,9 +42,12 @@ class EditionIsolationTests(unittest.TestCase):
 
         self.enterContext(patch.object(db_mod, "DB_PATH", self.db_path))
         self.enterContext(patch.object(config, "VAULT_DIR", self.vault_dir))
+        self.enterContext(patch.object(apps_mod, "VAULT_DIR", self.vault_dir))
         self.enterContext(patch.object(focus_mod, "VAULT_DIR", self.vault_dir))
+        self.enterContext(patch.object(ledger_mod, "VAULT_DIR", self.vault_dir))
         self.enterContext(patch.object(modules_mod, "VAULT_DIR", self.vault_dir))
         self.enterContext(patch.object(cockpit_mod, "VAULT_DIR", self.vault_dir))
+        self.enterContext(patch.object(pomodoro_mod, "VAULT_DIR", self.vault_dir))
         self.enterContext(patch.object(main_mod, "login_ip_limiter", rate_limit_mod.SlidingWindowLimiter()))
         self.enterContext(patch.object(main_mod, "login_account_limiter", rate_limit_mod.SlidingWindowLimiter()))
         db_mod.init_db()
@@ -160,8 +166,13 @@ class EditionIsolationTests(unittest.TestCase):
             me = client.get("/portal-api/auth/me").json()
             self.assertNotIn("iland", [a["id"] for a in me["apps"]])
 
-            # Donut-only endpoints return 404 in Will mode
+            # Donut-only endpoints return 404 in Will mode (including Phase 2/3 agent & convert routes)
             self.assertEqual(client.get("/portal-api/workbench/reimbursements").status_code, 404)
+            self.assertEqual(client.get("/portal-api/agent/reimbursements").status_code, 404)
+            self.assertEqual(
+                client.post("/portal-api/workbench/ledger/entries/le_dummy/convert-to-reimbursement").status_code,
+                404,
+            )
             self.assertEqual(client.get("/portal-api/cron/jobs").status_code, 404)
 
             mods = client.get("/portal-api/workbench/modules").json()
@@ -195,6 +206,39 @@ class EditionIsolationTests(unittest.TestCase):
             self.assertEqual(conf.status_code, 200)
             self.assertEqual(conf.json()["added_count"], 1)
             self.assertEqual(conf.json()["synced_cockpit_tasks"], 1)
+
+            # Phase 1 plugin_bus in Will: toggling OCR-created Focus item syncs back to Cockpit/MultiDB task
+            focus_items = conf.json()["focus"]["items"]
+            self.assertEqual(len(focus_items), 1)
+            self.assertEqual(focus_items[0]["source_kind"], "multidb_task")
+            self.assertTrue(focus_items[0]["source_record_id"])
+            tog = client.patch(
+                f"/portal-api/workbench/focus/items/{focus_items[0]['id']}",
+                json={"done": True},
+            )
+            self.assertEqual(tog.status_code, 200)
+            proj_detail = cockpit_mod.get_cockpit_project(u1["id"], pid)
+            self.assertEqual(proj_detail["project"]["tasks"][0]["status"], "已完成")
+
+            # Phase 4 micro-app controlled capability bridge in Will
+            app_dir = self.vault_dir / u1["id"] / "workbench" / "apps" / "will_demo"
+            app_dir.mkdir(parents=True, exist_ok=True)
+            (app_dir / "manifest.json").write_text(
+                '{"id":"will_demo","name":"学习看板","type":"html","permissions":["focus:read"]}\n',
+                encoding="utf-8",
+            )
+            (app_dir / "index.html").write_text("<html><body>ok</body></html>", encoding="utf-8")
+            cap_ok = client.post(
+                "/portal-api/workbench/apps/will_demo/capabilities/focus.list",
+                json={"params": {}},
+            )
+            self.assertEqual(cap_ok.status_code, 200)
+            self.assertEqual(len(cap_ok.json()["data"]["items"]), 1)
+            cap_denied = client.post(
+                "/portal-api/workbench/apps/will_demo/capabilities/ledger.summary",
+                json={"params": {}},
+            )
+            self.assertEqual(cap_denied.status_code, 403)
 
             # Second user gets role='user' and sequential UID 0000002, subject to daily quota guard
             client2 = TestClient(main_mod.app)

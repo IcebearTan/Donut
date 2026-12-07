@@ -1,4 +1,4 @@
-#!/home/donut/.openclaw/tools-venv/bin/python
+#!/usr/bin/env python3
 """
 Donut Workbench Micro-App Builder CLI
 Create, validate, and update per-user micro-apps in `vault/workbench/apps/<app-id>/`.

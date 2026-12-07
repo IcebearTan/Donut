@@ -31,6 +31,7 @@ from .multidb.storage import PRIVATE_SCOPE, repo_session
 _PROVISION_LOCK = threading.Lock()
 _PROVISIONED_AGENTS: set[str] = set()
 _DONUT_ONLY_SKILLS = frozenset({"reimbursement-manager"})
+_DONUT_ONLY_TOOLS = frozenset({"reimbursement_cli.py"})
 
 WILL_AGENTS_MD = """# AGENTS.md - Your Workspace
 
@@ -184,6 +185,8 @@ def _sync_edition_skills(workspace: Path) -> None:
         t_src = child / "tools"
         if t_src.is_dir():
             for py_f in sorted(t_src.glob("*.py")):
+                if ed.is_will and py_f.name in _DONUT_ONLY_TOOLS:
+                    continue
                 dst_py = tl_tools / py_f.name
                 shutil.copy2(py_f, dst_py)
                 _chmod_group(dst_py)
