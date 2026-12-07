@@ -192,6 +192,65 @@ class ReimbursementBridgeTests(unittest.TestCase):
         self.assertEqual(r_del.status_code, 200, r_del.text)
         self.assertEqual(len(self.client.get("/portal-api/agent/reimbursements", headers=self.agent_headers).json()["items"]), 0)
 
+    def test_csv_multitier_dedup_excel_legacy_and_status_advance(self) -> None:
+        """Legacy MultiDB rows lacking spend_date match via raw_date_text/path/platform without duplicates."""
+        with repo_session("bear", scope=PRIVATE_SCOPE) as conn:
+            ensure_hq_preset(conn, actor="test")
+            ensure_reimbursements_schema_v2(conn, actor="test")
+            r_aug = create_record(
+                conn, "reimbursements", title="Coding Plan Max",
+                props={"amount": 469.0, "status": "已完成", "platform": "智谱",
+                       "local_receipt_path": "vault/archive/报销/2026-08/8月GLM/"},
+                actor="test",
+            )
+            r_sep = create_record(
+                conn, "reimbursements", title="Coding Plan Max",
+                props={"amount": 469.0, "status": "已完成", "platform": "智谱",
+                       "local_receipt_path": "vault/archive/报销/2026-09/9月GLM/"},
+                actor="test",
+            )
+            r_bus = create_record(
+                conn, "reimbursements", title="如约巴士车票（深圳 → 广州）",
+                props={"amount": 61.0, "status": "已整理-未报销", "platform": "如约",
+                       "local_receipt_path": "vault/archive/报销/2026-11/20261120如约/"},
+                actor="test",
+            )
+            r_pen = create_record(
+                conn, "reimbursements", title="绿联翻页笔",
+                props={"amount": 66.5, "status": "已报销-未结款", "platform": "京东"},
+                actor="test",
+            )
+
+        csv_dir = config.VAULT_DIR / "bear" / "archive" / "报销"
+        csv_dir.mkdir(parents=True, exist_ok=True)
+        (csv_dir / "ledger.csv").write_text(
+            "消费日期,项目,平台,金额,发票,订单,支付记录,材料状态,报单状态,备注,附件路径\n"
+            "2026-08-01,GLM Coding Plan Max,智谱,469.00,有,有,有,齐全,已结款,回款,\n"
+            "2026-09-02,GLM Coding Plan Max,智谱,469.00,有,有,有,齐全,已结款,回款,\n"
+            "2026-11-20,如约巴士（深圳至广州）,如约,61.00,有,有,有,齐全,已结款,12-03 已回款,\n"
+            "2026-11-06,京东绿联翻页笔,京东,66.50,有,有,有,齐全,已结款,12-03 已回款,\n",
+            encoding="utf-8-sig",
+        )
+
+        with repo_session("bear", scope=PRIVATE_SCOPE) as conn:
+            res = migrate_legacy_reimbursement_csv(conn, "bear", dry_run=False)
+            self.assertEqual(res["matched"], 4)
+            self.assertEqual(res["created"], 0)
+            by_id = {d["record_id"]: d for d in res["details"]}
+            self.assertIn(r_aug["id"], by_id)
+            self.assertIn(r_sep["id"], by_id)
+            self.assertIn(r_bus["id"], by_id)
+            self.assertIn(r_pen["id"], by_id)
+
+        items = self.client.get("/portal-api/agent/reimbursements", headers=self.agent_headers).json()["items"]
+        self.assertEqual(len(items), 4)
+        item_map = {it["record_id"]: it for it in items}
+        self.assertEqual(item_map[r_aug["id"]]["spend_date"], "2026-08-01")
+        self.assertEqual(item_map[r_sep["id"]]["spend_date"], "2026-09-02")
+        self.assertEqual(item_map[r_bus["id"]]["claim_status"], "已完成")
+        self.assertEqual(item_map[r_pen["id"]]["claim_status"], "已完成")
+        self.assertIn("12-03 已回款", item_map[r_bus["id"]]["note"])
+
     def test_will_edition_blocks_agent_reimbursements_with_404(self) -> None:
         with patch.dict(os.environ, {"PORTAL_EDITION": "will"}, clear=False):
             r = self.client.get("/portal-api/agent/reimbursements", headers=self.agent_headers)

@@ -173,8 +173,112 @@ def _find_legacy_csv(user_id: str) -> Path | None:
     return None
 
 
+_STATUS_RANK: dict[str, int] = {
+    "未整理": 0,
+    "已整理-未报销": 1,
+    "被打回": 1,
+    "已报销-未结款": 2,
+    "已完成": 3,
+    "取消报销": 3,
+}
+
+
 def _norm_title_key(s: str) -> str:
-    return re.sub(r"[\s\-_()/（）]+", "", str(s or "").strip().lower())
+    return re.sub(r"[\s\-_()/（）→]+", "", str(s or "").strip().lower())
+
+
+def _rec_date_hints(rp: dict[str, Any]) -> tuple[str, str, str]:
+    """Return (exact_ymd, mm_dd_hint, yyyy_mm_hint) extracted from spend_date/raw_date_text/path."""
+    ymd = _date_start(rp.get("spend_date"))
+    mm_dd = ymd[5:10] if len(ymd) == 10 else ""
+    ym = ymd[:7] if len(ymd) >= 7 else ""
+
+    raw_dt = str(rp.get("raw_date_text") or "").strip()
+    if raw_dt and not mm_dd:
+        m = re.match(r"^(\d{1,2})\.(\d{1,2})$", raw_dt)
+        if m:
+            mm_dd = f"{int(m.group(1)):02d}-{int(m.group(2)):02d}"
+
+    path_str = str(rp.get("local_receipt_path") or "")
+    if path_str:
+        m8 = re.search(r"(20\d{2})(\d{2})(\d{2})", path_str)
+        if m8 and not ymd:
+            ymd = f"{m8.group(1)}-{m8.group(2)}-{m8.group(3)}"
+            mm_dd = mm_dd or ymd[5:10]
+            ym = ym or ymd[:7]
+        m6 = re.search(r"(20\d{2})-(\d{2})", path_str)
+        if m6 and not ym:
+            ym = f"{m6.group(1)}-{m6.group(2)}"
+    return ymd, mm_dd, ym
+
+
+def _match_legacy_record(
+    spend_date: str,
+    tkey: str,
+    platform: str,
+    amount: float,
+    existing_recs: list[dict[str, Any]],
+    matched_ids: set[str],
+    opt_map: dict[str, str],
+) -> dict[str, Any] | None:
+    """Multi-tier dedup matcher for legacy CSV rows against existing MultiDB records."""
+    cands = [
+        rec for rec in existing_recs
+        if rec["id"] not in matched_ids
+        and abs(round(float((rec.get("props_by_key") or {}).get("amount") or 0.0), 2) - amount) < 0.01
+    ]
+    if not cands:
+        return None
+
+    csv_mm_dd = spend_date[5:10] if len(spend_date) == 10 else ""
+    csv_ym = spend_date[:7] if len(spend_date) >= 7 else ""
+    csv_plat = platform.strip().lower()
+
+    def _title_overlap(rec: dict[str, Any]) -> bool:
+        rt = _norm_title_key(rec.get("title", ""))
+        return bool(tkey and rt and (rt == tkey or tkey in rt or rt in tkey))
+
+    # Tier 1: exact spend_date + title match
+    for rec in cands:
+        r_date = _date_start((rec.get("props_by_key") or {}).get("spend_date"))
+        if spend_date and r_date == spend_date and _title_overlap(rec):
+            return rec
+
+    # Tier 2: date/month hint (from spend_date, raw_date_text, or local_receipt_path)
+    scored: list[tuple[int, dict[str, Any]]] = []
+    for rec in cands:
+        rp = rec.get("props_by_key") or {}
+        ymd, mm_dd, ym = _rec_date_hints(rp)
+        date_score = 0
+        if spend_date and ymd == spend_date:
+            date_score = 6
+        elif csv_mm_dd and mm_dd == csv_mm_dd:
+            date_score = 5
+        elif csv_ym and ym == csv_ym:
+            date_score = 3
+        if date_score > 0:
+            r_plat = _opt_name(rp.get("platform"), opt_map, "").strip().lower()
+            extra = (3 if _title_overlap(rec) else 0) + (2 if csv_plat and r_plat == csv_plat else 0)
+            scored.append((date_score + extra, rec))
+    if scored:
+        scored.sort(key=lambda x: -x[0])
+        return scored[0][1]
+
+    # Tier 3: legacy record missing spend_date with unique (amount, platform) match
+    no_date = [
+        rec for rec in cands
+        if not _date_start((rec.get("props_by_key") or {}).get("spend_date"))
+        and (
+            not csv_plat
+            or _opt_name((rec.get("props_by_key") or {}).get("platform"), opt_map, "").strip().lower() == csv_plat
+        )
+    ]
+    if len(no_date) == 1:
+        return no_date[0]
+    for rec in no_date:
+        if _title_overlap(rec):
+            return rec
+    return None
 
 
 def migrate_legacy_reimbursement_csv(
@@ -204,6 +308,7 @@ def migrate_legacy_reimbursement_csv(
         ).fetchall()
     ]
 
+    matched_ids: set[str] = set()
     matched_cnt = 0
     created_cnt = 0
     details: list[dict[str, Any]] = []
@@ -213,18 +318,10 @@ def migrate_legacy_reimbursement_csv(
         if not title:
             continue
         amount = parse_amount(row.get("金额"))
+        platform = row.get("平台", "").strip()
         tkey = _norm_title_key(title)
 
-        hit: dict[str, Any] | None = None
-        for rec in existing_recs:
-            rp = rec.get("props_by_key") or {}
-            r_date = _date_start(rp.get("spend_date"))
-            r_amt = round(float(rp.get("amount") or 0.0), 2)
-            r_tkey = _norm_title_key(rec.get("title", ""))
-            if r_date == spend_date and abs(r_amt - amount) < 0.01:
-                if r_tkey == tkey or (tkey and r_tkey and (tkey in r_tkey or r_tkey in tkey)):
-                    hit = rec
-                    break
+        hit = _match_legacy_record(spend_date, tkey, platform, amount, existing_recs, matched_ids, opt_map)
 
         patch_fields = {
             "invoice_check": row.get("发票") or None,
@@ -232,26 +329,38 @@ def migrate_legacy_reimbursement_csv(
             "payment_check": row.get("支付记录") or None,
             "material_status": row.get("材料状态") or None,
             "local_receipt_path": row.get(ATTACHMENT_COL) or None,
-            "platform": row.get("平台") or None,
+            "platform": platform or None,
             "note": row.get("备注") or None,
         }
+        csv_st = normalize_claim_status(row.get("报单状态"), default="未整理")
         if hit:
+            matched_ids.add(hit["id"])
             rp = hit.get("props_by_key") or {}
             enrich: dict[str, Any] = {}
+            if spend_date and not _date_start(rp.get("spend_date")):
+                enrich["spend_date"] = {"start": spend_date}
             for k, val in patch_fields.items():
                 if val and not rp.get(k):
                     enrich[k] = val
+            cur_st = normalize_claim_status(_opt_name(rp.get("status"), opt_map, "未整理"))
+            if _STATUS_RANK.get(csv_st, -1) > _STATUS_RANK.get(cur_st, -1):
+                enrich["status"] = csv_st
+                if csv_st in _CLOSED_STATUSES and not _date_start(rp.get("closed_date")):
+                    enrich["closed_date"] = {"start": today_cn_str()}
+                csv_note = patch_fields["note"] or ""
+                old_note = str(rp.get("note") or "")
+                if csv_note and csv_note not in old_note:
+                    enrich["note"] = f"{old_note}\n{csv_note}".strip()
             if enrich and not dry_run:
                 update_record(conn, hit["id"], props=enrich, actor=actor, reason="csv_dedup_enrich")
             matched_cnt += 1
             details.append({"action": "enrich", "record_id": hit["id"], "title": title, "amount": amount, "fields": sorted(enrich)})
         else:
-            st = normalize_claim_status(row.get("报单状态"), default="未整理")
             props: dict[str, Any] = {
                 "amount": amount,
-                "status": st,
+                "status": csv_st,
                 "spend_date": {"start": spend_date} if spend_date else None,
-                "closed_date": {"start": today_cn_str()} if st in _CLOSED_STATUSES else None,
+                "closed_date": {"start": today_cn_str()} if csv_st in _CLOSED_STATUSES else None,
                 **{k: v for k, v in patch_fields.items() if v},
             }
             rec_id = "dry_run_new"
@@ -260,9 +369,10 @@ def migrate_legacy_reimbursement_csv(
                     conn, ds["id"], title=title, props=props, source_ref="csv_migrated", actor=actor
                 )
                 existing_recs.append(created_rec)
+                matched_ids.add(created_rec["id"])
                 rec_id = created_rec["id"]
             created_cnt += 1
-            details.append({"action": "create", "record_id": rec_id, "title": title, "amount": amount, "status": st})
+            details.append({"action": "create", "record_id": rec_id, "title": title, "amount": amount, "status": csv_st})
 
     if not dry_run:
         bak = csv_path.with_name("ledger.csv.migrated.bak")
