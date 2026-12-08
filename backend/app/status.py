@@ -14,6 +14,8 @@ from urllib.parse import urlparse
 from .config import OPENCLAW_GATEWAY_URL, VAULT_DIR, get_user_vault_root, resolve_agent_id
 from .cron_service import list_user_cron_jobs
 from .db import db_session
+from .deepseek_balance import clear_balance_cache, get_deepseek_balance
+from .edition import get_edition
 from .persona import get_agent_workspace
 from .vault import list_user_skills, list_user_vault_files
 from .workbench_briefings import list_briefing_issues, load_briefings_config
@@ -46,6 +48,7 @@ def clear_status_caches() -> None:
     _META_CACHE.clear()
     _GATEWAY_CACHE = None
     _ROUTINES_CACHE.clear()
+    clear_balance_cache()
 
 
 def invalidate_routines_cache(user_id: str | None = None) -> None:
@@ -547,6 +550,11 @@ async def get_companion_status(
 
     routines = await _load_user_routines(uid, gateway_online, force_refresh=force_refresh)
     outputs = _collect_user_outputs(uid, vault_map, projects_summary)
+    api_balance = (
+        None
+        if get_edition().is_will
+        else await get_deepseek_balance(force_refresh=force_refresh)
+    )
 
     # Keep legacy `activities` field free of low-level tool invocation noise
     activities = [
@@ -583,4 +591,5 @@ async def get_companion_status(
         "routines": routines,
         "outputs": outputs,
         "activities": activities,
+        "api_balance": api_balance,
     }

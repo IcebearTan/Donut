@@ -388,6 +388,19 @@ export interface UploadedAttachment {
   ext: string
 }
 
+export interface ApiBalanceStatus {
+  provider: string
+  currency: string
+  total_balance: number
+  granted_balance: number
+  topped_up_balance: number
+  is_available: boolean
+  threshold: number
+  is_low: boolean
+  checked_at: number
+  topup_url?: string
+}
+
 export interface CompanionStatus {
   gateway_online: boolean
   model_label: string
@@ -404,6 +417,7 @@ export interface CompanionStatus {
   routines?: CompanionRoutineItem[]
   outputs?: CompanionOutputItem[]
   activities: CompanionActivityItem[]
+  api_balance?: ApiBalanceStatus | null
 }
 
 export interface ProjectItem {

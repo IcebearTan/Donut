@@ -30,6 +30,7 @@ import type { SettingsSection } from './components/ProfileSettingsView'
 import { EDITION_CONFIG, IS_WILL } from './edition'
 import { useAppUpdate } from './hooks/useAppUpdate'
 import { usePortalRealtime } from './hooks/usePortalRealtime'
+import type { ConnectionWarningKind } from './utils/assistantPresence'
 import { BACK_PRIORITY, isNativeApp, useBackHandler } from './utils/nativeBridge'
 import {
   PORTAL_BUILTIN_APP_IDS,
@@ -141,6 +142,47 @@ export function App() {
     startedAt: null,
     activeToolName: null,
   })
+  const [streamWarning, setStreamWarning] = useState<ConnectionWarningKind>(null)
+  const lastStreamEventAtRef = useRef<number>(Date.now())
+  const streamWarningRef = useRef<ConnectionWarningKind>(null)
+
+  const markStreamAlive = useCallback(() => {
+    lastStreamEventAtRef.current = Date.now()
+    if (streamWarningRef.current !== null) {
+      streamWarningRef.current = null
+      setStreamWarning(null)
+    }
+  }, [])
+
+  // Only surface connection alerts while actively streaming if offline or heartbeat stalls (>=18s)
+  useEffect(() => {
+    if (!streamingSessionId) {
+      streamWarningRef.current = null
+      setStreamWarning(null)
+      return
+    }
+    lastStreamEventAtRef.current = Date.now()
+    const evaluate = () => {
+      let next: ConnectionWarningKind = null
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        next = 'offline'
+      } else if (Date.now() - lastStreamEventAtRef.current >= 18_000) {
+        next = 'stalled'
+      }
+      if (streamWarningRef.current !== next) {
+        streamWarningRef.current = next
+        setStreamWarning(next)
+      }
+    }
+    const timer = window.setInterval(evaluate, 3000)
+    window.addEventListener('offline', evaluate)
+    window.addEventListener('online', evaluate)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('offline', evaluate)
+      window.removeEventListener('online', evaluate)
+    }
+  }, [streamingSessionId])
 
   const [companionStatus, setCompanionStatus] = useState<CompanionStatus | null>(null)
   const [loadingStatus, setLoadingStatus] = useState(false)
@@ -405,6 +447,7 @@ export function App() {
       attachSessionStream(
         sid,
         (ev) => {
+          markStreamAlive()
           if (ev.type === 'idle') {
             sawIdle = true
             return
@@ -1168,6 +1211,7 @@ export function App() {
           ...(briefingIssueIdToSend ? { briefing_issue_id: briefingIssueIdToSend } : {}),
         },
         (ev) => {
+          markStreamAlive()
           if (ev.type === 'meta') {
             setSessions((prev) =>
               prev.map((s) =>
@@ -1430,6 +1474,8 @@ export function App() {
   const isMainSession = Boolean(activeSession?.is_main)
   const assistantName = user.assistant_name || EDITION_CONFIG.brandName
   const gatewayOnline = companionStatus ? companionStatus.gateway_online : true
+  const activeConnectionWarning: ConnectionWarningKind =
+    streamWarning || (!gatewayOnline ? 'gateway_down' : null)
   const mobileDotColor = liveState.streaming
     ? '#f59e0b'
     : gatewayOnline
@@ -1725,6 +1771,7 @@ export function App() {
               compacting={compacting}
               messages={messages}
               streaming={Boolean(activeSessionId && streamingSessionId === activeSessionId)}
+              connectionWarning={activeConnectionWarning}
               quotedBriefing={quotedBriefing}
               onClearQuotedBriefing={() => setQuotedBriefing(null)}
               onOpenBriefingDrawer={(issueId) => {

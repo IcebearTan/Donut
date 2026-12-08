@@ -13,7 +13,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from app import auth, db, persona, status, vault, workbench_briefings
+from app import auth, db, deepseek_balance, persona, status, vault, workbench_briefings
 
 
 class CompanionStatusTest(unittest.TestCase):
@@ -180,6 +180,71 @@ class CompanionStatusTest(unittest.TestCase):
         # Her does not see bear outputs and does not auto-create briefings/config.json on status read
         self.assertEqual([o["title"] for o in her_st["outputs"]], ["her-private-report.pdf"])
         self.assertFalse((self.vault_dir / "her" / "workbench" / "briefings" / "config.json").exists())
+
+    def test_deepseek_balance_parsing_low_alert_and_will_isolation(self) -> None:
+        # 1. Healthy balance (>= ¥5) -> is_low is False
+        ok_bal = deepseek_balance.parse_deepseek_balance_payload(
+            {
+                "is_available": True,
+                "balance_infos": [
+                    {
+                        "currency": "CNY",
+                        "total_balance": "11.01",
+                        "granted_balance": "0.00",
+                        "topped_up_balance": "11.01",
+                    }
+                ],
+            },
+            checked_at_ms=123456,
+        )
+        assert ok_bal is not None
+        self.assertEqual(ok_bal["currency"], "CNY")
+        self.assertEqual(ok_bal["total_balance"], 11.01)
+        self.assertFalse(ok_bal["is_low"])
+        self.assertEqual(ok_bal["threshold"], 5.0)
+
+        # 2. Low balance (< ¥5) -> is_low is True
+        low_bal = deepseek_balance.parse_deepseek_balance_payload(
+            {
+                "is_available": True,
+                "balance_infos": [
+                    {
+                        "currency": "CNY",
+                        "total_balance": "4.25",
+                        "granted_balance": "0.00",
+                        "topped_up_balance": "4.25",
+                    }
+                ],
+            }
+        )
+        assert low_bal is not None
+        self.assertTrue(low_bal["is_low"])
+        self.assertEqual(low_bal["total_balance"], 4.25)
+
+        # 3. Donut includes api_balance; Will edition suppresses it completely
+        async def _run() -> tuple[dict, dict]:
+            with (
+                mock.patch.object(status, "_check_gateway_online", return_value=False),
+                mock.patch.object(status, "get_deepseek_balance", return_value=low_bal),
+                mock.patch.dict("os.environ", {"PORTAL_EDITION": "donut"}, clear=False),
+            ):
+                donut_st = await status.get_companion_status({"id": "bear"}, force_refresh=True)
+            with (
+                mock.patch.object(status, "_check_gateway_online", return_value=False),
+                mock.patch.object(
+                    status,
+                    "get_deepseek_balance",
+                    side_effect=AssertionError("will should not query host deepseek balance"),
+                ),
+                mock.patch.dict("os.environ", {"PORTAL_EDITION": "will"}, clear=False),
+            ):
+                will_st = await status.get_companion_status({"id": "bear"}, force_refresh=True)
+            return donut_st, will_st
+
+        donut_st, will_st = asyncio.run(_run())
+        self.assertIsNotNone(donut_st["api_balance"])
+        self.assertTrue(donut_st["api_balance"]["is_low"])
+        self.assertIsNone(will_st["api_balance"])
 
 
 if __name__ == "__main__":

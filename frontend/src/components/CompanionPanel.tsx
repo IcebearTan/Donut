@@ -9,8 +9,10 @@ import {
   X,
 } from 'lucide-react'
 import type { CompanionStatus, ProjectItem, UserProfile } from '../api/client'
+import { ApiBalanceAlertCard, ApiBalanceQuietFooter } from './ApiBalanceAlertCard'
 import { AssistantAvatar } from './BrandAssistantAvatar'
 import { CompanionActivitySections, formatRelativePast } from './CompanionActivitySections'
+import { resolveCompanionLiveLabels } from '../utils/assistantPresence'
 
 export interface LiveStreamState {
   streaming: boolean
@@ -39,18 +41,6 @@ interface Props {
   onOpenBriefings: () => void
   onOpenBriefingIssue: (issueId: string) => void
   onOpenVault: () => void
-}
-
-function formatLiveTool(name: string): string {
-  const low = name.toLowerCase()
-  if (low.includes('notion')) return '正在查阅 Notion'
-  if (low.includes('memory') || low.includes('wiki')) return '正在翻阅记忆'
-  if (low.includes('search') || low.includes('web')) return '正在联网检索'
-  if (low.includes('exec') || low.includes('bash') || low.includes('shell'))
-    return '正在整理文件'
-  if (low.includes('read') || low.includes('write') || low.includes('edit'))
-    return '正在整理笔记'
-  return '正在处理中'
 }
 
 export function CompanionPanel({
@@ -92,6 +82,8 @@ export function CompanionPanel({
   const assistantName = user.assistant_name || 'Donut'
   const online = status ? status.gateway_online : true
   const lastActiveAt = status?.stats.last_active_at ?? null
+  const apiBalance = status?.api_balance ?? null
+  const hasLowBalance = Boolean(apiBalance?.is_low)
 
   let dotColor = online ? 'var(--success)' : 'var(--danger)'
   let presenceText = online
@@ -103,20 +95,21 @@ export function CompanionPanel({
 
   if (live.streaming) {
     dotColor = '#f59e0b'
-    if (live.activeToolName) {
-      presenceText = `${formatLiveTool(live.activeToolName)}… (${elapsedSec}s)`
-      compactLabel = `${formatLiveTool(live.activeToolName)} ${elapsedSec}s`
-    } else if (elapsedSec >= 2) {
-      presenceText = `正在思考… (${elapsedSec}s)`
-      compactLabel = `思考中 ${elapsedSec}s`
-    } else {
-      presenceText = '正在看你的消息…'
-      compactLabel = '响应中'
-    }
+    const liveLabels = resolveCompanionLiveLabels({
+      startedAt: live.startedAt || Date.now(),
+      elapsedSec,
+      activeToolName: live.activeToolName,
+    })
+    presenceText = liveLabels.presenceText
+    compactLabel = liveLabels.compactLabel
   }
 
   const renderCardBody = (isMobile: boolean) => (
     <div className="chat-scroll overflow-y-auto px-5 py-4 space-y-4">
+      {/* Low DeepSeek API balance cute alert (< ¥5) */}
+      {apiBalance && apiBalance.is_low && (
+        <ApiBalanceAlertCard balance={apiBalance} assistantName={assistantName} />
+      )}
       {/* Contextual Project Card — only shown when relevant */}
       {activeProject ? (
         <div
@@ -232,6 +225,8 @@ export function CompanionPanel({
         onOpenVault={onOpenVault}
         onEditProject={onEditProject}
       />
+
+      {apiBalance && !apiBalance.is_low && <ApiBalanceQuietFooter balance={apiBalance} />}
     </div>
   )
 
@@ -258,6 +253,18 @@ export function CompanionPanel({
           />
           <span>{assistantName}</span>
           <span style={{ color: 'var(--text-muted)' }}>· {compactLabel}</span>
+          {hasLowBalance && (
+            <span
+              data-testid="companion-pill-low-balance"
+              className="px-1.5 py-0.5 rounded-full text-[11px] font-medium"
+              style={{
+                background: 'var(--notion-amber-bg)',
+                color: 'var(--notion-amber-text)',
+              }}
+            >
+              求投喂
+            </span>
+          )}
         </button>
       )}
 

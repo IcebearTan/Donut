@@ -22,7 +22,6 @@ import {
   Sparkles,
   Square,
   Wallet,
-  Wrench,
   X,
 } from 'lucide-react'
 import {
@@ -38,6 +37,10 @@ import { AssistantAvatar } from './BrandAssistantAvatar'
 import { CompactContextPill } from './CompactContextPill'
 import { ChatBriefingCard } from './workbench/briefings/ChatBriefingCard'
 import { extractFilenameFromUrl, openFilePreview } from '../utils/filePreviewBus'
+import {
+  resolveWaitingPresence,
+  type ConnectionWarningKind,
+} from '../utils/assistantPresence'
 
 interface Props {
   sessionKey: string
@@ -49,6 +52,7 @@ interface Props {
   compacting?: boolean
   messages: ChatMessage[]
   streaming: boolean
+  connectionWarning?: ConnectionWarningKind
   quotedBriefing?: ChatBriefingMeta | null
   onClearQuotedBriefing?: () => void
   onOpenBriefingDrawer?: (issueId: string) => void
@@ -186,32 +190,6 @@ function formatTimeDivider(ts: number): string {
     return `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`
   }
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${hm}`
-}
-
-function formatToolAction(name: string): string {
-  const lower = name.toLowerCase()
-  if (lower.includes('notion')) {
-    if (lower.includes('create') && lower.includes('comment')) return '添加 Notion 评论'
-    if (lower.includes('create')) return '新建 Notion 页面'
-    if (lower.includes('update')) return '更新 Notion 内容'
-    if (lower.includes('fetch') || lower.includes('get')) return '读取 Notion 详情'
-    if (lower.includes('search') || lower.includes('query')) return '检索 Notion'
-    if (lower.includes('move')) return '移动 Notion 页面'
-    return '操作 Notion'
-  }
-  if (lower.includes('memory') || lower.includes('wiki')) return '翻阅长期记忆'
-  if (lower.includes('search') || lower.includes('web') || lower.includes('fetch'))
-    return '联网检索'
-  if (lower.includes('exec') || lower.includes('bash') || lower.includes('shell'))
-    return '运行整理脚本'
-  if (lower.includes('read')) return '读取工作区文件'
-  if (lower.includes('write') || lower.includes('edit')) return '写入与更新笔记/技能'
-  if (lower.includes('file')) return '读写文件'
-  return name
-}
-
-function formatToolLabel(name: string): string {
-  return `正在${formatToolAction(name)}`
 }
 
 function CodeBlock({
@@ -422,11 +400,13 @@ function LiveWaitingBanner({
   startedAt,
   runningTool,
   inlineAfterText = false,
+  connectionWarning = null,
 }: {
   assistantName: string
   startedAt: number
   runningTool?: ToolCallItem
   inlineAfterText?: boolean
+  connectionWarning?: ConnectionWarningKind
 }) {
   const [elapsedSec, setElapsedSec] = useState(() =>
     Math.max(0, Math.floor((Date.now() - startedAt) / 1000)),
@@ -439,26 +419,14 @@ function LiveWaitingBanner({
     return () => window.clearInterval(timer)
   }, [startedAt])
 
-  // Key ONLY by semantic phase (NOT by elapsedSec!) so the label never jumps/flickers every second
-  let phaseKey = 'viewing'
-  let label = inlineAfterText ? `${assistantName} 正在继续处理` : `${assistantName} 正在查看消息…`
-  let showSec = false
-  let suffix = ''
-
-  if (runningTool) {
-    phaseKey = `tool:${runningTool.name}`
-    label = formatToolLabel(runningTool.name)
-    showSec = elapsedSec >= 1
-  } else if (elapsedSec >= 15) {
-    phaseKey = 'complex'
-    label = '正在处理较复杂任务'
-    showSec = true
-    suffix = ' · 连接正常'
-  } else if (elapsedSec >= 2 || inlineAfterText) {
-    phaseKey = inlineAfterText ? 'continuing' : 'thinking'
-    label = inlineAfterText ? '正在继续思考与整理' : '已思考'
-    showSec = elapsedSec >= 2
-  }
+  const { phaseKey, label, showSec, isWarning } = resolveWaitingPresence({
+    assistantName,
+    startedAt,
+    elapsedSec,
+    runningToolName: runningTool?.name ?? null,
+    inlineAfterText,
+    connectionWarning,
+  })
 
   return (
     <div
@@ -468,25 +436,22 @@ function LiveWaitingBanner({
       }`}
       style={{
         background: 'var(--bg-assistant-bubble)',
-        border: '1px solid var(--border-assistant-bubble)',
+        border: isWarning
+          ? '1px solid color-mix(in srgb, var(--danger) 35%, var(--border-assistant-bubble))'
+          : '1px solid var(--border-assistant-bubble)',
         boxShadow: 'var(--shadow-bubble)',
-        color: 'var(--text-secondary)',
+        color: isWarning ? 'var(--danger)' : 'var(--text-secondary)',
       }}
     >
       <span
         className="w-2.5 h-2.5 rounded-full shrink-0 animate-soft-breathe"
-        style={{ background: '#f59e0b' }}
+        style={{ background: isWarning ? 'var(--danger)' : '#f59e0b' }}
       />
       <span key={phaseKey} className="animate-receipt-in inline-flex items-center gap-1.5">
         <span>{label}</span>
         {showSec && (
-          <span className="tabular-nums text-[13.5px]" style={{ color: 'var(--text-muted)' }}>
-            {phaseKey === 'thinking' ? `${elapsedSec} 秒…` : `(${elapsedSec}s)`}
-          </span>
-        )}
-        {suffix && (
-          <span className="text-[13px]" style={{ color: 'var(--text-muted)' }}>
-            {suffix}
+          <span className="tabular-nums text-[13px]" style={{ color: 'var(--text-muted)' }}>
+            ({elapsedSec}s)
           </span>
         )}
       </span>
@@ -499,92 +464,17 @@ function LiveWaitingBanner({
   )
 }
 
-const ToolStepsSummary = memo(function ToolStepsSummary({
-  tools,
-  streaming,
-}: {
-  tools: ToolCallItem[]
-  streaming?: boolean
-}) {
-  const [open, setOpen] = useState(false)
-  if (tools.length === 0) return null
-
-  const doneCount = tools.filter((t) => t.status !== 'running').length
-  const running = [...tools].reverse().find((t) => t.status === 'running')
-  const latest = running || tools[tools.length - 1]
-
-  return (
-    <div className="mb-2 max-w-full">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs sidebar-row pressable cursor-pointer"
-        style={{
-          background: 'var(--bg-elevated)',
-          color: 'var(--text-secondary)',
-          border: '1px solid var(--border-subtle)',
-        }}
-      >
-        {running || streaming ? (
-          <Loader2 size={12} className="animate-spin shrink-0" style={{ color: '#f59e0b' }} />
-        ) : (
-          <Check size={12} className="shrink-0" style={{ color: 'var(--success)' }} />
-        )}
-        <span className="truncate max-w-[260px] sm:max-w-[360px]">
-          {running
-            ? `第 ${tools.length} 步 · ${formatToolLabel(running.name)}`
-            : tools.length === 1
-              ? `已${formatToolAction(latest.name)}`
-              : `已完成 ${doneCount} 步操作`}
-        </span>
-        {open ? (
-          <ChevronDown size={12} className="shrink-0 opacity-70" />
-        ) : (
-          <ChevronRight size={12} className="shrink-0 opacity-70" />
-        )}
-      </button>
-
-      {open && (
-        <div
-          className="mt-1.5 p-2.5 rounded-2xl space-y-1.5 text-xs max-w-md animate-msg-in"
-          style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-subtle)',
-            boxShadow: 'var(--shadow-sm)',
-          }}
-        >
-          {tools.map((t, idx) => (
-            <div
-              key={t.id}
-              className="flex items-center gap-2"
-              style={{ color: 'var(--text-secondary)' }}
-            >
-              {t.status === 'running' ? (
-                <Loader2 size={11} className="animate-spin shrink-0" style={{ color: '#f59e0b' }} />
-              ) : (
-                <Check size={11} className="shrink-0" style={{ color: 'var(--success)' }} />
-              )}
-              <Wrench size={11} className="opacity-60 shrink-0" />
-              <span className="truncate">
-                {idx + 1}. {t.status === 'running' ? formatToolLabel(t.name) : formatToolAction(t.name)}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-})
-
 const AssistantBubble = memo(function AssistantBubble({
   msg,
   assistantName,
+  connectionWarning = null,
   onOpenBriefingDrawer,
   onQuoteBriefing,
   onOpenBriefingsArchive,
 }: {
   msg: ChatMessage
   assistantName: string
+  connectionWarning?: ConnectionWarningKind
   onOpenBriefingDrawer?: (issueId: string) => void
   onQuoteBriefing?: (briefing: ChatBriefingMeta) => void
   onOpenBriefingsArchive?: () => void
@@ -659,8 +549,6 @@ const AssistantBubble = memo(function AssistantBubble({
           />
         )}
 
-        {tools.length > 0 && <ToolStepsSummary tools={tools} streaming={msg.streaming} />}
-
         {hasContent ? (
           <>
             <div className="flex flex-col items-start gap-2.5 w-full">
@@ -674,6 +562,7 @@ const AssistantBubble = memo(function AssistantBubble({
                 startedAt={msg.startedAt || msg.created_at}
                 runningTool={runningTool}
                 inlineAfterText
+                connectionWarning={connectionWarning}
               />
             )}
             {!msg.streaming && !hasThinking && msg.usage?.elapsed_ms && msg.usage.elapsed_ms >= 3000 && (
@@ -691,6 +580,7 @@ const AssistantBubble = memo(function AssistantBubble({
             assistantName={assistantName}
             startedAt={msg.startedAt || msg.created_at}
             runningTool={runningTool}
+            connectionWarning={connectionWarning}
           />
         ) : null}
       </div>
@@ -1145,6 +1035,7 @@ export function ChatView({
   compacting = false,
   messages,
   streaming,
+  connectionWarning = null,
   quotedBriefing,
   onClearQuotedBriefing,
   onOpenBriefingDrawer,
@@ -1364,6 +1255,7 @@ export function ChatView({
                     <AssistantBubble
                       msg={m}
                       assistantName={assistantName}
+                      connectionWarning={m.streaming ? connectionWarning : null}
                       onOpenBriefingDrawer={onOpenBriefingDrawer}
                       onQuoteBriefing={onQuoteBriefing}
                       onOpenBriefingsArchive={onOpenBriefingsArchive}
