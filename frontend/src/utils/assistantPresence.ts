@@ -1,8 +1,9 @@
 /**
- * Warm, varied, human-feeling thinking & activity copy for Donut / Will.
+ * Warm, concise, varied thinking & activity copy for Donut / Will.
  *
  * Design principles:
- * - Zero robotic script/tool jargon ("正在运行脚本", "第 3 步", "已完成 4 步").
+ * - Short, airy phrases (avoid repetitive "正在" prefixes and long sentences).
+ * - Zero robotic script/tool jargon or step counters.
  * - Never announces "连接正常" — only surfaces connection notices when abnormal.
  * - Deterministic per-turn variation (seeded by `startedAt`) with calm ~7–8s
  *   rotation during longer waits so the bubble feels alive without flickering.
@@ -22,7 +23,7 @@ export interface WaitingPresenceResult {
 export type ConnectionWarningKind = 'offline' | 'gateway_down' | 'stalled' | null
 
 function pickFromPool(pool: readonly string[], seed: number, step = 0): string {
-  if (pool.length === 0) return '正在思考与整理'
+  if (pool.length === 0) return '思考与整理中'
   const hash = Math.abs((seed * 2654435761) ^ (seed >>> 7))
   return pool[(hash + step) % pool.length]
 }
@@ -30,65 +31,45 @@ function pickFromPool(pool: readonly string[], seed: number, step = 0): string {
 const VIEWING_TEMPLATES: readonly ((name: string) => string)[] = [
   (n) => `${n} 正在查看消息…`,
   (n) => `${n} 收到啦，先看看…`,
-  (n) => `${n} 正在读你的消息…`,
+  (n) => `${n} 读一下你的消息…`,
 ]
 
 const THINKING_PHRASES: readonly string[] = [
   '正在思考与整理',
-  '正在梳理思路中',
-  '正在认真琢磨一下',
-  '正在把想法串起来',
-  '正在构思怎么答更清楚',
+  '梳理一下思路',
+  '认真琢磨中',
+  '把想法串起来',
+  '构思回复中',
 ]
 
 const CONTINUING_PHRASES: readonly string[] = [
-  '正在继续思考与整理',
+  '继续整理后面内容',
   '顺着思路再理一理',
-  '稍等，马上把后面补全',
-  '正在接着把剩下的写完',
+  '稍等，马上补全',
+  '接着把剩下的写完',
 ]
 
 const DEEP_THINKING_PHRASES: readonly string[] = [
-  '内容有点丰富，正在细细梳理',
-  '正在把关键细节再核对一遍',
-  '有点烧脑，再给我一点点时间',
-  '正在把零散的头绪拼完整',
-  '快理顺啦，正在组织回复',
+  '内容较多，细细梳理中',
+  '再核对一遍细节',
+  '有点烧脑，稍等片刻',
+  '把零散头绪拼完整',
+  '快理顺啦，组织回复中',
 ]
 
 const TOOL_POOLS = {
-  notion: [
-    '正在翻看 Notion 里的内容',
-    '正在对照 Notion 记录',
-    '正在和 Notion 核对细节',
-  ],
-  memory: [
-    '正在翻翻之前的记忆本',
-    '正在回忆你提过的细节',
-    '正在翻找以前的记录',
-  ],
-  web: [
-    '正在帮你去查一查最新信息',
-    '正在搜集相关的参考资料',
-    '正在顺着线索往外找找',
-  ],
-  write: [
-    '正在把整理好的内容记下来',
-    '正在仔细更新相关记录',
-    '正在一笔一划落盘保存',
-  ],
-  read: [
-    '正在翻阅相关的笔记与资料',
-    '正在仔细对照手边的文档',
-    '正在查一下之前存下的内容',
-  ],
+  notion: ['翻看 Notion 中', '对照 Notion 记录', '核对 Notion 细节'],
+  memory: ['翻翻记忆本', '回忆之前提过的事', '翻找过往记录'],
+  web: ['查一下最新信息', '搜集参考资料中', '顺着线索找找看'],
+  write: ['记下整理好的内容', '更新相关记录中', '落盘保存中'],
+  read: ['翻阅笔记与资料', '对照手边文档', '查一下存下的内容'],
   work: [
-    '正在翻找与核对相关资料',
-    '正在核对工作台里的记录',
-    '正在把零散的线索串起来',
-    '正在顺手把细节理清楚',
-    '正在安静地忙活手头的事',
-    '正在认真整理手边的信息',
+    '翻找核对资料中',
+    '核对工作台记录',
+    '把线索串起来',
+    '顺手理清细节',
+    '安静忙活中',
+    '整理手边信息',
   ],
 } as const
 
@@ -98,7 +79,12 @@ function classifyTool(toolName: string): ToolCategory {
   const low = (toolName || '').toLowerCase()
   if (low.includes('notion')) return 'notion'
   if (low.includes('memory') || low.includes('wiki')) return 'memory'
-  if (low.includes('search') || low.includes('web') || low.includes('fetch') || low.includes('browser')) {
+  if (
+    low.includes('search') ||
+    low.includes('web') ||
+    low.includes('fetch') ||
+    low.includes('browser')
+  ) {
     return 'web'
   }
   if (low.includes('write') || low.includes('edit') || low.includes('patch')) return 'write'
@@ -127,7 +113,7 @@ export function resolveWaitingPresence({
   if (connectionWarning === 'offline') {
     return {
       phaseKey: 'warn:offline',
-      label: '网络好像断开了，正在等待恢复…',
+      label: '网络似乎断开了，等待恢复…',
       showSec: false,
       isWarning: true,
     }
@@ -135,7 +121,7 @@ export function resolveWaitingPresence({
   if (connectionWarning === 'gateway_down') {
     return {
       phaseKey: 'warn:gateway',
-      label: '服务连接有点异常，正在尝试重连…',
+      label: '服务连接异常，尝试重连中…',
       showSec: false,
       isWarning: true,
     }
@@ -143,7 +129,7 @@ export function resolveWaitingPresence({
   if (connectionWarning === 'stalled') {
     return {
       phaseKey: 'warn:stalled',
-      label: '连接响应有点慢，正在等待恢复…',
+      label: '连接响应较慢，等待恢复…',
       showSec: elapsedSec >= 5,
       isWarning: true,
     }
@@ -151,7 +137,7 @@ export function resolveWaitingPresence({
 
   const seed = Math.floor(startedAt / 1000)
 
-  // 2. Active tool work -> warm, human activity copy rotating calmly every ~7s
+  // 2. Active tool work -> concise human activity copy rotating calmly every ~7s
   if (runningToolName) {
     const cat = classifyTool(runningToolName)
     const pool = TOOL_POOLS[cat]
@@ -176,7 +162,7 @@ export function resolveWaitingPresence({
     }
   }
 
-  // 4. Longer thinking (15s+) -> gentle, varied, reassuring phrases every ~8s
+  // 4. Longer thinking (15s+) -> calm, reassuring short phrases every ~8s
   if (elapsedSec >= 15) {
     const step = Math.floor((elapsedSec - 15) / 8)
     const label = pickFromPool(DEEP_THINKING_PHRASES, seed + 29, step)
@@ -222,16 +208,16 @@ export function resolveCompanionLiveLabels({
       web: '查阅资料',
       write: '整理记录',
       read: '翻阅笔记',
-      work: '忙碌整理中',
+      work: '忙碌整理',
     }
     return {
-      presenceText: elapsedSec >= 3 ? `${phrase}… (${elapsedSec}s)` : `${phrase}…`,
+      presenceText: elapsedSec >= 3 ? `${phrase} (${elapsedSec}s)` : phrase,
       compactLabel: elapsedSec >= 2 ? `${shortMap[cat]} ${elapsedSec}s` : shortMap[cat],
     }
   }
   if (elapsedSec < 2) {
     return {
-      presenceText: '正在查看你的消息…',
+      presenceText: '查看消息中…',
       compactLabel: '看消息中',
     }
   }
@@ -239,7 +225,7 @@ export function resolveCompanionLiveLabels({
   const step = Math.floor(elapsedSec / 8)
   const phrase = pickFromPool(pool, seed + 3, step)
   return {
-    presenceText: elapsedSec >= 4 ? `${phrase}… (${elapsedSec}s)` : `${phrase}…`,
+    presenceText: elapsedSec >= 4 ? `${phrase} (${elapsedSec}s)` : phrase,
     compactLabel: elapsedSec >= 2 ? `思考中 ${elapsedSec}s` : '思考中',
   }
 }

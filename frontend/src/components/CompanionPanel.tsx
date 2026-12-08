@@ -9,7 +9,7 @@ import {
   X,
 } from 'lucide-react'
 import type { CompanionStatus, ProjectItem, UserProfile } from '../api/client'
-import { ApiBalanceAlertCard, ApiBalanceQuietFooter } from './ApiBalanceAlertCard'
+import { ApiBalanceAlertCard } from './ApiBalanceAlertCard'
 import { AssistantAvatar } from './BrandAssistantAvatar'
 import { CompanionActivitySections, formatRelativePast } from './CompanionActivitySections'
 import { resolveCompanionLiveLabels } from '../utils/assistantPresence'
@@ -225,8 +225,6 @@ export function CompanionPanel({
         onOpenVault={onOpenVault}
         onEditProject={onEditProject}
       />
-
-      {apiBalance && !apiBalance.is_low && <ApiBalanceQuietFooter balance={apiBalance} />}
     </div>
   )
 
